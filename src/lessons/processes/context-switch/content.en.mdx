@@ -1,0 +1,38 @@
+## What must be remembered
+
+When the OS takes the CPU from one process and gives it to another, the first must later continue *exactly* where it stopped. So the kernel keeps, for each process, a **process control block (PCB)** — in Linux a `task_struct`. It holds:
+
+- the **state** of the process (<LessonLink id="process-states">Process States</LessonLink>);
+- the **CPU context**: program counter, stack pointer and registers;
+- **memory-management information**: the page-table base or segment tables (<LessonLink id="address-spaces">Address Spaces</LessonLink>);
+- scheduling data (priority, accounting), I/O status and open files, the process ID and its family.
+
+The **Code** tab shows a drastically simplified version.
+
+## The context switch
+
+A **context switch** is the act of saving the context of the running process into its PCB and loading the saved context of another. Step through **Timer preemption**:
+
+1. An **interrupt or system call** enters the kernel (a *mode switch*: <LessonLink id="dual-mode">Dual-Mode Operation</LessonLink>). The hardware has already saved the PC and flags.
+2. The kernel **saves the remaining registers** into the old process’s PCB.
+3. The **scheduler** picks the next process (<LessonLink id="cpu-scheduler">CPU Scheduling</LessonLink>).
+4. The kernel **switches the address space** by loading the new page-table base.
+5. It **loads the new process’s registers** from its PCB and returns to user mode at its saved PC.
+
+A mode switch is part of every switch, but not every mode switch is a context switch: a system call that returns to the same process does not change the PCB in use.
+
+<Note kind="tip" title="Try this">
+Compare **Timer preemption**, **Blocking read** and **Switch between threads** and watch the “page-table base” and “TLB” lines. In the blocking read, the old process is *waiting*, not *ready*.
+</Note>
+
+## What does it cost?
+
+The switch itself is **pure overhead**: while it runs, no user program makes progress. The direct part (saving and restoring registers, running the scheduler, loading the page-table base) is on the order of **a microsecond or a few** on modern hardware — not milliseconds. The **indirect** cost can be larger: the TLB (translation look-aside buffer, the CPU’s cache of recent address translations) and CPU caches are full of the old process’s data, so the new one suffers misses until its working set is warm (<LessonLink id="tlb">TLB</LessonLink>). Between threads of one process, the address space is shared, so the TLB can stay valid and the cost is lower (<LessonLink id="thread-concept">What Threads Share</LessonLink>).
+
+This overhead is why the time slice must be much longer than the switch time (<LessonLink id="quantum-tradeoff">Quantum Trade-off</LessonLink>), and why hardware helps: some CPUs have multiple register sets (<LessonLink id="hardware-multithreading">Hardware Multithreading</LessonLink>), and tagged TLBs (address-space IDs) avoid full flushes.
+
+## On real systems
+
+In Linux the user registers are pushed onto the kernel stack as soon as the kernel is entered (step 2 above). After `pick_next_task()` chooses the next task, `context_switch()` in `kernel/sched/core.c` calls `switch_mm_irqs_off()` (the address-space switch) and then `switch_to()`, which saves the old task’s few remaining kernel registers and stack pointer and loads the new task’s. The switch itself typically takes 1–5 µs; refilling the caches and TLB afterwards can add several to tens of microseconds, so the cost grows with cache footprint, not with the number of registers.
+
+Mitigations for speculative-execution attacks make switches costlier still. On CPUs affected by Meltdown, kernel page-table isolation (KPTI), in Linux since 4.15, gives each process a second set of page tables for user mode, and Spectre mitigations can flush the branch predictors when the CPU switches to another process.

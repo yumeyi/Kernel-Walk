@@ -1,0 +1,50 @@
+## Avoidance: allocate only if it is safe
+
+<LessonLink id="deadlock-prevention">Deadlock prevention</LessonLink> makes one of the four necessary conditions impossible, usually at the price of lower resource utilization. **Deadlock avoidance** takes a different route: it allows all four conditions, but looks at each request in advance and grants it only if the system can still be guaranteed to avoid deadlock. To do that, the OS needs extra information: each process declares in advance the **maximum** number of instances of each resource type it may ever need.
+
+## Safe and unsafe states
+
+A state is **safe** if there is some order of the processes — a **safe sequence** — in which each process can be given everything it may still ask for, finish, and release what it holds, using only the resources currently available plus those released by the earlier processes in the sequence. Otherwise the state is **unsafe**.
+
+- <Term id="safe-state" cap />: deadlock can always be avoided: the OS can still let everyone finish, as long as everyone obeys their declared maximum and it keeps granting only requests that leave the state safe.
+- Unsafe state: a deadlock *may* happen, but it is not certain. Whether it does depends on how processes actually behave (some may release resources earlier than the worst case).
+- Deadlock is a subset of unsafe states.
+
+The banker’s algorithm keeps the system in safe states by never granting a request that would lead to an unsafe one. Its name comes from a banker who never lends out cash in such a way that it could no longer satisfy all customers’ declared credit limits.
+
+## The data structures
+
+For *n* processes and *m* resource types:
+
+| Structure | Meaning |
+|---|---|
+| **Available** (vector, length *m*) | free instances of each type |
+| **Max** (*n* × *m*) | the most each process may ever ask for |
+| **Allocation** (*n* × *m*) | what each process holds now |
+| **Need** (*n* × *m*) | **Max − Allocation**: what each may still ask for |
+
+## The safety algorithm
+
+1. Set **Work** = Available; mark every process unfinished.
+2. Find an unfinished process *i* with **Need**ᵢ ≤ Work. If none exists, go to step 4.
+3. Pretend *i* runs to completion and returns what it holds: Work = Work + Allocationᵢ, mark *i* finished, go to step 2.
+4. The state is safe if and only if every process is finished.
+
+## The resource-request algorithm
+
+When process *i* requests the vector *Request*:
+
+1. If *Request* ≤ Need*ᵢ* continue; otherwise it has exceeded its declared maximum: **error**.
+2. If *Request* ≤ Available continue; otherwise *i* must **wait**.
+3. Pretend to allocate: Available −= Request, Allocation*ᵢ* += Request, Need*ᵢ* −= Request.
+4. Run the safety algorithm. If the new state is safe, **grant** the request; otherwise **roll back** and make *i* wait.
+
+The simulator runs exactly this. Note the difference between steps 2 and 4: the resources may exist and the request still be refused, because granting it would leave the system in an unsafe state.
+
+<Note kind="tip" title="Try this">
+In the first example, run *P3 requests (2, 0, 0)*: the resources are available, yet the request is denied. Step through the safety algorithm to see where it gets stuck. Then try *P2 requests (0, 2, 1)*, which is granted. Finally open the Inputs tab, change a few Allocation values, and look for a state that is unsafe but not yet deadlocked.
+</Note>
+
+## On real systems
+
+Banker’s algorithm is mostly a teaching tool. General-purpose operating systems do not know the maximum demand of a program in advance, and the number of processes constantly changes, so Linux, Windows and macOS do not use deadlock avoidance for ordinary resources. They rely on *prevention by convention* (for example, taking locks in a fixed order, which the Linux kernel checks at runtime with its lockdep tool), on timeouts, or simply on ignoring the problem for user programs. Avoidance fits only where the demand really is known in advance, for example in some real-time or embedded designs.

@@ -1,0 +1,30 @@
+## Why the CPU needs modes
+
+If every program could use every instruction, one buggy or malicious program could halt the CPU, rewrite another program’s memory or reprogram a disk. To be a *control program* (<LessonLink id="what-is-an-os">What Is an Operating System?</LessonLink>) the OS needs help from hardware. The simplest help is a **mode bit**: the CPU runs in **user mode** or **kernel mode** (also called supervisor or privileged mode).
+
+- In **kernel mode** every instruction is allowed. Only the OS kernel runs here.
+- In **user mode** certain **privileged instructions** are forbidden. Trying one raises a **fault**: the CPU switches to kernel mode and runs a handler the kernel installed.
+
+Privileged instructions are the ones that could break isolation: I/O instructions, halting the CPU, masking interrupts, changing the page-table base or the interrupt table, and programming the timer (next lesson). Ordinary arithmetic, jumps and access to a program’s own memory are not privileged. Open the **Privileged or not?** tab.
+
+## Switching modes safely
+
+User code must still be able to ask the OS for services. The hardware provides **controlled entry points**:
+
+- a **system call** (`syscall`, `int 0x80`, `svc`) — a deliberate trap (<LessonLink id="system-call-path">The System-Call Path</LessonLink>);
+- an **interrupt** from a device or timer (<LessonLink id="interrupts">Interrupts</LessonLink>);
+- an **exception** such as a divide-by-zero, a page fault or a privileged-instruction fault.
+
+In all three, the hardware switches to kernel mode **and** jumps to an address the kernel set up beforehand, in one step: interrupts and exceptions go through the interrupt descriptor table, while the x86-64 `syscall` instruction jumps to the single entry point stored in the `IA32_LSTAR` register. The user program cannot choose where. Returning (`sysret` / `iret`) restores user mode. This is why the mode bit flips exactly twice around each system call.
+
+<Note kind="tip" title="Try this">
+Step through the **Privileged instruction** scenario: the CPU never executes `hlt`; it traps, and the kernel kills the program. Compare the mode bit in all three scenarios.
+</Note>
+
+## Rings and other CPUs
+
+x86 has four **protection rings**, 0 (most privileged) to 3 (least). Operating systems use ring 0 for the kernel and ring 3 for programs; rings 1–2 are essentially unused (hypervisors use extra, hardware-assisted modes — <LessonLink id="hardware-virtualization">Hardware Virtualization</LessonLink>). ARM has exception levels EL0–EL3, numbered the other way round (EL0 is the least privileged, for applications; EL1 is the kernel, EL2 the hypervisor, EL3 the secure monitor), and RISC-V has user, supervisor and machine modes — the same idea. Systems without a mode bit (very small microcontrollers, MS-DOS on early PCs) cannot protect themselves from their programs.
+
+## On real systems
+
+The mode bit is the root of OS protection: memory protection (<LessonLink id="address-spaces">Address Spaces</LessonLink>) is enforced because only kernel mode can change the page tables, and CPU protection because only kernel mode can change the timer. Bugs in kernel code are far more dangerous than bugs in programs precisely because they run in kernel mode, which is one motivation for keeping the kernel small (<LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>).

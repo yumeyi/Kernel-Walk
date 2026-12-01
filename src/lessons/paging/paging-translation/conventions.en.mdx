@@ -1,0 +1,5 @@
+- A logical address space of 2ᵐ bytes with 2ⁿ-byte pages has 2ᵐ⁻ⁿ pages. To keep the table editable, the simulator allows at most 16 pages and 16 frames.
+- Pages and frames are numbered from 0. The number of bits of the frame number is ⌈log₂(frames)⌉, shown as at least 1 bit.
+- An address beyond 2ᵐ − 1 is an *addressing error*. Real hardware detects this either with a page-table length register or because the upper bits do not exist. An invalid entry inside the table is a *page fault*.
+- Only one level of page table is shown. Real 64-bit systems use several levels (<LessonLink id="hierarchical-paging">Hierarchical Paging</LessonLink>), and a TLB (translation look-aside buffer) hides most of the extra memory access (<LessonLink id="tlb">TLB</LessonLink>).
+- Each page-table entry keeps only the valid bit and the frame number, which is what translation needs; permission, dirty and accessed bits are left out.

@@ -1,0 +1,25 @@
+## Getting the OS into memory
+
+When the power comes on, RAM is empty and the CPU can only run code it can fetch from memory. The operating system lives on disk. **Booting** (short for *bootstrapping* — pulling yourself up by your bootstraps) is the chain of programs that gets from one to the other, each stage loading a larger one. Step through both scenarios.
+
+## The stages
+
+1. **Firmware.** The CPU starts at a fixed reset address mapped to firmware in flash. The firmware runs a **power-on self-test (POST)** and initializes hardware, then looks for something to boot.
+   - **UEFI** (Unified Extensible Firmware Interface, the modern firmware): reads boot entries from non-volatile memory and loads a bootloader file from the **EFI System Partition (ESP)** (EFI: Extensible Firmware Interface, the name UEFI had before it became an industry standard). The ESP is a small FAT (File Allocation Table) partition, usually on a disk with a GUID (globally unique identifier) Partition Table (GPT). With **Secure Boot** the firmware first verifies the file’s signature.
+   - **Legacy BIOS** (Basic Input/Output System): reads the **first sector** of the boot disk — the **master boot record (MBR)**, 512 bytes — into RAM and jumps to it. The MBR holds only about 440 bytes of code, so it just loads a larger second stage.
+2. **Bootloader** (GRUB, systemd-boot, Windows Boot Manager). It understands file systems, can show a menu, and loads the **kernel image** and an **initramfs** into RAM before jumping to the kernel.
+3. **Kernel start.** The kernel sets up memory management, interrupts, the scheduler and basic drivers. It then unpacks the **initramfs**, a temporary root file system with the drivers needed to reach the real disk, and starts its `/init` program as the first user-space process, **PID 1** (PID: process ID). That program loads the drivers, **mounts the real root** file system (<LessonLink id="mounting">Mounting</LessonLink>) and switches to it.
+4. **Init.** `/init` executes the real `init` program (typically **systemd**), which keeps **PID 1**. It is the ancestor of almost every other user-space process (kernel-only threads, kthreads such as kswapd, descend from `kthreadd`, PID 2, and so do helper programs the kernel starts itself, such as modprobe) (<LessonLink id="process-lifecycle">Process Creation and Termination</LessonLink>). It starts services in dependency order.
+5. **Login.** A text or graphical login appears; the system is up.
+
+<Note kind="tip" title="Try this">
+Run both scenarios and compare the two traces: from “load the kernel” on, the remaining steps are identical. What differs is how firmware finds it (a file on the ESP vs. the first disk sector).
+</Note>
+
+## Why so many stages?
+
+Each stage solves a limit of the previous one: the firmware is small and fixed, the MBR is tiny, the bootloader understands file systems, the kernel needs drivers that are only on the disk it cannot yet read. The kernel’s own hardware setup (memory, interrupts: <LessonLink id="interrupts">Interrupts</LessonLink>) comes before anything runs in user mode (<LessonLink id="dual-mode">Dual-Mode Operation</LessonLink>).
+
+## On real systems
+
+Phones and embedded boards use a similar chain with a ROM bootloader and verified boot (Android Verified Boot). Linux can be built without an initramfs if the root driver is compiled in. systemd replaced older SysV `init` scripts on most distributions; Windows runs its boot manager (`bootmgfw.efi` on UEFI, `bootmgr` on legacy BIOS), then the OS loader `winload.efi` (`winload.exe` on BIOS) and the NT kernel. Firmware is itself software that can be attacked, which is why Secure Boot and a hardware root of trust exist (<LessonLink id="cryptography-basics">Cryptography Basics</LessonLink> covers signatures and chains of trust).

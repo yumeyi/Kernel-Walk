@@ -1,0 +1,38 @@
+## Shared data and the missing atomicity
+
+Threads of one process share global variables and the heap (see <LessonLink id="thread-concept">What Threads Share</LessonLink>). When two threads update the same variable, the result can depend on exactly how their instructions interleave. This is a **<Term id="race-condition" />**: the outcome of the program depends on the relative timing of the threads.
+
+The statement `counter++` looks like one step, but the CPU needs three:
+
+1. **load** the value of `counter` from memory into a register,
+2. **add** 1 to the register,
+3. **store** the register back to memory.
+
+Each thread has its own registers (the kernel saves and restores them on every <Term id="context-switch" />), but `counter` is shared. If a context switch, or another core, runs the other thread between a thread’s load and its store, both threads compute from the same old value and the later store overwrites the earlier one. One update is **lost**.
+
+## What the simulator shows
+
+Counter starts at 7. T1 executes `counter++` and T2 executes `counter--`, so the correct final value is 7. You decide which thread runs its next instruction:
+
+- Run all of T1 and then all of T2 (or the other way round): 7.
+- Let both load before either stores: the thread that stores *last* wins. If it is T2 the result is 6, if it is T1 it is 8.
+
+Out of the 20 possible interleavings of 3 + 3 instructions, only the 2 serial ones are correct; 9 give 6 and 9 give 8. On real hardware the threads usually don’t overlap in such a short window, so the bug appears rarely and unpredictably, and it often disappears when you add a debugger or a `printf`. That is what makes races so hard to find by testing: absence of a failure is not evidence of correctness.
+
+## Making the update atomic
+
+The fix is to make the three instructions behave like one: only one thread may be inside the update at a time. The code that touches shared data is called a **<Term id="critical-section" />**, and guaranteeing that threads never run it simultaneously is **<Term id="mutual-exclusion" />**. A <Term id="mutex" /> is the usual tool: `lock` before the critical section and `unlock` after it. Switch the simulator to **With mutex** and try to start T2 while T1 is inside: T2 is blocked at `lock`, and the only schedules left are “T1’s section first” or “T2’s section first”. Both give 7.
+
+The next lesson, <LessonLink id="critical-section">The Critical-Section Problem</LessonLink>, states exactly what a correct solution must guarantee, and <LessonLink id="mutex-spinlock">Mutex and Spinlock</LessonLink> shows how a lock is built.
+
+<Note kind="warn" title="Not just counters">
+The same pattern appears whenever a *check* and the *action* based on it are separate steps: `if (balance >= x) balance -= x;`, `if (list is empty) add element`, or checking whether a file exists before creating it. Any shared state that is read and then written needs protection, in user programs and inside the kernel alike (for example when two processes call `fork()` and the kernel hands out process ids).
+</Note>
+
+<Note kind="tip" title="Try this">
+Pick *“Both load 7, T2 stores last”* and step through it. Then open **All schedules**, press *Show one* for the result 8 and find which thread stored last. Finally, with the mutex version, try to find a schedule that gives something other than 7.
+</Note>
+
+## On real systems
+
+Compilers may turn `counter++` into a single instruction on x86 (`add dword [counter], 1`), but without the `lock` prefix that instruction is still a load, add and store inside the CPU and is not atomic across cores. C11 and C++11 define `atomic` types whose operations *are* atomic (<LessonLink id="atomic-instructions">Atomic Instructions</LessonLink>), and the C standard says that a data race on a non-atomic variable is undefined behavior, not just a wrong number. Tools such as ThreadSanitizer (`-fsanitize=thread`) can detect races at run time.

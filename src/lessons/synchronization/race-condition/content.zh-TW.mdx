@@ -1,0 +1,38 @@
+## 共用資料與缺少的原子性
+
+同一個行程的執行緒共用全域變數與 heap（見<LessonLink id="thread-concept">執行緒共用什麼</LessonLink>）。兩個執行緒更新同一個變數時，結果可能取決於它們的指令是如何交錯的。這就是<strong><Term id="race-condition" first /></strong>：程式的結果取決於各執行緒之間的相對時序。
+
+`counter++` 看起來只有一步，但 CPU 需要三步：
+
+1. **load**：把 `counter` 的值從記憶體讀進暫存器。
+2. **add**：把暫存器加 1。
+3. **store**：把暫存器寫回記憶體。
+
+每個執行緒有自己的暫存器（每次 <Term id="context-switch" first />時由核心儲存與還原），但 `counter` 是共用的。如果在某個執行緒 load 與 store 之間，context switch 或另一顆 CPU 核心讓另一個執行緒跑了起來，兩個執行緒就會用同一個舊值去計算，後面的 store 蓋掉前面的結果，一次更新就**遺失**了。
+
+## 模擬器展示了什麼
+
+counter 起始為 7。T1 執行 `counter++`，T2 執行 `counter--`，所以正確的最終值是 7。由你決定哪個執行緒執行下一條指令：
+
+- 先讓 T1 全部做完再換 T2（或反過來）：得到 7。
+- 讓兩者都先 load、再 store：*最後* store 的執行緒獲勝。若是 T2，結果是 6；若是 T1，結果是 8。
+
+3 + 3 條指令共有 20 種交錯方式，只有 2 種循序的是正確的；9 種得到 6，9 種得到 8。真實硬體上，執行緒通常不會在這麼短的時間窗內重疊，所以這個錯誤很少且不可預期地發生，而且加上除錯器或 `printf` 後常常就消失了。這就是競爭條件難以靠測試找出的原因：沒看到失敗，不代表程式正確。
+
+## 讓更新變成原子的
+
+解法是讓這三條指令表現得像一條：同一時間只允許一個執行緒在更新內部。存取共用資料的程式碼稱為<strong><Term id="critical-section" /></strong>（critical section），保證執行緒絕不會同時執行它就是<strong><Term id="mutual-exclusion" /></strong>（mutual exclusion）。常用的工具是<Term id="mutex" first />：進入臨界區前 `lock`，離開後 `unlock`。把模擬器切到「**使用互斥鎖**」，在 T1 還在區段內時試著啟動 T2：T2 會卡在 `lock`，只剩「T1 的區段先」或「T2 的區段先」兩種**排程**（schedule，即執行緒步驟的一種交錯順序），結果都是 7。
+
+下一課<LessonLink id="critical-section">臨界區問題</LessonLink>會精確說明正確的解法必須保證什麼，<LessonLink id="mutex-spinlock">互斥鎖與自旋鎖</LessonLink>則說明鎖是怎麼做出來的。
+
+<Note kind="warn" title="不只是計數器">
+只要「檢查」與依檢查結果採取的「動作」是分開的兩步，就會出現相同的模式：`if (balance >= x) balance -= x;`、`if (list is empty) add element`，或先檢查檔案是否存在再建立它。任何「先讀再寫」的共用狀態都需要保護，不論是在使用者程式還是核心裡（例如兩個行程同時呼叫 `fork()`，核心要分配行程編號時）。
+</Note>
+
+<Note kind="tip" title="動手試試">
+選「兩者都讀到 7、T2 最後寫入」並逐步執行。接著開啟「**所有排程**」，對結果 8 按「顯示一種」，找出最後寫入的是哪個執行緒。最後切到互斥鎖版本，試著找出一種結果不是 7 的排程。
+</Note>
+
+## 實際系統
+
+在 x86 上，編譯器可能把 `counter++` 編成單一指令（`add dword [counter], 1`），但沒有 `lock` 前綴時，這條指令在 CPU 內部仍是 load、add、store，跨 CPU 核心並不是原子的。C11 與 C++11 定義了 `atomic` 型別，其操作*才是*原子的（見<LessonLink id="atomic-instructions">硬體原子指令</LessonLink>）；而 C 標準規定，對非原子變數的資料競爭（data race）是未定義行為，不只是得到錯的數字。ThreadSanitizer（`-fsanitize=thread`）等工具可以在執行時期偵測競爭。

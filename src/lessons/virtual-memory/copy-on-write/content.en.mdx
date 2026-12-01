@@ -1,0 +1,26 @@
+## The problem with copying everything
+
+`fork()` creates a child that starts as a copy of its parent’s address space. Copying every page is slow and wasteful, especially because the child very often calls `exec()` right away and throws the copy away. And even a child that keeps running usually writes to only a small part of its inherited memory.
+
+## Share first, copy on the first write
+
+**Copy-on-write** (COW) postpones the copy. At `fork()` the kernel copies only the **page table**: parent and child now map the *same frames*. Pages that were writable are marked **read-only in both processes** and flagged copy-on-write, and each frame’s **reference count** goes up. Reading costs nothing extra.
+
+The first *write* to such a page by either process hits the read-only bit and raises a protection fault (a page fault flagged as a protection violation). The kernel recognizes its own copy-on-write flag and:
+
+- if the frame’s reference count is more than 1, **copies** the page into a new frame, points the writer’s entry to it as writable, and lowers the old frame’s count;
+- if the count is already 1 (the other process copied or exited), simply **makes the entry writable again**: no copy.
+
+The write is then retried and succeeds. Pages that nobody writes are never copied, and code pages, which are read-only anyway, stay shared for good.
+
+<Note kind="tip" title="Try this">
+Run *fork, then both processes write page 2* and watch the reference count of frame 2: it goes 1 → 2 (fork) → 1 (B copies) and A’s later write needs no copy. Then compare *fork followed by an immediate exit: nothing is ever copied* with the counter *An eager fork would have copied*. Finally run *A write to a code page is an error, not a copy*: the same fault, but a different answer.
+</Note>
+
+## Zero-fill-on-demand
+
+Anonymous memory (heap, stack) that has never been touched has no frame at all. The first access takes a page fault, and the kernel allocates a frame and **fills it with zeros**: programs may assume fresh memory is zeroed, the kernel must not leak another process’s old data, and nothing is read from disk. This is the same demand-paging path as in <LessonLink id="demand-paging" />, without the disk read.
+
+## On real systems
+
+Linux, the BSDs and macOS use copy-on-write for `fork()`; all of them, and Windows (copy-on-write views of mapped sections, `PAGE_WRITECOPY`; Windows has no `fork()`), use it for private file mappings (<LessonLink id="memory-mapped-files" />). Pages mapped `MAP_SHARED` are not COW: they stay shared and writable across `fork()`. Every shared frame needs a reference count, which Linux keeps in the frame’s descriptor (`struct page`). Copying happens one page at a time inside the page-fault handler, so latency shows up as occasional slow writes rather than one slow `fork()`. The `vfork()` call goes further and does not even copy the page table: the parent is suspended and the child borrows its address space (it must not modify it) until it calls `exec()` or `_exit()`. Copy-on-write is also the base of snapshot features in file systems (<LessonLink id="cow-log-structured-fs" />) and of lightweight virtual-machine cloning.

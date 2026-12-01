@@ -1,0 +1,3 @@
+- The single disk file holds 4 pages (up to 16 operations), backed by 12 physical frames (capacity for all 4 shared page-cache frames plus up to 8 private copy-on-write frames, so page eviction never occurs).
+- Mappings always span the entire file (`vpn i = file page i`) at whole-page granularity; after `msync()` cleans a dirty cache page, it re-marks the shared PTE (page-table entry) read-only so the next write raises a protection fault to re-dirty the page.
+- The simulator’s `msync` behaves like `msync(…, MS_SYNC)`: it writes every dirty cache page before the next operation runs.

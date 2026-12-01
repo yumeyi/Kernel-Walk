@@ -1,0 +1,27 @@
+## Errors are normal
+
+Bits flip. Magnetic and flash cells wear, cosmic rays hit memory, cables pick up noise. Storage and networks therefore add **redundancy** to every block: extra check bits computed from the data. When the data is read or received, the check is recomputed. A mismatch means an error. Choose a code at the top of the diagram, click bits of the codeword to flip them in transit, and step through what happens. (This is the same ECC (error-correcting code) mentioned for sectors in <LessonLink id="storage-management">storage device management</LessonLink>.)
+
+## Parity: detect one
+
+Add one **parity bit** so that the number of 1s in the word is even (*even parity*). The receiver counts the 1s: an odd count means an error. This detects every **odd** number of flipped bits (including one) and misses every **even** number: two flips cancel each other. Parity cannot say *which* bit is wrong. It is cheap, so it is used where errors are rare and a retry is possible, such as simple memory or buses.
+
+<Note kind="tip" title="Try this">
+Run “Parity: one flipped bit is detected”, then “two flipped bits slip through”. Click different bits: which pairs go unnoticed?
+</Note>
+
+## CRC: detect bursts
+
+A **cyclic redundancy check** treats the data as a polynomial over bits, with arithmetic modulo 2 in which addition is XOR (exclusive or), and appends the **remainder** of dividing it, followed by zeros, by a fixed **generator polynomial**. The receiver divides the whole word: a remainder of zero means no error detected. The division is a shift register that XORs in the generator whenever a 1 falls out (watch the register in the simulator).
+
+A CRC (cyclic redundancy check) with *r* check bits detects every single-bit error, every **burst** of up to *r* consecutive bad bits, and all but a fraction of 2⁻ʳ of other random errors. It cannot detect an error pattern that is itself a multiple of the generator: the “CRC: an error pattern equal to the generator slips through” example. The simulator uses 3- and 4-bit CRCs; real ones use 16 to 64 bits. Ethernet and many file formats use CRC-32 (a 32-bit cyclic redundancy check); iSCSI, NVMe (Non-Volatile Memory Express) over TCP, and file-system metadata such as ext4 and Btrfs use CRC-32C (CRC-32 with the Castagnoli polynomial). A CRC protects against accidents, not against an attacker: it is not a cryptographic hash.
+
+## Hamming code: correct one
+
+To **correct** an error the code must say *where* it is. **Hamming(7,4)** puts three parity bits at positions 1, 2 and 4 of a 7-bit word; the data sit at 3, 5, 6 and 7. Parity bit *p*₁ covers positions whose binary number has bit 0 set (1, 3, 5, 7), *p*₂ those with bit 1 set (2, 3, 6, 7), *p*₄ those with bit 2 set (4, 5, 6, 7). The receiver recomputes the three checks; adding the positions of the failed checks’ parity bits (1, 2, 4) gives the **<Term id="syndrome" />**, and for a single flipped bit the syndrome is **exactly the position** of that bit, so it is simply flipped back.
+
+One extra overall parity bit gives **SEC-DED** (single-error correction, double-error detection, Hamming(8,4)): if the syndrome is not zero but the overall parity is fine, an even number of bits (two, or four) flipped, which the code can detect but not repair. Without it, a double error looks like a single error at the wrong position and is “corrected” wrongly: the data is silently corrupted (try “two errors are corrected wrongly”, then the SEC-DED example). Three flips look like one and are miscorrected, and four flips can also go unnoticed: SEC-DED guarantees only up to two errors. Classic ECC memory modules use SEC-DED over 64 data and 8 check bits; many servers now use stronger symbol-based codes (Chipkill). Reed–Solomon codes correct bursts in CDs and QR codes, and flash controllers use BCH (Bose–Chaudhuri–Hocquenghem) or LDPC (low-density parity-check) codes.
+
+## What systems do
+
+Disks and flash add strong ECC to every sector or page, and the controller corrects what it can (see <LessonLink id="hdd">hard disks</LessonLink> and <LessonLink id="nvm-ssd">SSDs</LessonLink>). Networks use CRCs on frames and <Term id="checksum" />s in higher layers. When a block cannot be repaired, the system needs another copy: a mirror or parity in <LessonLink id="raid">RAID</LessonLink> (redundant array of independent disks), or retransmission. Some file systems keep checksums of their own data and metadata, so that corruption that the drive does not report (silent corruption) can still be found.

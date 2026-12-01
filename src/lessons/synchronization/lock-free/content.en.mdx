@@ -1,0 +1,42 @@
+## Synchronization without locks
+
+A lock makes threads wait. If the thread holding it is preempted (or crashes, or hits a page fault), everyone else is stuck, and locks bring deadlock and <LessonLink id="liveness">priority inversion</LessonLink>. **Lock-free** algorithms avoid locks and use atomic instructions such as **CAS** (compare-and-swap; see <LessonLink id="atomic-instructions">Atomic Instructions</LessonLink>) instead. The guarantee: **some** thread always completes its operation in a finite number of steps, no matter how the others are scheduled. (An individual thread may retry many times; the stronger guarantee that *every* thread finishes within a fixed bound is called wait-free.)
+
+## A lock-free stack
+
+The classic example is the **Treiber stack**, a linked list with a `head` pointer:
+
+- **pop**: read `old = head` and `next = old->next`, then `CAS(&head, old, next)`. If the CAS fails, someone else changed `head` in the meantime: start over.
+- **push**: read `old = head`, set `n->next = old`, then `CAS(&head, old, n)`; retry on failure.
+
+The CAS is the commit point: either the whole operation takes effect or nothing changed. No thread ever waits for another thread to *do* something; a failed CAS means somebody else made progress.
+
+## The ABA problem
+
+Step through the *ABA* preset. The stack is A → B → C.
+
+1. T1 starts a pop: it reads `old = A` and `next = B`, and then is **delayed** just before its CAS.
+2. T2 pops A and pops B; both nodes are freed. Then T2 pushes a node: the allocator hands out **A’s old block**, so A is back on top, now followed by C.
+3. T1 resumes. `CAS(&head, A, B)` compares the head with A, and it **is** A again, so the CAS succeeds and installs B as the head. But B was popped and freed long ago: the stack now points to a freed node.
+
+The CAS asked “is `head` still A?”, but the question that matters is “has the stack changed?”. The value went from **A** to something else and **back to A**: hence *ABA*. Nothing in the data looks wrong, which is why the bug is rare and brutal: the stack can be corrupted, or a use-after-free appears.
+
+## Remedies
+
+- **Tagged pointers / version counters**: store a counter next to the pointer, increment it on every successful CAS, and compare the pair. A → … → A now has a different tag. Switch the simulator to *pointer + version tag* and replay the same schedule: T1's CAS fails and T1 retries with the fresh values. This needs a double-width CAS (`cmpxchg16b`) or spare pointer bits. The tag does not make the node safe to touch, though: T1 has already read `old->next` from a node that another thread may have freed, so a use-after-free is still possible without safe reclamation (next item).
+- **Safe memory reclamation**: never free (or reuse) a node while some thread might still hold a pointer to it: *hazard pointers*, *epoch-based reclamation* and *read-copy-update* (RCU) do this; garbage-collected languages get it for free, which is why ABA is much rarer in Java.
+- **Load-linked / store-conditional** (ARM, RISC-V, POWER) detects *any* write to the location, not just a changed value, so it is immune to ABA when the whole update is written as one load-linked/store-conditional pair; a C11 `compare_exchange` built on it still compares values, so ABA remains. It is also limited by implementation details such as cache-line granularity.
+
+## Are lock-free structures better?
+
+They avoid deadlock, priority inversion and convoying, they are robust against a stalled thread, and they scale well under moderate contention. They are also very hard to get right (memory ordering, reclamation, ABA), and they are not always faster: heavy contention makes many CAS retries, and a simple lock may win. Use proven library implementations (for example `java.util.concurrent.ConcurrentLinkedQueue`, C++ `std::atomic`-based queues, or the kernel’s `llist`) instead of writing your own.
+
+**Transactional memory** lets programmers mark a block of reads and writes as an optimistic memory transaction: speculative updates buffer their read and write sets privately and commit atomically at transaction end without deadlocks from lock-ordering cycles. If another thread writes a location the transaction has read or written, or reads one it has written, the transaction aborts, rolls back cleanly, and retries. It exists in software (software transactional memory, STM), with higher overhead, and in hardware (hardware transactional memory, HTM), which tracks conflicts per cache line (Intel’s implementation in the L1 data cache). Hardware examples are Intel TSX (Transactional Synchronization Extensions), which recent client CPUs have dropped or disabled by microcode while some Xeon server processors still offer it, and Arm TME (Transactional Memory Extension), a specification Arm has withdrawn; size limits and security mitigations restrict general use.
+
+<Note kind="tip" title="Try this">
+Run the *ABA* preset to the end and look at the head and the chain. Press Undo twice to go back to before T2’s last CAS, then let T1 run its CAS first (the stack is then different): does it still succeed? Then open the Verifier and use *Show a corrupting schedule*.
+</Note>
+
+## On real systems
+
+Lock-free queues and stacks appear in language runtimes (Java’s `ConcurrentLinkedQueue`, Go’s scheduler run queues) and the Linux kernel (`llist`, RCU-protected lists, the single-producer, single-consumer `kfifo`). C11 and C++11 provide `atomic_compare_exchange_weak/strong` with explicit memory orders. Linux’s RCU removes the ABA hazard for readers by deferring the freeing of nodes until all readers that might see them are finished.

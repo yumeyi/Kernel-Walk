@@ -1,0 +1,30 @@
+## 問題
+
+客體（guest）作業系統被寫成在核心模式（kernel mode）中執行，完全掌控 CPU（<LessonLink id="dual-mode" />）。<Term id="hypervisor" first /> 不能讓它這樣：客體可能關閉中斷、改寫 <Term id="page-table" first />，或碰到屬於其他客體的裝置。所以 hypervisor 讓客體核心*降低特權*——在 CPU 的使用者模式（user mode）中執行——並替它保存一份 CPU 特權狀態的虛擬副本。問題是：當客體核心想做特權操作時會發生什麼事？
+
+## Trap-and-emulate
+
+開啟「Trap-and-emulate」。客體的一般指令直接在真實 CPU 上以全速執行。特權指令（例如 `cli`，清除中斷旗標以關閉中斷）在使用者模式中是非法的，所以 CPU 引發例外——也就是 <Term id="trap" first />——並進入核心模式的 hypervisor。hypervisor 在客體的*虛擬* CPU 狀態上**模擬**這條指令，然後在它之後**繼續**執行客體。客體分辨不出差別。這種做法稱為 <Term id="trap-and-emulate" first />，最早的 hypervisor 就是這樣運作的。
+
+| 階段 | 誰在執行 | 真實 CPU 模式 |
+|---|---|---|
+| 一般指令 | 客體 | 使用者 |
+| 特權指令 | 客體，然後是例外 | 使用者 → 核心 |
+| 模擬 | hypervisor | 核心 |
+| 繼續 | 客體 | 使用者 |
+
+## 什麼時候行不通
+
+Popek 與 Goldberg 證明：只要每個**敏感**指令——行為取決於或會改變特權狀態的指令——同時也是**特權**指令（所以會陷入 hypervisor），這個做法就行得通。開啟「敏感但非特權：行不通」。在 x86 上，有些敏感指令（`pushf`／`popf`、`smsw` 等）不是特權指令：在使用者模式中它們不會陷入。`pushf`／`popf` 至今仍是如此；`smsw` 則要在較新的 CPU 上由作業系統啟用 UMIP（User-Mode Instruction Prevention），才會在 ring 0 以外引發 #GP。`pushf` 會*讀取*真實的旗標，所以回傳的是真實狀態；`popf` 會*寫入*旗標，但對 IF（interrupt flag，中斷旗標）的修改只是默默地被忽略，而不是陷入。在示範中，客體的 `cli` 會陷入，hypervisor 只在虛擬 CPU 中記下 IF = 0，所以接下來的 `pushf` 在客體剛關閉中斷之後讀到的是真實的 IF = 1，而 hypervisor 根本沒機會看到。
+
+## 二進位翻譯
+
+開啟「二進位翻譯」。hypervisor 不再等待 trap，而是在客體核心的程式碼執行*之前*先*改寫*它。它掃描每個基本區塊，把每條敏感指令換成作用在虛擬 CPU 狀態上的一般程式碼，並把結果存進**轉譯快取**。翻譯後的程式碼直接執行；即使是 `cli` 也不需要陷入。客體的*使用者*程式不需要這樣處理，原封不動地執行。VMware 從 1999 年起使用這種做法，稱為<Term id="binary-translation" first />。
+
+<Note kind="tip" title="動手試試">
+執行三個情境並比較「真實的 CPU」面板：前兩個情境中，hypervisor 透過 trap 接手；第三個情境中，它只以翻譯器的身分出現一次，翻譯後的程式碼執行時則完全不出現。中間的情境以紅色作結——那正是第三個情境要解決的問題。
+</Note>
+
+## 實際系統
+
+早期的 IBM 大型主機就是為 trap-and-emulate 設計的（VM/370）。2005 年之後，Intel VT-x 與 AMD-V（<LessonLink id="hardware-virtualization" />）讓 x86 在硬體上成為傳統意義上可虛擬化的，二進位翻譯在大多數工作負載中也就不再使用。同樣的想法在別處延續：QEMU 的 TCG（Tiny Code Generator）與 Apple 的 Rosetta 2（<LessonLink id="emulation-jvm" />）這類模擬器與動態二進位翻譯器，把一種指令集的程式碼翻譯成另一種並快取起來。

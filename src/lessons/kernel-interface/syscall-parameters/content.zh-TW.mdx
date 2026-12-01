@@ -1,0 +1,30 @@
+## 把參數送過去
+
+系統呼叫（system call）不只是一個編號：`write` 需要描述子、緩衝區（buffer）與長度；`open` 需要路徑與旗標。核心程式碼不能直接讀取呼叫者的變數，因為它在不同的 stack（堆疊）、不同的模式下執行。<strong><Term id="calling-convention" first /></strong>規定了參數放在哪裡。目前有三種方式（請在探索器中開啟「傳遞參數」）：
+
+1. **放在暫存器（register）。** 快又簡單。在 x86-64 Linux 上，編號放在 `rax`，最多六個參數放在 `rdi`、`rsi`、`rdx`、`r10`、`r8`、`r9`（<LessonLink id="system-call-path">系統呼叫的路徑</LessonLink>）。
+2. **放在記憶體區塊。** 如果參數比暫存器多，或比一個字組大，程式就在自己的記憶體中建立一個結構，並傳遞**它的位址**。`execve(path, argv, envp)` 與 `ioctl` 就是這樣運作。
+3. **放在 stack。** 程式把參數推入 stack，核心再讀回來；有些系統使用這種方式（例如 32 位元 x86 上的 FreeBSD；在 amd64 上則和 Linux 一樣用暫存器傳參數）。
+
+區塊與 stack 的方式對參數數量沒有限制，但需要**格外小心**：核心必須檢查指標是否有效、是否屬於呼叫者、長度是否如其所稱，並且只複製一次資料（`copy_from_user`），使程式無法在驗證之後再改動它：一條執行緒在系統呼叫裡時，同一行程的另一條執行緒仍可能在檢查與使用之間改寫緩衝區（檢查時與使用時不一致的競爭，TOCTOU）。錯誤的指標必須產生錯誤（`EFAULT`），絕不能造成核心當機或洩漏核心記憶體。
+
+## 六類系統呼叫
+
+教科書把數百個呼叫分成六類；「六類呼叫」頁籤列出每一類及其 POSIX 與 Win32 範例：
+
+| 類別 | 典型的 POSIX／Linux 呼叫 |
+|---|---|
+| 行程控制 | `fork`、`execve`、`exit_group`（libc 的 `exit()` 背後）、`wait4` |
+| 檔案管理 | `open`、`read`、`write`、`close` |
+| 裝置管理 | `ioctl`、對裝置檔案做 `read`／`write` |
+| 資訊維護 | `getpid`、`clock_gettime`、`nanosleep` |
+| 通訊 | `pipe`、`socket`、`send`、用於共享記憶體（shared memory）的 `mmap` |
+| 保護 | `chmod`、`umask`、`chown` |
+
+<Note kind="tip" title="動手試試">
+開啟「問題」頁籤逐題作答，再任選一個你知道的呼叫（例如 `mmap`），判斷它最適合哪一類。有些呼叫可以歸入兩類：UNIX 刻意用檔案介面來處理裝置與通訊。
+</Note>
+
+## 實際系統
+
+Linux 6.x 在 x86-64 上有大約 370 個系統呼叫（數量每個版本都在增加）；編號因架構而異，而且是穩定 ABI（application binary interface，應用程式二進位介面）的一部分。Windows 有更多原生呼叫，但官方不支援直接使用，應用程式使用有文件的 Win32 API，由它呼叫 `ntdll`。`ioctl` 是裝置驅動程式（device driver）提供「其他所有功能」的逃生口，所以被人形容成型別鬆散的雜物抽屜。函式庫（library） API 與底下的呼叫是什麼關係，是下一課的主題（<LessonLink id="api-vs-syscall">API 與系統呼叫</LessonLink>）。

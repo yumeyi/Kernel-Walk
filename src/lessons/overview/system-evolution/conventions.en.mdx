@@ -1,0 +1,7 @@
+- One CPU; time advances in whole ticks; every job is present at time 0.
+- **Batch**: jobs run strictly one after another; while the current job does I/O, the CPU stays idle.
+- **Multiprogramming**: ready jobs wait in a first-come, first-served queue, and a job keeps the CPU until its CPU burst ends.
+- **Time-sharing**: the same queue, but a job that has used its whole time slice goes to the back of it. A job whose I/O finishes in the same tick is queued after the preempted one.
+- In multiprogramming and time-sharing, jobs whose I/O finishes in the same tick join the queue in the order of the job list (A, B, C, …).
+- I/O devices are unlimited: any number of jobs can do I/O at once without waiting for each other. Switching jobs costs nothing.
+- Response time is the first tick a job gets the CPU; turnaround is its finish time.

@@ -1,0 +1,37 @@
+## Domain：此刻誰能做什麼
+
+行程在一個 <strong><Term id="protection-domain" /></strong>（保護域）中執行：domain（域）是它可以存取的物件集合，並附上每個物件允許的操作。domain 回答的是「這段程式碼此刻能做什麼？」——而且當行程從一項工作轉到另一項工作時，domain 可以改變。domain 不一定等於整個使用者或行程，也可以是一個程序或一層程式碼。依照 <LessonLink id="protection-principles" /> 的原則，domain 越小越好。
+
+模擬器中展示了實作 domain 的兩種經典方式。
+
+## Protection ring
+
+開啟「Protection ring：先觸發錯誤，再經 call gate 進入」情境。硬體為特權等級編號，ring 0 的特權最高。規則很簡單：ring（環） *r* 的程式碼可以使用 ring *r* 或更外層的資料——編號越小，權力越大。因此 <Term id="protection-ring" first />形成階層：每個 domain 都是更高特權 domain 的子集。
+
+程式碼要提升特權時，不能直接往內跳，必須經過 <Term id="call-gate" first />：x86 上可以是硬體 gate、`syscall` 指令或中斷。它固定了進入點，並讓核心有機會檢查參數。呼叫返回時，先前的 ring 會被還原。
+
+| 動作 | ring 3 | 在 syscall gate 內（ring 0） |
+|---|---|---|
+| 存取使用者資料 | 允許 | 允許（透過 `copy_from_user()`） |
+| 存取核心資料 | 錯誤 | 允許 |
+| 直接跳進 ring 0 | 錯誤 | — |
+
+在支援的 x86 CPU 上，Linux 會啟用 SMAP（supervisor mode access prevention）：ring 0 直接存取使用者 page 會觸發錯誤，核心只在 `copy_from_user()` 這類輔助函式內暫時開放存取（<LessonLink id="exploit-mitigations" />）。
+
+實際系統用到四層 ring 中的哪幾層，在 <LessonLink id="dual-mode" /> 說明：實務上只有 ring 0（核心）與 ring 3（程式）。
+
+## UNIX 的 domain：使用者 ID 與 setuid
+
+在 UNIX 中，行程的 domain 大致就是它的**使用者 ID**：檔案權限檢查看的是有效 uid。每個檔案都有擁有者，所以 domain 就是「這個 uid 能開啟的所有檔案」。當設有 **<Term id="setuid" /> 位元**的程式執行時，domain 會改變：行程的有效 uid 變成檔案擁有者的 uid，真實 uid 仍是呼叫者的。開啟「setuid」情境：alice 讀不了只有 root 能讀的 `shadow`，但在 `passwd`（setuid root）執行期間可以——而且只能透過 `passwd` 的程式碼，它只修改她自己的那一筆。
+
+<Note kind="warn" title="不要混淆兩者">
+root（uid 0）是*軟體*上的概念——它能繞過檔案權限檢查。ring 0 是*硬體*模式。setuid-root 程式仍然在 ring 3 執行，需要透過系統呼叫（system call）進入核心，模擬器中它存取核心資料時就會看到這點。
+</Note>
+
+## 實際系統
+
+x86-64 提供 ring 0–3，但 Linux、Windows 與 macOS 只用 ring 0 和 ring 3；硬體虛擬化還在 ring 0 之下加了一個特權更高的「root」模式。所有類 UNIX 系統都有 setuid；Linux 還能把 root 的權力拆成許多 **Linux capabilities** 並丟掉不需要的部分，讓像 `ping` 這樣的程式只需要其中一項，若用 `net.ipv4.ping_group_range` 則一項都不需要（<LessonLink id="sandboxing" />）。模擬器中的 ring 採用 MULTICS 風格的經典模型；在使用 <Term id="paging" first /> 的 x86-64 上，使用者模式（user mode）存取核心記憶體是被 <Term id="page-table" first />的使用者／監督者位元擋下，引發的是 <Term id="page-fault" first />，而一般保護錯誤則來自 <Term id="segmentation" first />、gate 與特權指令（privileged instruction）的檢查。兩者都是 CPU 的錯誤，核心用不同的處理常式處理，但對使用者行程而言，結果都是收到 `SIGSEGV`。
+
+<Note kind="tip" title="動手試試">
+在「巢狀的 ring」情境中，先進入驅動程式 gate，再進入系統呼叫 gate；最後被拒絕的呼叫說明 gate 不會通往外層——只有返回才會。
+</Note>

@@ -1,0 +1,2 @@
+- **陣列走訪 page**：採列優先配置、元素固定 4 位元組，可調 1–64 列／欄與 1–16 個 LRU（least recently used，最近最少使用）<Term id="frame" first />，page size 為 64–4096 位元組；逐步追蹤會在 400 步截斷，並將連續停留在同一 <Term id="page" first /> 內的存取折疊為單步，而統計總數仍計算每一個元素存取。
+- **I/O 互鎖與 TLB 涵蓋範圍**（TLB：translation look-aside buffer，轉譯後備緩衝區）：I/O 互鎖固定使用 3 個 frame 與全域 LRU 置換來比較有無設定 `pin` 位元；TLB 涵蓋範圍探索器調整 4–4096 個項目、4 KB／2 MB／1 GB page size 與 1–65,536 MB 工作集。

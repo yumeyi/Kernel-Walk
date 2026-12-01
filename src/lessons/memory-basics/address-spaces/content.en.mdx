@@ -1,0 +1,31 @@
+## Two kinds of address
+
+Every address a program uses is a **logical address** (also called a virtual address): the CPU generates it, and the program never learns where in memory it really lives. The address that finally appears on the memory bus is the **physical address**. The set of all logical addresses a process can use is its **logical address space**; the matching set of physical addresses is its **physical address space**. A piece of hardware, the **memory-management unit (MMU)**, translates one into the other on every reference.
+
+Keeping the two apart is the foundation of everything in this chapter: relocation, protection, swapping and, later, virtual memory.
+
+## The simplest MMU: base and limit
+
+The simplest scheme uses two registers, loaded by the kernel when it dispatches the process:
+
+- the **base** (relocation) register: the physical address where the process starts;
+- the **limit** register: the size of the process’s space.
+
+For each logical address *a* the hardware does two things, in this order (this is the textbook “relocation register plus limit register” scheme; the other common drawing keeps the lowest physical address in the base and checks base ≤ address < base + limit; the check protects the same range, but there the program’s addresses are already physical, so nothing is relocated at run time):
+
+1. **Check** *a* < limit. If not, it raises an addressing-error trap before touching memory.
+2. **Relocate**: the physical address is *base* + *a*.
+
+The check is on the *logical* address, before the base is added, so no address can get past the size check, and a process can never name a location outside its own region, whatever it computes. Loading the two registers is a privileged operation (see <LessonLink id="dual-mode">dual-mode operation</LessonLink>): if user programs could change them, protection would be gone.
+
+<Note kind="tip" title="Try this">
+Run “Legal accesses and one stray pointer”. Which logical address is the last legal one for limit = 200? Then try “Reaching for the next process’s memory” and see why address 249 succeeds while 250 does not.
+</Note>
+
+## Why relocation is useful
+
+Because the program only ever uses logical addresses, the OS can put it anywhere and even **move it** while it runs: copy its memory elsewhere and reload the base register. Run the “The OS moves the process” example: the same logical address 50 reaches two different physical addresses before and after the move, and the program cannot tell. This is **execution-time binding** (see <LessonLink id="address-binding">address binding</LessonLink>). It enables compaction (<LessonLink id="contiguous-allocation">contiguous allocation</LessonLink>) and swapping a process back into a different place (<LessonLink id="swapping">swapping</LessonLink>).
+
+## Limits of base and limit
+
+One contiguous region per process is simple and fast, but it forces the whole process to be in memory and suffers from external fragmentation. It also cannot share part of a process, or let it grow without moving it. Paging and segmentation replace the single (base, limit) pair with tables of them: see <LessonLink id="paging-translation" /> and <LessonLink id="segmentation" />. Paging hardware caches page-table entries in a TLB (translation look-aside buffer) so that translation does not slow every access.

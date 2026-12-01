@@ -1,0 +1,37 @@
+## CPU 與裝置溝通的三種方式
+
+在 <LessonLink id="io-hardware" /> 中，驅動程式透過讀取 `status` 並寫入 `data-out` 與 `control` 暫存器，一次一個位元組地與控制器（controller）互動。這種由 CPU 指令直接搬運資料的做法稱為<strong><Term id="programmed-io" first also="PIO" /></strong>。下面的輪詢與中斷驅動都屬於 PIO，因為每個位元組仍由 CPU 搬運；兩者只差在 CPU 如何得知裝置已就緒。關鍵在於當較慢的機械或序列裝置正在傳輸每個位元組時，CPU 該做什麼：
+
+- <strong><Term id="polling" first /></strong>：CPU 反覆讀取 `status` 暫存器（<Term id="busy-waiting" />），直到 busy 位元清除為止。
+- **中斷驅動（interrupt-driven）I/O**：CPU 進入睡眠並切換給其他行程執行，讓控制器在完成時發出<Term id="interrupt" />通知。
+- <strong><Term id="dma" first also="DMA" /></strong>：由專責的 DMA 控制器自行在 RAM 與裝置間搬運整段緩衝區（buffer），全部完成時才對 CPU 發出一次中斷。
+
+## 輪詢、中斷與 DMA 的運作方式
+
+**輪詢**把所有等待都留在 `write_polling()` 迴圈裡。CPU 將一個位元組寫入 `data-out`、設定 `CMD_READY` 後，就持續檢查 `status` 直到裝置完成。當裝置很慢時，幾乎 100% 的 CPU 週期都消耗在無意義的狀態檢查上。
+
+**中斷驅動 I/O** 把「等待裝置」與 CPU 執行解耦。驅動程式寫入第一個位元組、啟用中斷並啟動命令後，便以 `wait_event()` 睡眠，讓排程器（scheduler）派送其他行程。裝置送完一個位元組後拉高 IRQ（interrupt request，中斷請求）線（見 <LessonLink id="interrupts" />），搶占目前工作並進入 <strong><Term id="isr" first /></strong>，也就是 `io_isr()`。若還有資料就寫入下一個位元組；全部送完則喚醒原本睡眠的驅動程式。
+
+**DMA** 徹底省去每個位元組的 CPU 操作。CPU 先把緩衝區釘選在實體記憶體（physical memory）中，接著只需設定 DMA 控制器的起始實體位址、位元組計數與方向後啟動即可。DMA 控制器成為匯流排主控端（bus master），獨立在記憶體與裝置間逐一搬運資料並遞減計數，直到歸零才發出單一次完成中斷。
+
+## CPU 時間、延遲與匯流排流量的取捨
+
+| 方式 | 傳送 *N* 位元組的 CPU 時間 | 中斷次數 | 最適用情境 |
+|---|---|---|---|
+| 輪詢 | *N* × （寫暫存器時間 + 裝置每位元組時間） | 0 | 極高速裝置（裝置時間比一次 ISR 還短）、極小量傳輸、當機傾印 |
+| 中斷驅動 | *N* × （寫暫存器時間 + ISR 成本） | *N* | 慢速或互動式裝置、資料間隔較長（鍵盤、序列埠） |
+| DMA | DMA 設定成本 + 一次 ISR 成本 | 1 | 大量資料傳輸（磁碟區塊、網路封包、音訊、繪圖緩衝區） |
+
+注意輪詢與中斷之間的交叉點：每個位元組上，輪詢浪費的是裝置時間，中斷則付出 ISR 成本（加上管線與快取干擾）。只要裝置處理一個位元組的時間比一次 ISR 的成本還短，輪詢消耗的 CPU 時間就會**少於**進入中斷。（在這個模型中，輪詢的完成時間永遠不會晚於中斷：CPU 等待期間不做別的事，這正是它的代價。）另一方面，DMA 把 CPU overhead（額外負擔）從 *O*(*N*) 降為 *O*(1)，代價是 DMA 存取 RAM 時會與 CPU 競爭記憶體頻寬，稱為<strong><Term id="cycle-stealing" first /></strong>。
+
+<Note kind="tip" title="動手試試">
+載入「**高速裝置：輪詢勝過中斷**」範例並切到指標頁籤：輪詢只花 12 µs CPU 時間，中斷卻花掉 28 µs。接著再試「**大量 12 位元組傳送**」，觀察 DMA 如何把 CPU 時間從 108 µs 降到僅 7 µs，同時最快完成整批傳送。
+</Note>
+
+## 實際系統
+
+現代作業系統不會死守單一方法，而是依負載動態切換：
+
+- **混合輪詢與中斷（Linux NAPI，自 Linux 2.4.20／2.6 起）**：網路封包量低時由 NIC（network interface card，網路卡）發中斷通知；高流量下 Linux 會暫時遮罩 NIC 中斷，改由 NAPI（New API）輪詢，批次清空環狀緩衝區，避免中斷風暴拖垮系統。
+- **NVMe 與 `io_uring` `IORING_SETUP_IOPOLL`（自 Linux 5.1 起）**：使用 NVMe（Non-Volatile Memory Express）介面的 SSD（solid-state drive，固態硬碟）完成一次讀取要數十微秒（Intel 已停產的 Optane 等低延遲媒體不到 10 µs），進出中斷與喚醒睡眠中任務的成本占每次 I/O 的比例變大，直接輪詢完成佇列可能更划算，因此高效能儲存路徑常啟用純輪詢模式。
+- **分散—聚集 DMA、IOMMU 與 <Term id="page" first />釘選**（IOMMU：I/O memory-management unit，I/O 記憶體管理單元）：真實控制器支援分散—聚集（scatter-gather）串列，不必整塊連續實體記憶體；IOMMU 提供裝置端位址轉譯與隔離；核心也會透過 I/O 互鎖（見 <LessonLink id="vm-considerations" />）把緩衝區 <Term id="frame" first />釘選在 RAM，直到驅動程式於 DMA 完成後解除映射與釘選。更多零複製（zero-copy）與中斷合併（interrupt coalescing）技術見 <LessonLink id="io-performance" />。

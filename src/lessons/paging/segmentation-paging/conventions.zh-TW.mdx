@@ -1,0 +1,3 @@
+- 所有表都是合成的：frame number 由索引推導，所以同一個情境永遠得到相同的數字。
+- 只顯示轉換需要的欄位。<Term id="segment" first /> 的型別、以 RPL（requested privilege level，請求特權等級）與 DPL（descriptor privilege level，描述子特權等級）對照目前特權等級的檢查、隱藏的描述子快取、TLB（translation look-aside buffer，轉譯後備緩衝區），以及 PAE（Physical Address Extension，實體位址擴充）與 <Term id="huge-page" first /> 都省略。
+- 位址以十六進位表示。一次記憶體存取代表讀一次記憶體。計數假設剛好冷啟動載入 segment 暫存器、隨即存取，並忽略 GDT（global descriptor table，全域描述子表）讀取本身的位址轉換。

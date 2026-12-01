@@ -1,0 +1,23 @@
+## 在磁碟能存放檔案之前
+
+一顆新磁碟只是一疊有編號的區塊。要把它變成作業系統能用的東西需要三件事，再加上第四件事讓機器能從它開機。在圖的上方選一個主題，然後點選方塊。
+
+## 格式化、分割區與磁碟區
+
+**實體（低階）格式化**（physical formatting）把表面分成磁區，並為每個磁區加上標頭、資料區，以及帶有**錯誤更正碼**（error-correcting code，ECC）的尾端。這由製造商完成；主機無法自己重新劃分磁軌，最多只能請磁碟機自己重新格式化：用 NVMe（Non-Volatile Memory Express）的 `Format NVM` 或 SCSI（Small Computer System Interface）的 `FORMAT UNIT` 命令，可以改變磁區大小。（見<LessonLink id="hdd">硬碟結構</LessonLink>。）
+
+接著作業系統對磁碟做**分割**：在固定的位置寫入**分割區表**（partition table），列出各段區塊範圍。常見的格式有兩種：**MBR**（master boot record，主開機紀錄：第一個磁區；四個主要項目；32 位元的區塊編號，因此在 512 位元組磁區下有 2 TiB 的限制）與 **GPT**（GUID partition table），也就是以 GUID（globally unique identifier，全域唯一識別碼）標示分割區的分割表，搭配 UEFI（Unified Extensible Firmware Interface，統一可延伸韌體介面）韌體使用：64 位元的區塊編號、有<Term id="checksum" first />，並在磁碟尾端有備份表。分割區只是一段區塊範圍，可以放檔案系統（file system）、放<Term id="swap-space" first />，或由資料庫這類程式當成原始裝置使用。
+
+**邏輯格式化**（logical formatting）在分割區中建立檔案系統：一個空目錄、空閒空間的結構與其他 <Term id="metadata" first />。真實系統還會用到**磁碟區**（volume）：磁碟區管理程式可以把多個分割區或磁碟合併成一個磁碟區（或把一個切開），讓檔案系統所在的東西不必對應到一顆實體磁碟。最後檔案系統會被**掛載**（mount）到目錄樹中。（raw partition（原始分割區）或<Term id="swap-partition" first />不使用檔案系統：見 <LessonLink id="swap-space" />。）
+
+<Note kind="tip" title="動手試試">
+用「問題」頁籤：先看「格式化有哪兩種？分別由誰做？」，再看「為什麼使用 MBR 分割區表的磁碟，用不了超過 2 TiB？」。
+</Note>
+
+## 開機
+
+磁碟在開機中的角色很小，但很明確：韌體（firmware）必須找得到磁碟上的第一支程式。在傳統 BIOS（Basic Input/Output System，基本輸入輸出系統）系統上，那是**開機區塊**，也就是磁碟的第一個磁區（MBR，同時存放分割表）；在 UEFI 系統上，韌體則從 GPT 列出的 **EFI 系統分割區**（EFI：Extensible Firmware Interface，可延伸韌體介面）讀取開機載入程式檔案。再往後的流程——開機載入程式（bootloader）、核心、掛載根檔案系統、第一個行程——都在<LessonLink id="boot-process">開機流程</LessonLink>中說明。在圖中選「**開機相關結構**」，可以比較這兩種磁碟配置。
+
+## 壞區塊
+
+磁碟與快閃記憶體（flash memory）會磨損、會故障。ECC 常能更正**軟性錯誤**（soft error）；**硬性錯誤**（hard error）則會讓該磁區的資料遺失。舊系統在檔案系統中追蹤壞區塊；現代硬碟則在控制器（controller）中用**備用磁區**（spare sector）把問題藏起來：**磁區替補**（sector sparing）用備用磁區取代壞區塊並記住映射，**磁區滑移**（sector slipping）則把到下一個備用磁區之間的磁區都挪一格，讓順序保持連續。作業系統可能看到一次失敗的讀取，但看不到重新映射，之後同一個區塊編號又能正常使用。SSD（solid-state drive，固態硬碟）以預留的快閃記憶體做同樣的事；見 <LessonLink id="nvm-ssd">SSD</LessonLink>。透過 SMART（Self-Monitoring, Analysis and Reporting Technology，自我監測、分析與報告技術）回報的重新映射磁區數量持續增加，是硬碟快要故障的好警訊。把錯誤藏起來很方便，卻無法保護資料：那是備援與錯誤偵測的工作（見 <LessonLink id="raid">RAID</LessonLink> 與<LessonLink id="error-detection">錯誤偵測與更正</LessonLink>）。

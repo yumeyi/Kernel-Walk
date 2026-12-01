@@ -1,0 +1,31 @@
+## From printf to the kernel
+
+Most programs never issue a system call themselves. They call library functions, and somewhere underneath, libc crosses into the kernel. Follow `printf("hi\n")` on x86-64 Linux.
+
+## The path, layer by layer
+
+1. **printf()** is an ordinary libc function. It formats text into a buffer (in user space) and eventually flushes it with `write()`.
+2. **write()** is a small **wrapper**. It is not the kernel; it is user-space code whose only job is to make the system call look like a function.
+3. **Setting up the call.** The wrapper puts the **system-call number** in `rax` (1 = `write`) and the arguments in `rdi`, `rsi`, `rdx` (file descriptor, buffer address, count).
+4. **`syscall`.** This instruction saves the return address in `rcx` and the flags in `r11`, switches to ring 0 and jumps to an address the kernel stored in a model-specific register. The mode switch and the jump happen together (<LessonLink id="dual-mode">Dual-Mode Operation</LessonLink>).
+5. **Kernel entry.** Assembly entry code swaps to the kernel stack and saves the registers, then calls a C function (`do_syscall_64`) that checks the number.
+6. **The system-call table.** `rax` selects a handler from a table of function pointers; entry 1 is `sys_write`. (Linux 6.9 and later dispatch with a `switch` statement instead, to avoid an indirect call, but conceptually it is still a table.) Because the user can only supply a *number*, it can only reach handlers the kernel chose.
+7. **The handler** does the real work — here it finds the open file (<LessonLink id="open-file-tables">Open-File Tables</LessonLink>), checks the user’s buffer pointer, copies the data (`copy_from_user`) and calls the driver.
+8. **Return.** The result goes into `rax`; `sysret` restores `rip` from `rcx` and returns to ring 3.
+9. The wrapper checks the result and returns it to the caller.
+
+<Note kind="tip" title="Try this">
+Watch the register panel: arguments appear before `syscall`, `rcx`/`r11` are overwritten by the `syscall` instruction itself (return address and flags), and the result replaces `rax` on the way back. Then run **Failing write** (`write(99, …)` fails with `EBADF`).
+</Note>
+
+## Errors
+
+The kernel reports failure by returning a **negative error number** (`-EBADF` = −9). The libc wrapper converts any value in −4095…−1 into the C convention: return **−1** and set the thread-local **`errno`**. Use `perror()` or `strerror(errno)` to read it. Because the kernel never trusts user arguments, bad pointers and descriptors produce errors instead of crashes (`EFAULT`, `EBADF`).
+
+## Cost
+
+A system call is far cheaper than a context switch to another process but far more expensive than a function call. The kernel is mapped into the top of every process’s address space, protected by the page tables’ user/supervisor bit, so entering it normally needs no page-table switch: the mode switch, register save and restore and checks cost on the order of a few hundred nanoseconds (roughly 100–300 ns). Security mitigations add to that. After the Meltdown attack (2018), Linux 4.15 added kernel page-table isolation (KPTI): user mode runs on page tables that map almost none of the kernel, so every entry and exit does switch page tables (it is off on CPUs that are not affected). Mitigations for Spectre and later speculative-execution attacks add barriers or buffer flushes on the way in and out. That is why libraries **batch** work — `printf` buffers many characters per `write()` (see <LessonLink id="api-vs-syscall">API vs. System Call</LessonLink>).
+
+## On real systems
+
+Other architectures use different instructions and registers (`svc` on ARM, `ecall` on RISC-V, the older `int 0x80` and `sysenter` on 32-bit x86); the *numbers* also differ per architecture. Windows applications call `kernel32`/`ntdll` functions, and `ntdll` executes the `syscall` instruction (for GUI calls, `win32u.dll` does). Linux also provides the **vDSO** (virtual dynamic shared object), a small user-space library mapped by the kernel, so that harmless calls like `gettimeofday()` can run without entering the kernel at all. How parameters are passed beyond registers is the next lesson (<LessonLink id="syscall-parameters">Parameter Passing</LessonLink>).

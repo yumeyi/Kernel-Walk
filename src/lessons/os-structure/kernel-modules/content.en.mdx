@@ -1,0 +1,30 @@
+## A kernel you can extend while it runs
+
+A monolithic kernel can be huge, yet any one machine needs only a few drivers. Building every driver into the kernel wastes memory; adding one means rebuilding and rebooting. **Loadable kernel modules (LKMs)** solve this: a module is a piece of kernel code compiled separately (a `.ko` file on Linux) and linked into the **running** kernel on demand. It is the “modular” design from <LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>: the structure of a monolithic kernel with run-time flexibility, and equally fast, because a module’s code runs in kernel mode and is called like any other kernel function.
+
+## The life of a module
+
+1. **insmod** reads the `.ko` file, an ELF (Executable and Linkable Format) object, and calls the `init_module()`/`finit_module()` **system call**. Only privileged users may — a module has full kernel power (<LessonLink id="dual-mode">Dual-Mode Operation</LessonLink>).
+2. **Load.** The kernel first checks the version information and, if required, the module’s **signature**; only then does it allocate memory and copy the module’s sections in.
+3. **Link.** The module refers to kernel functions such as `printk`. The kernel resolves each name against its **table of exported symbols** and patches in the real address. A symbol that is not exported cannot be used: the load fails with “Unknown symbol”.
+4. **Init.** The kernel calls the module’s `module_init` function. A typical driver **registers** itself: it hands the kernel a table of **function pointers** (for a device, `file_operations`) describing what to call for open, read, write.
+5. **Use.** When a program reads `/dev/hello`, the kernel looks up the table and calls `hello_read` through the pointer — the same dispatch as in the <LessonLink id="vfs">VFS</LessonLink> (virtual file system). The module’s code runs in kernel mode.
+6. **rmmod.** The kernel refuses while the module’s **use count** is above zero (an open file, another module that depends on it). At zero it calls `module_exit`, which must undo everything init did, and then frees the memory.
+
+<Note kind="tip" title="Try this">
+Run the three scenarios. In **Module in use**, watch the use count; in **Unknown symbol**, notice that the failure leaves the kernel unchanged.
+</Note>
+
+## A minimal module
+
+The **Code** tab is a complete “hello” character-device module. It cannot run as a normal program; it is built against the kernel’s headers and loaded with `insmod`. `modprobe` is the friendlier tool: it also loads the modules a module depends on, and the kernel can autoload modules when a device appears (`udev`).
+
+## Risks
+
+Because modules run in kernel mode with no isolation, a faulty or malicious module can corrupt memory or take over the machine. That is why loading is restricted, why distributions sign their modules and why Secure Boot setups refuse unsigned ones. A module whose license is not GPL-compatible (proprietary) **taints** the kernel (shown in crash reports) and cannot use GPL-only symbols. Loading any out-of-tree module (built outside the kernel source, like this lesson’s `hello.ko`) or, on a kernel that supports module signing, an unsigned one also taints the kernel; the first such load logs a warning such as `loading out-of-tree module taints kernel`, which the simulated `dmesg` leaves out.
+
+## On real systems
+
+Most of a Linux distribution’s kernel is modules — thousands of them (`lsmod` lists the loaded ones; `modinfo` describes one). Windows loads drivers (`.sys`) dynamically too, macOS uses system extensions (moving many drivers out to user space), and FreeBSD uses `kld` modules. User-space alternatives such as FUSE avoid the risk by running file systems outside the kernel, at the cost of speed (<LessonLink id="os-case-studies">Case Studies</LessonLink>).
+
+A third option sits in between. **eBPF** (originally the extended Berkeley Packet Filter) loads small programs into the running Linux kernel, but a verifier first proves that each program terminates and touches only memory it may use, and a just-in-time (JIT) compiler then turns it into machine code. eBPF cannot replace a driver, but it can trace the kernel, filter packets and, since Linux 6.12 (`sched_ext`), implement a CPU scheduler — without a module’s power to crash the system.

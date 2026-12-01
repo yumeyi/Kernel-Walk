@@ -1,0 +1,5 @@
+- Three readers and one writer, each doing one pass over the data.
+- Semaphores are blocking, with negative values counting sleepers (see <LessonLink id="semaphores">Semaphores</LessonLink>).
+- The writer-priority listing keeps the semaphore names of the 1971 paper by Courtois, Heymans and Parnas: `mutex1` and `mutex2` protect `readcount` and `writecount`, `mutex3` lets only one reader at a time queue on `r`, `r` is closed while a writer waits, and `w` guards the data.
+- The “overtakes” counter counts a reader admitted while the writer is asleep on a semaphore: in the first solution when it increments `readcount`, in the writer-priority one when it passes `wait(r)`.
+- *Readers without lock* is the broken variant: the writer excludes only other writers, so it can write while someone reads.

@@ -1,0 +1,23 @@
+## 記憶體更多，錯誤反而更多？
+
+直覺上，給行程更多 <Term id="frame" first />只會減少 <Term id="page-fault" first />。但對某些置換策略來說，這**並不成立**。1969 年 Belady 等人提出一個參照字串（reference string）：FIFO（first in, first out，先進先出）在 3 個 frame 時錯誤 9 次，在 4 個 frame 時卻錯誤 **10** 次：這就是 *<Term id="beladys-anomaly" />*（Belady’s anomaly）。執行第一個範例，看表格中的 *FIFO* 列（標有 ▲ 的紅色格子就是異常），再看圖表：FIFO 的曲線在 LRU（least recently used，最近最少使用）與 OPT 持續下降的地方向上跳。
+
+## 為什麼會這樣：不互相包含的記憶體內容
+
+選 FIFO、*k* = 3，逐步執行舞台底部的比較。第七次參照（<Term id="page" first />5）之後，3 個 frame 的記憶體存放 page 1、2、5，而 4 個 frame 的記憶體存放 2、3、4、5：page 1 在*較小*的記憶體裡，卻不在較大的記憶體裡。多出來的 frame 改變了 FIFO 認為哪個 page 最老，所以較大的記憶體不是較小記憶體的超集合，可能在較小記憶體命中的參照上發生錯誤。
+
+## Stack 演算法
+
+如果一個置換策略在每次參照之後，*n* 個 frame 時記憶體中的 page 集合，都是 *n* + 1 個 frame 時 page 集合的子集合（**包含性質**，inclusion property），它就是 **stack（堆疊）演算法**（stack algorithm）。這時更大的記憶體只會把錯誤變成命中，錯誤曲線不會上升：沒有 Belady 異常。LRU 與 OPT 是 stack 演算法，因為它們依優先順序（多近使用過、多快會被使用）排序 page，這個順序與記憶體大小無關。FIFO 則依 page 進入*這塊*記憶體的時間排序，這就與大小有關。
+
+<Note kind="tip" title="動手試試">
+把策略切換成 LRU 與 OPT，並用 *k* = 3 逐步執行 Belady 字串：紅色標記從不出現。接著在「輸入」頁籤按「尋找會出現異常的字串」搜尋隨機字串，再看「實驗」頁籤：隨機字串中異常很少見（FIFO 只有不到百分之一），但 LRU 與 OPT 從來不會出現。
+</Note>
+
+## 實務上的意義
+
+Belady 異常是對策略的警告，而不是常見的事件：在一般程式上，FIFO 只是比 LRU 差。以參照位元（reference bit）近似 LRU 的策略（<LessonLink id="page-replacement">page replacement（分頁置換）</LessonLink>）繼承了它的一部分優點，但不是全部：第二次機會（clock）置換保留 FIFO 的進入順序，不是 stack 演算法，所以也可能出現異常。stack 性質也讓我們只掃過參照字串一遍，就能同時得到所有記憶體大小的錯誤次數（Mattson 等人，1970，「stack 處理」）。
+
+## 實際系統
+
+真實的核心不會使用純 FIFO 或純 LRU：Linux 以活躍（active）與非活躍（inactive）串列加上參照位元近似 LRU（6.1 起還可選用多世代 LRU）；見 <LessonLink id="page-replacement" />。這個異常主要是設計上的教訓：一個得到更多資源反而可能變差的策略，很難調校，也難以推論。使用 FIFO 或輪替（round-robin）置換的快取也可能出現同樣的異常，而 stack 性質正是未命中率曲線（miss-ratio curve）的基礎，用來決定快取與記憶體的大小。

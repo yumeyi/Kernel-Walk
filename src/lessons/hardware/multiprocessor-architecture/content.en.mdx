@@ -1,0 +1,32 @@
+## Why more than one processor
+
+Single-core speed stopped climbing quickly in the 2000s, so computers gained **cores** instead. A **multiprocessor** system has several CPUs (or cores on one chip) under one OS. Benefits: more throughput, and graceful degradation if one fails. Cost: sharing. Cores share main memory and the OS’s data structures, so the OS needs locks (<LessonLink id="mutex-spinlock">Mutex Locks and Spinlocks</LessonLink>), per-core scheduling (<LessonLink id="multiprocessor-scheduling">Multiprocessor Scheduling</LessonLink>) and — in hardware — cache coherence.
+
+In **<Term id="smp" /> (SMP)** every core runs both kernel and user code and all cores are treated equally. In **asymmetric** designs a boss processor assigns work to others (do not confuse this with heterogeneous multicore designs such as big.LITTLE: those cores all run the same OS and kernel code, so it is still SMP).
+
+## The coherence problem
+
+Each core has its own cache (<LessonLink id="storage-hierarchy">Storage Hierarchy</LessonLink>). If core 1 caches a variable and core 2 later writes it, core 1’s copy is stale. The hardware must make sure no core reads stale data. Most systems use a **snooping** protocol: every cache watches the shared bus and reacts to the others’ requests.
+
+## MESI
+
+In the <Term id="mesi" /> (Modified, Exclusive, Shared, Invalid) protocol, each cache tracks every line in one of four states:
+
+- **Modified (M)** — the only copy, and newer than memory;
+- **Exclusive (E)** — the only copy, same as memory;
+- **Shared (S)** — possibly in several caches, same as memory;
+- **Invalid (I)** — no valid data.
+
+The rules follow from one principle: *a core may write a line only if it holds the only valid copy.* So a write to an S line first broadcasts an upgrade that invalidates the others; a write to an E line can go M **silently**, with no bus traffic; and a read of another cache’s M line makes that cache write the data back and both become S. Step through the scenarios and watch the **bus transactions** counter.
+
+<Note kind="tip" title="Try this">
+Load **Ping-pong: two cores keep writing** and compare it with **One core alone**. The first costs bus traffic on every write. This is **false sharing** when the two cores touch different variables in the same cache line — a classic, silent performance bug fixed by padding.
+</Note>
+
+## UMA and NUMA
+
+With **UMA** (uniform memory access) every CPU reaches all memory at the same cost. Large machines are **NUMA** (non-uniform): each CPU socket has its own memory, and accessing another socket’s memory crosses an interconnect and takes longer. The OS’s memory allocator and scheduler should keep a thread near its memory (the **UMA vs NUMA** tab shows the average).
+
+## On real systems
+
+x86 CPUs use MESI variants (Intel adds a Forward state, MESIF; AMD uses MOESI); large servers use directory-based coherence instead of snooping, because a shared bus does not scale. Linux exposes NUMA topology through `numactl` and `/sys/devices/system/node`, and tries to allocate memory on the node where the thread runs.

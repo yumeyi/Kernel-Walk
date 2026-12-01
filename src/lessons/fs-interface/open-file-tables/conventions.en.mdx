@@ -1,0 +1,2 @@
+- Capped at 40 actions, up to 3 processes (starting at `PID 100`), and 8 file descriptors per process (`fd` starts at 3, leaving 0–2 for standard streams, allocated lowest free number first).
+- Only two fixed files exist (`notes.txt` of 35 bytes and `log.txt` of 20 bytes); each `read()` advances the open-file-table entry’s offset by 10 bytes clamped at EOF (end of file), tracking exact reference counts while omitting access-mode permission checks.

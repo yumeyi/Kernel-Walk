@@ -1,0 +1,42 @@
+## One pool, many processes
+
+When several processes are in memory, the free frames are a shared, limited resource. **Frame allocation** answers two questions: how many frames does each process get, and — when a process faults with no free frame left — whose page may be evicted. The per-process choice of *which page* is the job of <LessonLink id="page-replacement">page-replacement algorithms</LessonLink>; this lesson is about *how many* and *from whom*.
+
+## The floor: minimum frames
+
+A process cannot run with arbitrarily few frames. An instruction restarts after a page fault, and every page it touches must be resident at the same time: the instruction itself, each memory operand, and every pointer on the way when addressing is indirect. If any of these may straddle a page boundary, it counts twice. A register-to-memory move might need 2 frames; a two-operand instruction with one level of indirection whose own bytes straddle a page boundary needs 6. Fewer frames means the instruction faults, evicts one of the pages it needs, and faults again — forever.
+
+The **minimum** is therefore set by the architecture, the **maximum** by the amount of free memory. Use the *Minimum frames for one instruction* tab to derive a value.
+
+## Splitting the rest
+
+With *m* frames and *n* processes, the usual policies are:
+
+| Policy | Share of process *i* | Idea |
+|---|---|---|
+| **Equal** | ⌊*m* / *n*⌋ | simple and fair, but ignores need |
+| **Proportional** | ⌊*sᵢ* / *S* × *m*⌋ | bigger address spaces get more (*S* = Σ *sᵢ*) |
+| **Priority** | ⌊*pᵢ* / *P* × *m*⌋ | important processes get more (*P* = Σ *pᵢ*; convention here: larger number = higher priority) |
+
+For example, 50 frames shared by an 8-page and a 115-page process. Equal allocation gives each 25 — wasteful for the small one, tight for the large one. Proportional gives ⌊3.252…⌋ = 3 and ⌊46.748…⌋ = 46.
+
+The calculator adds two corrections that any real allocator also needs, in this order. First, a process never gets more frames than it has pages, since the extra frames could never be used; those frames go back to the free pool, together with the remainder lost by rounding down. Second, every process is lifted to its minimum, taking frames from the free pool first and then from whichever process has the most to spare. Many systems combine the policies, for example proportional shares scaled by priority.
+
+<Note kind="tip" title="Try this">
+Load the “too many processes” example. The six minimums add up to more than the 24 frames available, so some process cannot run efficiently whatever the policy. The OS must reduce the degree of multiprogramming — swap a process out — which is exactly the lever discussed in <LessonLink id="thrashing" />.
+</Note>
+
+## Global versus local replacement
+
+Once frames are assigned, a fault with no free frame needs a victim:
+
+- **Local replacement** chooses among the faulting process’s *own* frames. Each process keeps its share, so its behavior is largely independent of the others — predictable, but a process that needs more cannot borrow, and frames can sit idle when another process does not use its share.
+- **Global replacement** chooses among *all* frames, possibly stealing from another process. It usually gives higher system throughput because frames flow to where they are needed, and it is the common choice. The price: a process cannot control its own fault rate. A memory-hungry neighbor can push your pages out, so the same program can run at different speeds from run to run. A low-priority process may also take frames from a high-priority one, unless the replacement rule favors priority.
+
+Linux, for instance, uses global reclaim (per <Term id="numa" /> (non-uniform memory access) node and per memory cgroup), and cgroup memory limits add a local-style cap on top.
+
+## Beyond a uniform memory
+
+On a **NUMA** machine, frames have a location: memory close to the CPU where the process runs is faster. Allocation then also decides *where* frames come from, and schedulers try to keep a process on the node that holds its memory. That is a refinement of the same idea, not a different one.
+
+If a process receives fewer frames than its current locality needs, it faults constantly. That is the starting point of <Term id="thrashing" /> and of the working-set and fault-frequency approaches in <LessonLink id="thrashing" />.

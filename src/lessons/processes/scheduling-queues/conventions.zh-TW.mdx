@@ -1,0 +1,2 @@
+- 動作上限為 50 步；工作佇列最多容納 8 個作業，<strong><Term id="degree-of-multiprogramming" first />固定上限為 3 個行程</strong>（記憶體容量：就緒佇列、執行中與 `disk`/`net` 兩個裝置佇列的行程總和），滿額時接納與換入（swap in）都會被拒絕。
+- 短程排程在 CPU 閒置時依 FIFO（first in, first out，先進先出）挑選就緒佇列前端行程；時間配額（time quantum）到期（「計時器中斷」）把它放回就緒佇列尾端；「換出」則取出就緒佇列最後一個行程移至磁碟，以騰出記憶體空間。

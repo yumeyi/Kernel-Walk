@@ -1,0 +1,39 @@
+## What thrashing is
+
+Suppose a process has been given fewer frames than its current locality needs. Every fault then evicts a page that will be needed again almost at once, so the next reference faults too. A process that spends more time paging than executing is **<Term id="thrashing" />**. When many processes do this the CPU sits idle waiting for the paging device, even though plenty of work exists.
+
+Thrashing can feed on itself. The scheduler sees low CPU utilization and starts another process to use the idle time. The new process takes frames from the others, so they fault more, so utilization falls further, so the scheduler starts yet another process. Open the **CPU utilization curve**: utilization rises with the degree of multiprogramming while every process’s working set fits in memory, peaks, then collapses. This curve is an *illustrative model* controlled by three sliders, not a measurement.
+
+## Locality and the working set
+
+Why does a program need only a few frames at a time? Because of <Term id="locality" />: during any phase of execution it uses a small set of pages (the code of the current loop, the data it walks over), then moves on to another set. Denning’s **working-set model** makes this precise. The **working set** at time *t* is the set of distinct pages referenced in the last Δ references (the **window**), and its size is the working-set size (WSS). Pick Δ too small and the window misses part of the current locality; too large and it spans several localities.
+
+Let *D* = Σ WSSᵢ be the total demand of all processes and *m* the number of frames. The model’s rule:
+
+- If **D > m**, the system is overcommitted: **suspend** a process (swap it out entirely, so the others can keep their working sets).
+- If **D ≤ m** and there is room, an additional process can be admitted.
+
+Every resident process then has its whole working set in memory, so none of them thrashes, and a process is suspended only when memory really runs short. Step through the **Working sets** view: the three processes have broad phases that overlap, so D rises above 10 frames; with 16 frames it never does.
+
+The cost: tracking an exact window on every reference is too expensive. Real systems approximate it with a periodic timer plus the reference bit: pages not referenced during the last few timer ticks are outside the working set.
+
+## Page-fault frequency (PFF)
+
+A simpler indirect approach controls the **fault rate** directly. Set an upper and a lower bound on the page-fault rate per process: if a process’s rate exceeds the upper bound, give it another frame; if it drops below the lower bound, take a frame away; if no frame is free when one is needed, suspend a process. In the simulator the rate is measured over the last 5 references (including the current one); when a fault pushes it over the upper bound, the new frame is given at once and the faulting page is loaded into it, so nothing is replaced. A frame is taken away only if it sits idle (free, or holding a page not used in that window), so that a process whose allocation exactly matches a locality of at most 5 pages does not oscillate. (A loop longer than the window can still lose a frame it needs a moment later: one reason real controllers need tuning.) After each change the window restarts. Real controllers need tuning (window length and bounds) and have to deal with noise.
+
+## Remedies at a glance
+
+| Approach | Idea |
+|---|---|
+| Working-set model | keep each process’s working set resident; suspend a process if D > m |
+| PFF (page-fault frequency) | adjust each allocation from its own fault rate |
+| Local replacement | a thrashing process cannot steal frames from others (it may still thrash itself) |
+| Buy RAM / reduce load | the real fix when demand simply exceeds memory |
+
+<Note kind="tip" title="Try this">
+In the utilization curve, double the memory and watch the peak move right. Then raise the working-set size per process: fewer processes fit, and the cliff arrives earlier. In the Working sets view, find the time when D first exceeds the memory, then increase the memory in the Inputs tab until the warning disappears.
+</Note>
+
+## On real systems
+
+Modern systems rarely run into classic thrashing because they have far more memory and fast SSD (solid-state drive) swap, but the problem still appears as heavy swapping on overcommitted servers and in containers whose memory limit is below their working set. Linux estimates which pages are in the working set with its active/inactive lists and *refault distance* tracking (kernel 3.15+), and since 4.20 reports memory pressure through the **PSI** (pressure stall information) interface (`/proc/pressure/memory`) so that user-space agents such as systemd-oomd or Android’s lmkd can kill or throttle work before the system stalls.

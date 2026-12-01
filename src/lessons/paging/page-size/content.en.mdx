@@ -1,0 +1,41 @@
+## Counting bits
+
+A paging design is fixed by a few numbers: the logical (virtual) address width *m*, the physical-address width *r*, the page size 2<sup>*n*</sup> bytes and the size *e* of a page-table entry. (This follows <LessonLink id="paging-translation">Paging Translation</LessonLink>, where *m* is the logical width and *n* the offset bits; *r* is new here.) Sizes use binary units throughout: 1 KB = 1,024 bytes. Everything else follows:
+
+- the **offset** has *n* bits (it picks a byte inside a page or <Term id="frame" />);
+- the **page number** has *m* − *n* bits, so there are 2<sup>*m*−*n*</sup> virtual pages;
+- the **frame number** has *r* − *n* bits, so physical memory holds 2<sup>*r*−*n*</sup> frames. A real example is ARMv7-A with the Large Physical Address Extension (LPAE): 32-bit virtual addresses, 40-bit physical addresses and 4 KB pages give 20 + 12 and 28 + 12 bits, 2<sup>20</sup> pages and 2<sup>28</sup> frames.
+
+A page-table entry must hold a frame number *and* the valid, protection, accessed and dirty bits, so *e* × 8 has to exceed *r* − *n* by a dozen or so bits. The calculator shows the bits left over, turns amber when fewer than eight remain and red when even the frame number does not fit. Try the 52-bit physical-address preset with a 4-byte entry.
+
+## How big is a flat page table?
+
+A flat table has one entry per virtual page: 2<sup>*m*−*n*</sup> × *e* bytes, **whether or not the pages are used**. With *m* = 32, 4 KB pages and 4-byte entries that is 2<sup>20</sup> × 4 = **4 MB per process**, and the table alone fills 1,024 frames. With *m* = 48 and 8-byte entries it is **512 GB**. Doubling the page size halves the table, but a flat table for a 64-bit space stays hopeless at any sensible page size. This is the motivation for <LessonLink id="hierarchical-paging">Hierarchical Page Tables</LessonLink>, which allocate table pages only for the regions in use.
+
+## The page-size trade-off
+
+Take a process of *s* bytes. Two costs depend on the page size *P*:
+
+- **Page-table space.** The process uses about *s* / *P* pages, so its entries take *s* × *e* / *P* bytes. Larger pages mean fewer entries.
+- **<Term id="internal-fragmentation" cap />.** The last page is on average half empty, so about *P* / 2 bytes are wasted. Larger pages mean more waste.
+
+The sum *s*·*e*/*P* + *P*/2 is smallest at **P = √(2·*s*·*e*)**. For *s* = 2 MB and *e* = 4 bytes that is exactly 4 KB. Drag the page-size slider, or click the chart, and watch the total move along the U-shaped curve.
+
+The model is deliberately simple. It assumes the process spans many pages (*s* ≫ *P*), a flat table with one entry per used page, and one partly empty last page; it ignores hierarchical overhead, shared pages and the fact that real programs have several regions (code, heap, stack), each with its own last page. When the page is larger than the whole process, the calculator switches to the exact figures for one page (one entry, *P* − *s* bytes wasted).
+
+<Note kind="tip" title="Try this">
+Select the *1 GB pages for a 64 KB process* example. The table is tiny, but the process occupies one page of 1 GB and wastes almost all of it. Then raise the process size and see the waste shrink in relative terms.
+</Note>
+
+## Other factors
+
+The overhead formula is not the whole story:
+
+- **Disk and SSD (solid-state drive) transfers.** Reading one large page costs one request overhead (seek and rotation on a hard disk; on an SSD, command latency) plus a long transfer; reading the same bytes as many small pages pays that overhead many times. This favors larger pages.
+- **<Term id="page-fault" cap />s.** If a program has good <Term id="locality" />, large pages bring in more useful data per fault. If it does not, they bring in more useless data.
+- **TLB reach.** The <Term id="tlb" /> (TLB) covers (entries × page size) bytes. Bigger pages mean fewer TLB misses (see <LessonLink id="tlb">TLB and Effective Access Time</LessonLink>).
+- **Memory use.** Small pages fit memory more finely; with large pages, one hot byte keeps a whole page resident.
+
+## On real systems
+
+x86-64 and most Linux systems use **4 KB** pages by default, with optional 2 MB and 1 GB <Term id="huge-page" />s, which mainly enlarge TLB reach; how the OS hands them out is in <LessonLink id="vm-considerations" />. ARM64 supports 4, 16 or 64 KB granules; Apple’s M-series systems use 16 KB pages, and some Linux distributions for ARM servers use 64 KB. Historical systems used much smaller pages: the VAX had 512-byte hardware pages (BSD grouped them in pairs into 1 KB clusters), which fits the formula — memory was small and so were processes.

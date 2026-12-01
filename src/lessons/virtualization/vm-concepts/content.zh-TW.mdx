@@ -1,0 +1,29 @@
+## 一台機器，變成很多台機器
+
+<Term id="virtual-machine" first also="VM" />是電腦的軟體副本：它有虛擬的 CPU、記憶體、磁碟與網路卡，並執行一個完整的作業系統——也就是<Term id="guest" first />——而這個作業系統以為自己擁有真正的硬體。在它之下，真實的機器與它的軟體（<Term id="host" first />）把硬體分給許多這樣的客體共用。製造並管理這個幻覺的那一層，就是 <Term id="hypervisor" first />，又稱 virtual machine monitor（VMM）。
+
+這個想法很老（1970 年代 IBM 的 VM/370），Popek 與 Goldberg 在 1974 年提出了它的要求：hypervisor 必須提供給客體一個與真實機器*本質上相同*的環境（**擬真**；原論文稱為 equivalence），讓大部分客體指令直接在硬體上執行（**效能**，原文為 efficiency），並完全掌控資源（**安全**，原文為 resource control）。接下來的課程會說明這些在真實 CPU 上是怎麼達成的。
+
+## Hypervisor 位在哪裡
+
+在探索器中開啟「Hypervisor 的類型」。
+
+| 類型 | 執行位置 | 實例 |
+|---|---|---|
+| Type 0 | 在韌體（firmware）中，把硬體分割 | IBM LPAR（logical partition，邏輯分割區）、Oracle SPARC logical domain |
+| Type 1 | 直接在硬體上 | VMware ESXi、Xen、Hyper-V、KVM |
+| Type 2（寄居式，hosted） | 作為主機作業系統上的應用程式 | VMware Workstation、VirtualBox、Parallels |
+
+這個分類談的是*層次*，而真實世界讓它變得模糊：KVM 是 Linux 核心的一個模組，所以主機作業系統與 hypervisor 其實是同一個東西。**容器**（<LessonLink id="containers" />）則是另一種想法：它們共用一個核心，而不是跑很多個。
+
+## 為什麼要虛擬化
+
+開啟「為什麼要虛擬化」。VM 的同樣性質——它是隔離的，而且它只是*狀態*——帶來了一長串令人意外的用途：讓不受信任的租戶並排執行（把 <LessonLink id="protection-principles" /> 用在整台機器上）、整併伺服器、快照與複製，以及遷移執行中的機器。每一項都有代價：沒有什麼是免費的，主機的 CPU、記憶體與 I/O 都是共用的。
+
+<Note kind="tip" title="動手試試">
+使用「問題」頁籤：ESXi 那題會選取 type 1 的卡片，筆電那題選取 type 2 的卡片，兩題合起來就能看出差異。雲端那題選取「整併」；它和旁邊的「隔離」，就是建立起公有雲的兩項好處。
+</Note>
+
+## 實際系統
+
+公有雲建立在 hypervisor 之上：Amazon 的 Nitro（以 KVM 為基礎）、Microsoft Azure（Hyper-V）與 Google Cloud（KVM）。桌面虛擬化（virtualization）使用 type 2 的產品，在 Apple Silicon 的 Mac 上，Virtualization 框架則使用硬體的虛擬化支援。現代 CPU 有專用的虛擬化支援——Intel VT-x、AMD-V，以及 Arm 的 EL2（exception level 2，例外層級 2）——讓 hypervisor 的工作簡單且快得多——這也是接下來幾課的主題。

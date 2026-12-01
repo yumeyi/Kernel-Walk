@@ -1,0 +1,29 @@
+## 為什麼單層 page table 太大
+
+單層 <Term id="page-table" first /> 為每個 <Term id="virtual-page" first />準備一個項目。32 位元位址空間（address space）、4 KB <Term id="page" first />，就有 2<sup>20</sup> 個項目；每個 4 位元組，**每個行程 4 MB**，就算程式只用到幾十個 page 也一樣。若是 48 位元位址空間、每個項目 8 位元組，平坦 page table 要有 2<sup>36</sup> 個項目，也就是**每個行程 512 GB**。位址空間大部分是空的（heap（堆積）與 stack（堆疊）之間的大片空隙很正常），所以這張表幾乎都在描述「什麼都沒有」。
+
+## 對 page table 再做 paging
+
+解法是對 page table 本身再做 <Term id="paging" first />。把 page number 切成好幾個索引：最上面的索引在**根表**中選出一個項目；該項目存放第二層表所在的 <Term id="frame" first />；下一個索引再在*那張*表中選項目，依此類推。最後一層的項目存放資料所在的 frame，**位移量**最後才加上去，與 <LessonLink id="paging-translation">Paging 位址轉換</LessonLink>相同。
+
+每張表的大小剛好等於一個 frame：32 位元方案是 1024 個項目 × 4 位元組（10 + 10 + 12 位元），x86-64 則是 512 個項目 × 8 位元組（每層 9 位元）。如果上層的某個項目標為**不存在**（存在位元〔present bit〕為 0），它底下的表就全都不必存在，一個被清除的項目就代表一整段未使用的區域。一個小型的 32 位元行程可能只需要 4 KB 的根表，加上兩三張 4 KB 的第二層表：約 12–16 KB，而不是 4 MB。
+
+執行各個情境，觀察「*走訪過的 page table*」清單：每一層都是一次獨立的實體記憶體（physical memory）讀取。
+
+<Note kind="tip" title="動手試試">
+比較「*x86-64，四層*」與「*五層*」。後面四個索引完全相同；多出來的最上層索引讓每次走訪多一次記憶體存取，也把位址空間從 256 TB 擴大到 128 PB。
+</Note>
+
+## 代價：更多次記憶體存取
+
+有 *n* 層時，一次<Term id="tlb" first also="TLB" />未命中要花 *n* 次 page table 讀取，再加上資料存取：**n + 1 次**，而不是 2 次。這就是 hierarchical page table（階層式頁表）必須靠 TLB 才行得通的原因（見<LessonLink id="tlb">TLB 與有效存取時間</LessonLink>）：一旦完成的轉譯被快取，就能跳過走訪。硬體還會保留小型的 paging-structure cache（分頁結構快取）存放上層項目，讓未命中很少需要付出全部 *n* 次讀取。
+
+## Huge page 與不存在的項目
+
+如果 PD（page directory）或 PDPT（page-directory-pointer table）中的某個項目設定了 **page size（PS）位元**，它就是葉節點。MMU（memory-management unit，記憶體管理單元）要讀到項目才知道這一點，所以位址一開始是照 4 KB page 來切分的。在 x86-64，PD 項目可以直接映射 **2 MB** 的 <Term id="huge-page" first />，PDPT 項目則可映射 **1 GB** 的 huge page。走訪會提早一層結束（2 MB，位移量 21 位元）或提早兩層結束（1 GB，位移量 30 位元），並省下同樣數量的記憶體存取。一個 TLB 項目也因此能涵蓋比 4 KB 項目多 512 倍（2 MB）或 262,144 倍（1 GB）的記憶體。項目不存在時，CPU 會引發 <Term id="page-fault" first />，由作業系統決定是要載入該 page、配置一個全零的 page，還是終止行程。
+
+## 實際系統
+
+x86-64 對 48 位元虛擬位址（virtual address）使用四層：PML4（page map level 4）、PDPT、PD 與 PT（page table）；Intel 的五層 paging（LA57）把位址延伸到 57 位元；Linux 自 4.14 起支援，且只在硬體提供時才使用，而使用者空間除非以 `mmap` 提示明確要求，否則仍只會拿到 2<sup>47</sup> 以下的位址。Linux 的通用 page table 程式碼把各層命名為 PGD（page global directory）、P4D（page level 4 directory）、PUD（page upper directory）、PMD（page middle directory）與 PTE（page-table entry，頁表項目），並把該架構沒有的層「摺疊」掉。ARM64 常見的是二到四層，視粒度（4、16 或 64 KB）與位址寬度而定，較新的擴充 LPA2（larger physical address，讓 4 KB 與 16 KB 粒度也能用更大的實體位址）讓這兩種粒度可用 52 位元位址：4 KB 粒度因此多出第五層，16 KB 粒度仍只需四層。對非常稀疏的 64 位元位址空間，hierarchical page table 在某些架構上並不理想，這正是 <LessonLink id="hashed-inverted-page-tables">Hashed page table 與 inverted page table</LessonLink> 存在的原因。
+
+64 位元指標的位元數比四層實際轉換的 48 位元多，所以 x86-64 要求每個位址都是**正規位址**（canonical address）：第 63–48 位元必須全部等於第 47 位元。這樣就剩下兩個可用的半邊：`0` 到 `0x00007fffffffffff`（Linux 給使用者空間），以及 `0xffff800000000000` 以上（給核心），兩者之間是一大段非正規的空洞。使用空洞中的位址根本不會查 page table，而是直接引發一般保護錯誤（general-protection fault，#GP）；使用 stack segment 的存取（push／pop 等 stack 操作，或以 stack 指標、frame 指標為基底的運算元）則引發 stack fault（#SS）。採用五層 paging 時，同樣的規則改為第 63–57 位元必須等於第 56 位元。

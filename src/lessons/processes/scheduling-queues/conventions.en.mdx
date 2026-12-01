@@ -1,0 +1,2 @@
+- Capped at 50 actions, with up to 8 jobs in the job pool and a fixed degree of multiprogramming limit of **3 in-memory processes** (`ready + running + disk + net` device queues); *admit* and *swap in* fail when memory is full.
+- Single-CPU dispatch dequeues the head of the FIFO (first in, first out) ready queue when idle, a *timer interrupt* appends it back to the tail, and *swap out* moves the tail ready process out to the swapped pool.

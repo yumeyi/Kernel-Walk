@@ -1,0 +1,34 @@
+## Letting the CPU do it
+
+The previous lesson showed that x86 was hard to virtualize in software. Around 2005–2006 CPUs gained explicit support: **Intel VT-x** and **AMD-V**, and later extensions for memory. The guest kernel of a virtual machine (VM) runs in a special mode in which it can execute privileged instructions natively, and the hardware hands control to the hypervisor only for the events the hypervisor asks for.
+
+## VM entry and VM exit
+
+Open **VM exit and entry (CPUID)**. The hypervisor runs in *root* mode — on Intel, the root mode of VMX (Virtual Machine Extensions). It prepares a **VMCS** (virtual-machine control structure), a per-virtual-CPU structure that holds the guest state, the host state, and control bits saying what causes an exit. **VM entry** loads the guest state and switches to *non-root* mode. When something that must be handled occurs — here the `cpuid` instruction, which always exits — the CPU performs a **<Term id="vm-exit" />**: it saves the guest state into the VMCS, loads the host state, records the *exit reason* and continues in the hypervisor. After handling it, the hypervisor resumes the guest with another VM entry.
+
+| | Trap-and-emulate (old) | Hardware-assisted |
+|---|---|---|
+| Guest kernel runs in | user mode (deprivileged) | non-root mode, privileged |
+| What causes a switch | any privileged instruction, via an exception | events chosen in the VMCS |
+| Sensitive but unprivileged instructions | a problem | no problem |
+| State switch | software | hardware, via the VMCS |
+
+An exit still costs hundreds of cycles at least, so hypervisors configure the VMCS to avoid unnecessary exits and use features such as posted interrupts and virtio.
+
+## The memory dimension: nested paging
+
+Virtualizing memory is harder: the guest’s page tables map guest-virtual to *guest-physical* addresses, but guest-physical memory is not real memory. Before the hardware had help, the hypervisor kept **shadow page tables** (guest-virtual → host-physical) and had to intercept every guest change to its page tables, which was slow. **Nested paging** — Intel’s **EPT** (extended page tables), AMD’s **NPT** (nested page tables) — adds a second table, owned by the hypervisor, mapping guest-physical to host-physical.
+
+Open **EPT violation**. The guest touches a page its own tables map correctly, but the EPT has no entry: an *EPT violation* exits to the hypervisor, which allocates a frame, installs the mapping and resumes — demand paging one level down (<LessonLink id="demand-paging" />). Guest page faults stay in the guest.
+
+## What nested paging costs
+
+Open **Two-dimensional page walk**. On a TLB (translation look-aside buffer) miss the CPU has to walk the guest’s four-level table, but every table address in it is guest-physical and needs its own four-level EPT walk. That is 4 × (4 + 1) + 4 = **24** memory references instead of 4 (<LessonLink id="tlb" />). The TLB caches the whole guest-virtual → host-physical result, so TLB reach and hit rate matter even more under virtualization, and huge pages help a lot.
+
+<Note kind="tip" title="Try this">
+Step through the walk and watch the counter jump 5 at a time: each guest level costs one entry read and four EPT references. Compare it with the “native walk needs 4” line.
+</Note>
+
+## On real systems
+
+KVM uses VT-x/AMD-V and EPT/NPT on every x86 server; Xen, Hyper-V and ESXi do too. Arm has the equivalent with EL2 (exception level 2) and stage-2 translation, and Apple Silicon Macs use it for their virtualization framework. Recent CPUs add more help: virtualized interrupt delivery (APICv: advanced programmable interrupt controller virtualization), IOMMU (I/O memory-management unit) for direct device assignment (VT-d), and encrypted guest memory for confidential computing: Intel’s Trust Domain Extensions (TDX) and AMD’s Secure Encrypted Virtualization with Secure Nested Paging (SEV-SNP).

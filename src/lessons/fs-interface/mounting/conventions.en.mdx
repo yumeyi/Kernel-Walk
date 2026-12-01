@@ -1,0 +1,2 @@
+- Capped at 40 actions across a fixed `root` tree and two removable devices (`usb`, `cd`) that mount onto `/mnt`, `/data`, or `/home`.
+- Path lookup picks the mounted file system with the **longest matching prefix**; each device is mounted in at most one place at a time and at most one device occupies any mount point (no stacked overlays), and `umount` checks `cwd` membership on that device only (individual open file descriptors and nested mounts are omitted).

@@ -1,0 +1,23 @@
+## A directory is a data structure on disk
+
+A <LessonLink id="directory-structures">directory</LessonLink> maps names to files, and **every path lookup searches one**. How the entries are stored decides whether a lookup in a directory with a million files takes microseconds or minutes. The simulator finds one name in a directory of up to 256 entries with three formats and counts comparisons and block reads.
+
+## Linear list
+
+Entries are stored one after another (name plus inode number). Creating a file appends an entry or reuses a deleted slot; looking one up **scans from the start**. Simple and compact, and fine for small directories, but the average successful lookup compares *n*/2 entries and a failed lookup compares all *n* — and failed lookups are common, for example when `open(O_CREAT)` checks that a name is free. Many early file systems, such as the original UNIX file system and FAT (File Allocation Table), work this way.
+
+## Hash table
+
+A hash function turns the name into a **bucket** number; only that bucket’s chain is searched. When the hash spreads names evenly the chains are short, and a lookup costs about one block read and a few comparisons regardless of *n*. The drawbacks: names are no longer in sorted order, so listing needs a sort; a collision-heavy hash lengthens chains (try different sizes: with the simple hash used here some buckets get half a dozen entries while others stay empty); and growing the table means rehashing every entry.
+
+## B-tree (B+ tree)
+
+Keys stay sorted in a balanced tree with a large fanout. A lookup reads **one node per level**, and with fanouts of hundreds the tree is 3–4 levels deep even for millions of entries. Ordered listing and range queries are natural, and the tree grows gracefully. The price is implementation complexity (splitting and merging nodes).
+
+<Note kind="tip" title="Try this">
+Pick **256 entries, name not present** and step through each of the three methods, then open the **Cost comparison** tab. A miss costs 256 comparisons in a linear list, but only a chain or three levels elsewhere.
+</Note>
+
+## On real systems
+
+ext2 used linear directories; **ext3/ext4 added “htree” indexing** — a shallow hashed B-tree keyed by a hash of the name — that stays compatible with the linear format. XFS, Btrfs, APFS and NTFS use B-trees (NTFS keeps directory entries in B-tree indexes of the master file table). The kernel’s directory cache (see <LessonLink id="fs-open-read-path">The open()/read() Path</LessonLink>) hides most lookups entirely.

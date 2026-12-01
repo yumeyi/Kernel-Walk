@@ -1,0 +1,28 @@
+## 程式設計師用 API，核心提供系統呼叫
+
+**API**（應用程式介面）是程式設計師會呼叫的一組函式：C 函式庫的 `printf`、`malloc`、`fopen`；POSIX；Win32 API。**系統呼叫**（system call）則是對核心提出的要求（<LessonLink id="system-call-path">系統呼叫的路徑</LessonLink>）。兩者是不同的東西，關係是多對多：
+
+- 有些 API 函式**就是**對單一系統呼叫的薄包裝（`getpid`、`close`）；有些則在單一系統呼叫外再加上使用者空間的工作（`fopen` 先配置一個 `FILE`，再做一次 `openat`）。
+- 有些需要**好幾個**（第一次 `fread`、第一次 `malloc`）。
+- 有些**一個也不需要**：完全在使用者空間執行（`abs`、`memcpy`、小的 `malloc`），或像 `time` 一樣使用 vDSO（virtual dynamic shared object，虛擬動態共享物件），也就是核心映射進每個行程的程式碼。
+- 而同一個呼叫還會因狀態而不同（緩衝、第一次與之後）。
+
+在模擬器中挑選函式，閱讀 strace 風格的輸出。數字來自 x86-64 Linux 上的 glibc；請執行 `strace ./你的程式` 查看你自己的結果。
+
+## 為什麼中間要有函式庫
+
+1. **方便與可攜性。** `printf` 會格式化數字、`fopen` 隱藏描述子，同樣的 C 程式碼可以在任何有 C 函式庫的作業系統上運作；而系統呼叫的編號與呼叫約定在不同系統間並不相同。POSIX 與 Win32 是穩定的 API，Linux 的系統呼叫集合則可以獨立成長。
+2. **效能。** 一次系統呼叫要花數百奈秒；一般函式呼叫只要幾奈秒。函式庫會**批次處理**：`printf` 收集文字，每行或每 4 KiB 才呼叫一次 `write()`（見「printf 到檔案」）；`malloc` 從核心取得一大塊區域（`brk` 或 `mmap`），再在使用者空間分割，所以 1,000 次小的 `malloc` 只會造成寥寥幾次系統呼叫，而不是 1,000 次。大區塊（預設約超過 128 KiB）會得到自己的 `mmap`，所以 `free` 可以 `munmap` 它們，真正把記憶體還出去。（這個門檻是動態的：釋放這樣的區塊後，glibc 會把門檻提高到該區塊的大小，之後同樣大小的配置可能改從 heap 取得。）
+3. **介面穩定。** 應用程式依賴的是 API；函式庫可以改變它使用哪些系統呼叫。
+
+<Note kind="tip" title="動手試試">
+比較「printf 到終端機」（每行一次 write）與「printf 到檔案」：後者在緩衝區 flush（沖出）之前沒有任何 `write`，第一次呼叫只用 `newfstatat` 查看檔案。再看「所有函式」頁籤：哪些呼叫最貴、哪些幾乎免費？
+</Note>
+
+## 自己量一量
+
+`strace -f ./a.out` 會印出行程發出的每個系統呼叫；`strace -c` 彙整次數與時間；`ltrace` 顯示函式庫呼叫。看出哪些呼叫占大宗，常是找出程式為什麼慢的最快方法，例如成千上萬次本該緩衝的小 `read()`。
+
+## 實際系統
+
+glibc 並不是唯一的 C 函式庫（還有 musl、Android 上的 bionic），而且各自可能發出不同的呼叫。**vDSO**（一般的路徑見<LessonLink id="system-call-path">系統呼叫的執行路徑</LessonLink>）讓 `clock_gettime`、`gettimeofday` 與 `time` 不必進入核心。以 `mmap` 配置的區塊，也解釋了為什麼釋放大陣列後記憶體似乎會還給作業系統，而小陣列則不會，至少在 glibc 提高門檻之前是如此（<LessonLink id="demand-paging">demand paging（需求分頁）</LessonLink>）。下一章討論核心本身如何組織（<LessonLink id="kernel-architectures">核心架構</LessonLink>）。

@@ -1,0 +1,3 @@
+- The simulator caps traces at 40 operations, 64 total nodes, and path depth 16 (redundant slashes and `.` segments are stripped).
+- Directory entries map names directly to node IDs without distinguishing hard vs symbolic links (covered in <LessonLink id="links">Links</LessonLink>); *acyclic graph* mode rejects any `link` that would form a cycle, whereas *general graph* allows cycles that can only be reclaimed by explicit `gc` (reachability mark-and-sweep from root `/`).
+- **Link counts** count only the directory entries that name a node. Unlike `ls -l` on UNIX, a directory's count leaves out its own `.` and each subdirectory's `..`, so `/usr/` with a `bin/` inside shows 1 here, where ext4 shows 3.

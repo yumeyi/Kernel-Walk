@@ -1,0 +1,4 @@
+- 配置是簡化過的：一個 16 位元組的緩衝區、8 位元組儲存的 frame pointer（框指標）與 8 位元組的返回位址，沒有 padding（填補）、沒有<Term id="canary" first />、沒有任何 stack（堆疊）保護；這些在<LessonLink id="exploit-mitigations" />說明。
+- 位址是編的。真實的編譯器可能重新排列區域變數或加入 padding；原理不變。
+- 在劫持情境中，`unlock()` 是經由 `ret` 而不是 `call` 進入的，所以沒有人替它推入返回位址。它返回時會彈出 stack 上的下一個字組，這個字組屬於呼叫者的 stack frame（堆疊框），不是程式碼位址，而且儲存的 frame pointer 也已經變成 `AAAAAAAA`，所以 `unlock()` 執行完之後程式就當機。像 `0x401196` 這樣的固定程式碼位址，需要不是位置無關執行檔（position-independent executable，PIE）的執行檔（`-no-pie`）：它的程式碼不會被 ASLR（address space layout randomization，位址空間配置隨機化）移動。PIE 執行檔在 ASLR 開啟時，每次都會載入到隨機的基底位址。
+- 程式以 `-fno-stack-protector` 編譯，讓教科書上的行為看得見。

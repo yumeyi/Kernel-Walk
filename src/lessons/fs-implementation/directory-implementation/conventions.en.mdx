@@ -1,0 +1,4 @@
+- Directories hold up to 256 entries named `f1` through `fn`; missing-name lookups search for `'zzz'`.
+- *Linear list*: 16 entries fit per block, scanning sequentially until match (*k* comparisons and `⌈k / 16⌉` reads) or end of list (*n* comparisons and `⌈n / 16⌉` reads).
+- *Hash table*: uses `djb2` over `max(4, ceil(n / 2))` buckets and models each lookup as 1 block read plus comparisons along that bucket’s chain (omitting hash header reads and multi-block overflow chains).
+- *B+ tree*: uses a fixed fanout of 8 with static read-only lookup (1 block read and `⌈log2 8⌉ = 3` binary-search comparisons per level; splits and merges are omitted).

@@ -1,0 +1,34 @@
+## Processes that share data
+
+Processes and threads that cooperate usually share some data: a counter, a queue, a table in memory. As the <LessonLink id="race-condition">Race Condition</LessonLink> lesson showed, uncontrolled concurrent updates give wrong results. The standard model of the problem looks at what each process does in an endless loop:
+
+- the **entry section** asks permission to enter,
+- the **<Term id="critical-section" />** touches the shared data,
+- the **exit section** announces that the process is done,
+- the **remainder section** is everything else.
+
+A solution is a way to write the entry and exit sections so that the critical sections of different processes never overlap. Select the sections in the first view to see what each is for. (The same structure applies to threads, and also to the kernel itself, where interrupt handlers and several CPUs touch the same data structures.)
+
+## What a correct solution must guarantee
+
+1. **<Term id="mutual-exclusion" cap />**: only one process at a time is in its critical section.
+2. **<Term id="progress" cap />**: if nobody is in the critical section and some processes want to enter, the decision who goes next involves only the processes that want to enter (not those in their remainder sections) and cannot be postponed indefinitely.
+3. **<Term id="bounded-waiting" cap />**: once a process has requested entry, there is a bound on how many times others can enter before it does, so nobody starves.
+
+The first requirement alone is trivial to satisfy badly: “nobody ever enters” is perfectly mutually exclusive. Progress and bounded waiting are what make a solution *useful*. The second view lists the classic attempts and checks the first two requirements for each (where they fail, bounded waiting is moot); the results come from the exhaustive checker used in <LessonLink id="software-mutual-exclusion">Software Solutions</LessonLink>. No assumption is made about speed or the number of CPUs: a correct solution must work for any interleaving.
+
+## Preemptive and non-preemptive kernels
+
+A kernel can be **non-preemptive** (a task in kernel mode runs until it leaves the kernel, blocks or yields) or **preemptive** (it can be interrupted in the middle). A non-preemptive kernel is essentially free of race conditions on its own data on a single CPU, but it cannot guarantee short response times for real-time work. Preemptive kernels give better responsiveness and therefore must protect their data structures carefully, as all modern general-purpose kernels do.
+
+## Why not just disable interrupts?
+
+On a single CPU the only way another thread can run in the middle of a critical section — unless the section itself blocks (a page fault, I/O, sleeping) — is a timer or device interrupt that causes a context switch. Turning interrupts off removes that possibility, and simple kernels do exactly that for a few instructions. It fails as a general answer: user programs must not be allowed to do it; on multiprocessors it stops only the local CPU; and long sections would make the system deaf to the outside world. Use the third view to compare.
+
+<Note kind="tip" title="Try this">
+Pick the question *“What exactly is wrong with strict alternation?”* and then open the <LessonLink id="software-mutual-exclusion">Software Solutions</LessonLink> simulator, choose *Strict alternation* and press *Show counterexample* in the Verifier (Peterson itself has none). Which section of the loop was the idle process in?
+</Note>
+
+## On real systems
+
+Real kernels combine the tools of the next lessons: spinlocks for very short sections on multiprocessors, sleeping mutexes and semaphores for longer ones, and reader–writer locks and read-copy-update (RCU) for mostly-read data. User programs use `pthread_mutex_t` and friends. Linux can be built with full kernel preemption (`CONFIG_PREEMPT`), lazy preemption (`PREEMPT_LAZY`, since 6.13) or, on older kernels and on architectures without lazy support, less (`PREEMPT_VOLUNTARY`, `PREEMPT_NONE`), trading throughput against latency; since 7.0, x86, arm64 and the other architectures that support lazy offer only full and lazy; code in kernel mode uses `preempt_disable()` and `spin_lock_irqsave()` around critical sections accordingly.

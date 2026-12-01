@@ -1,0 +1,29 @@
+## An unchecked copy
+
+C arrays do not know their own length. If a program copies input into a fixed-size array without checking it, the extra bytes are written *past the end of the array* — over whatever happens to sit next to it. That is a <Term id="buffer-overflow" first />, one of the oldest and most exploited kinds of bug. On the stack, what sits next to a local buffer is the function’s own bookkeeping.
+
+## What the stack frame holds
+
+Recall the process layout (<LessonLink id="process-memory-layout" />): each call pushes a **frame** on the stack. On x86-64 a typical frame, from higher to lower addresses, holds the **return address** (where to continue after the call), the caller’s **saved frame pointer**, and the function’s local variables. The stack grows toward *lower* addresses, but a copy into a buffer writes toward *higher* ones — so a buffer is followed, in memory order, by exactly the things you do not want to overwrite.
+
+Open the **Short input** scenario and step through. The 9 bytes (8 characters and the terminating zero) fit in `buf`. Now try the others:
+
+| Input | What happens |
+|---|---|
+| Short | fits; greet() returns to main |
+| 32 × “A” | overwrites the frame pointer and the return address with `0x4141…`; the CPU cannot jump to that address (not canonical on x86-64, so a general-protection fault) → segmentation fault |
+| 24 filler bytes + a chosen address | the return address becomes the address of `unlock()`; greet() “returns” into it |
+
+## Why it matters
+
+A crash is a denial of service. Choosing the bytes is **control-flow hijacking**: the attacker decides what code runs next, with the privileges of the vulnerable process. If that process is a network service, or a setuid program (<LessonLink id="protection-domains" />), the consequences can be remote code execution or privilege escalation. The attacker often does not need to inject code at all: reusing code that is already in memory is enough, which is the basis of return-oriented programming.
+
+Two details of the demo are worth noticing. `strcpy` stops at the first zero byte, so the input cannot carry zero bytes in the middle. The hijack input needs none: it supplies only the three low bytes of the return address (x86-64 is little-endian, so the lowest byte is stored first and the bytes written in order fill the address from its low end); its terminating zero lands on byte 3, which was already zero, and the higher bytes were zero to begin with. And the frame pointer is overwritten on the way to the return address; the attack succeeds regardless, because it is `ret` that matters.
+
+<Note kind="tip" title="Try this">
+Step through **Crafted input: hijack** and watch the rows: the buffer and the saved frame pointer fill with `A`, and the “return address” row becomes a value the attacker chose (the copy reaches four of its bytes: the three chosen low bytes, then the terminating zero on a byte that was already zero; the upper bytes stay untouched). Then switch to **Too long: crash** and compare the final CPU line.
+</Note>
+
+## On real systems
+
+Memory-safety bugs of this kind have caused many famous incidents, from the Morris worm (1988, which used a `gets()` overflow in `fingerd`) onward, and still account for a large share of serious vulnerabilities in C and C++ code. Mitigations (stack canaries, non-executable stacks, address randomization) make exploitation harder but do not fix the bug; safer string functions, bounds-checked containers, and memory-safe languages such as Rust remove whole classes of it.

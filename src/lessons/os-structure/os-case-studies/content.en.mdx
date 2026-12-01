@@ -1,0 +1,31 @@
+## Four systems, one set of ideas
+
+Linux, Windows, macOS and Android look very different on the surface but are built from the same ingredients: a kernel in privileged mode, a system-call interface, libraries above it and (usually) a driver model below (<LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>). Pick each system in the explorer and click its layers from the applications down to the kernel; the indented, amber layers run in kernel mode and the blue ones in user mode.
+
+## Linux
+
+A **monolithic, modular** kernel: scheduler, memory manager, VFS (virtual file system) and file systems, networking and drivers all share one address space; most drivers and file systems are loadable modules (<LessonLink id="kernel-modules">Loadable Kernel Modules</LessonLink>). The **system-call interface** is a promise that is not broken. Everything above the kernel — libc, shell, init, desktop — comes from other projects and is bundled into a **distribution**. Its scheduler is covered in <LessonLink id="linux-cfs">Linux CFS</LessonLink> (Completely Fair Scheduler).
+
+## Windows
+
+Windows NT is a **hybrid** design. Applications use the Win32 API (or .NET); DLLs (dynamic-link libraries) funnel into `ntdll.dll`, which executes the system-call instruction (GUI calls go through `win32u.dll`). In kernel mode the **executive** (object, process, memory and I/O managers, the security reference monitor) sits above the **kernel** and the **hardware abstraction layer**. The I/O manager passes **I/O request packets** through a **stack of drivers**. Many services run as ordinary user-mode processes. Windows Subsystem for Linux 2 runs a real Linux kernel in a lightweight VM (virtual machine).
+
+## macOS (and iOS)
+
+macOS’s **Darwin** core is the **XNU** kernel: the **Mach** microkernel’s tasks, threads, ports and virtual memory, plus a **BSD** layer (POSIX API, file systems, networking) and the **I/O Kit** driver framework — all in one kernel address space, i.e. hybrid. Above it come the BSD-derived user space, `launchd`, and Apple’s Cocoa/SwiftUI frameworks. iOS and the other Apple OSes share the kernel. Apple used PowerPC until 2006, Intel x86 from 2006, and since 2020 its own ARM-based Apple silicon (the transition finished in 2023).
+
+## Android
+
+Android runs on a modified **Linux kernel**; everything unusual is above it. Each app is its own Linux process with its own user ID (the sandbox); apps and system services talk over **Binder**; Java and Kotlin code run on the **Android Runtime (ART)**; a **HAL** (hardware abstraction layer) lets vendors supply drivers behind stable interfaces.
+
+<Note kind="tip" title="Try this">
+Use the **Questions** tab, then open **Side by side** and compare the kernel design, drivers and main IPC (interprocess communication) mechanism of all four. Notice that “Linux vs. Android” is not a choice between kernels: Android *is* Linux underneath.
+</Note>
+
+## Why compare?
+
+The same problems — protection, system calls, drivers, IPC — are solved with different trade-offs: Windows and Apple favor stable application frameworks and controlled driver models; Linux favors a stable system-call ABI (application binary interface) and open source; Android adds a sandboxed app model on top of Linux. Later chapters (processes, memory, files) use Linux as the default example and mention the others where they differ.
+
+## On real systems
+
+These descriptions are simplified and change between versions; check the project documentation for details. Linux, FreeBSD and Fuchsia are open-source kernels whose source you can read; QNX and seL4 show microkernels in production and in research (<LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>).

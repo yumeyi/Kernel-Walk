@@ -1,0 +1,2 @@
+- **Buddy allocator**: manages a 256 KB region with a 4 KB minimum block (7 orders, up to 20 ops); rounds requests up to powers of two, breaks ties by lowest address, and coalesces with `addr XOR size` recursively while the buddy is free.
+- **Slab allocator**: each single-page slab holds 4 object slots, growing up to 6 slabs max (up to 32 ops); allocates from the lowest-index partial slab, then an empty slab, then grows a new page, retaining emptied slabs until explicit `reap`.

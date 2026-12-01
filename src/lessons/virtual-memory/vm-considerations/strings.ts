@@ -1,0 +1,175 @@
+import { defineStrings } from '@/i18n/I18nProvider';
+
+export const strings = defineStrings({
+  en: {
+    'arr.startRow':
+      'A {rows}×{cols} array of 4-byte elements is stored row by row and fills pages of {size} bytes ({per} elements each), {pages} in all. The process is given {frames} as its frame allotment, with LRU replacement and walks the array row by row. Only page changes are shown; accesses inside the same page cannot fault.',
+    'arr.startCol':
+      'A {rows}×{cols} array of 4-byte elements is stored row by row and fills pages of {size} bytes ({per} elements each), {pages} in all. The process is given {frames} as its frame allotment, with LRU replacement and walks the array column by column. Only page changes are shown; accesses inside the same page cannot fault.',
+    'arr.hit': 'Element [{i}][{j}] is on page {p}, which is already resident: no fault.',
+    'arr.fault':
+      'Element [{i}][{j}] is on page {p}, which is not resident: page fault. A free frame is used.',
+    'arr.evict':
+      'Element [{i}][{j}] is on page {p}, which is not resident: page fault. No free frame is left, so LRU evicts page {v}.',
+    'arr.truncated':
+      'The animation stops after {max} page changes; the simulation continued silently to the end and the total is {faults} faults.',
+    'arr.done':
+      'Done. Page faults: {faults}; accesses: {accesses}; array pages: {pages}. Compare the two orders below the stage.',
+    'pin.start':
+      'Process A will read from a device into its page A1 by DMA. {frames} frames are in use: A0, A1 (A’s buffer) and C0 of process C. Replacement is global LRU. Use the tabs to turn the pin bit on or off.',
+    'pin.syscall': 'A calls read(): the kernel prepares a DMA transfer into the page in frame {f}.',
+    'pin.lock':
+      'The kernel sets the pin (lock) bit on frame {f}: the replacement algorithm must not choose it until the transfer is done.',
+    'pin.dma':
+      'The DMA controller is told to write into frame {f}’s physical address. A goes to sleep; the CPU is free.',
+    'pin.switch': 'The scheduler runs process C while A waits for the device.',
+    'pin.fault':
+      'C touches page {page}, which is not resident, and no frame is free: a page fault needs a victim.',
+    'pin.skip': 'Frame {f} is the least recently used, but it is pinned, so it is skipped.',
+    'pin.victimOther': 'The next candidate, frame {f} (page {page}), becomes the victim.',
+    'pin.victimBuffer':
+      'Frame {f} (page {page}) is the least recently used: A has not touched it since it called read(). It becomes the victim.',
+    'pin.load': 'C’s page {page} is loaded into frame {f}.',
+    'pin.completeOk':
+      'The transfer completes into frame {f}, which still belongs to A. The kernel clears the pin bit and wakes A. Correct.',
+    'pin.completeBad':
+      'The transfer completes — into frame {f}, which now holds C’s page. C’s data is overwritten and A never gets its data. This is why pages involved in I/O must be locked.',
+    'mode.group': 'Topic',
+    'mode.array': 'Program structure',
+    'mode.pin': 'I/O interlock',
+    'preset.label': 'Examples',
+    'in.rows': 'Rows',
+    'in.cols': 'Columns',
+    'in.page': 'Page size (bytes)',
+    'in.frames': 'Frames for the array',
+    'in.order': 'Traversal order',
+    'order.row': 'Row by row',
+    'order.col': 'Column by column',
+    'cmp.title': 'Same array, both orders',
+    'cmp.row': 'Row order',
+    'cmp.col': 'Column order',
+    'cmp.faults': '{n} faults',
+    'cmp.faults.one': '1 fault',
+    'cmp.ratio': 'Column order causes {x}× as many faults as row order.',
+    'cmp.same': 'Both orders fault equally here.',
+    'arr.stage': 'Pages of the array. Green: resident. Blue: being accessed. Amber: just evicted.',
+    'arr.elem': 'Current element',
+    'arr.faults': 'Faults so far',
+    'arr.resident': 'Resident pages (LRU first)',
+    'arr.none': 'none',
+    'arr.diagram': 'Grid of the array’s pages with resident pages highlighted.',
+    'arr.pageLabel': 'Page {p}: {state}',
+    'arr.state.resident': 'resident',
+    'arr.state.current': 'being accessed',
+    'arr.state.victim': 'just evicted',
+    'arr.state.out': 'not resident',
+    'pin.diagram': 'Three frames with their pages, last-use times, pin bit and the DMA target.',
+    'pin.lastUse': 'last used at t = {n}',
+    'pin.pinned': 'pinned',
+    'pin.dmaTarget': 'DMA target',
+    'pin.running': 'Running',
+    'pin.running.A': 'A',
+    'pin.running.C': 'C',
+    'pin.running.none': 'nobody (A waits)',
+    'pin.corrupt': 'DATA CORRUPTED',
+    'tlb.title': 'TLB reach',
+    'tlb.entries': 'TLB entries',
+    'tlb.page': 'Page size',
+    'tlb.ws': 'Working set (MB)',
+    'tlb.reach': 'TLB reach',
+    'tlb.coverage': 'Share of the working set covered',
+    'tlb.needed': 'Entries needed to cover it',
+    'tlb.lhs': 'reach',
+    'tlb.formula': 'Reach = entries × page size',
+    'tlb.hint':
+      'A working set larger than the reach keeps missing in the TLB. Huge pages raise the reach without adding entries.',
+    'tlb.page4k': '4 KB',
+    'tlb.page2m': '2 MB (huge page)',
+    'tlb.page1g': '1 GB (huge page)',
+  },
+  'zh-TW': {
+    'arr.startRow':
+      '一個 {rows}×{cols}、每個元素 4 位元組的陣列以列為主序儲存，占 {pages} 個 {size} 位元組的 page（每頁 {per} 個元素）。行程有 {frames} 個 frame、採用 LRU 置換，並逐列走訪陣列。畫面只顯示切換到另一個 page 的時刻；同一頁內的存取不會發生 page fault。',
+    'arr.startCol':
+      '一個 {rows}×{cols}、每個元素 4 位元組的陣列以列為主序儲存，占 {pages} 個 {size} 位元組的 page（每頁 {per} 個元素）。行程有 {frames} 個 frame、採用 LRU 置換，並逐欄走訪陣列。畫面只顯示切換到另一個 page 的時刻；同一頁內的存取不會發生 page fault。',
+    'arr.hit': '元素 [{i}][{j}] 位於 page {p}，該頁已在記憶體中：沒有 page fault。',
+    'arr.fault':
+      '元素 [{i}][{j}] 位於 page {p}，該頁不在記憶體中：發生 page fault，使用一個 free frame。',
+    'arr.evict':
+      '元素 [{i}][{j}] 位於 page {p}，該頁不在記憶體中：發生 page fault。已沒有 free frame，所以 LRU 逐出 page {v}。',
+    'arr.truncated':
+      '動畫在切換 page {max} 次後停止；模擬仍在背後執行到結束，總共 {faults} 次 page fault。',
+    'arr.done':
+      '結束：{accesses} 次存取、{pages} 個 page，共 {faults} 次 page fault。可在畫面下方比較兩種順序。',
+    'pin.start':
+      '行程 A 要用 DMA 把裝置資料讀進它的 page A1。目前 {frames} 個 frame 都在使用：A0、A1（A 的緩衝區）與行程 C 的 C0。置換採全域 LRU。可用頁籤開啟或關閉釘住位元。',
+    'pin.syscall': 'A 呼叫 read()：核心準備把資料以 DMA 傳進 frame {f} 中的 page。',
+    'pin.lock': '核心設定 frame {f} 的釘住（鎖定）位元：傳輸完成前，置換演算法不得選它。',
+    'pin.dma': '告訴 DMA 控制器寫入 frame {f} 的實體位址。A 進入睡眠，CPU 空出來了。',
+    'pin.switch': 'A 在等裝置時，排程器讓行程 C 執行。',
+    'pin.fault':
+      'C 存取 page {page}，它不在記憶體中，也沒有 free frame：page fault 需要一個犧牲者。',
+    'pin.skip': 'frame {f} 是最久未使用的，但它被釘住了，所以跳過。',
+    'pin.victimOther': '下一個候選者，frame {f}（page {page}），成為犧牲者。',
+    'pin.victimBuffer':
+      'frame {f}（page {page}）是最久未使用的：A 自從呼叫 read() 之後就沒再碰過它。它成為犧牲者。',
+    'pin.load': 'C 的 page {page} 被載入 frame {f}。',
+    'pin.completeOk':
+      '傳輸完成，資料進入仍屬於 A 的 frame {f}。核心清除釘住位元並喚醒 A。結果正確。',
+    'pin.completeBad':
+      '傳輸完成了，但寫進的是 frame {f}，而它現在放的是 C 的 page。C 的資料被覆寫，A 也拿不到它的資料。這就是為什麼參與 I/O 的 page 必須被鎖定。',
+    'mode.group': '主題',
+    'mode.array': '程式結構',
+    'mode.pin': 'I/O 互鎖',
+    'preset.label': '範例',
+    'in.rows': '列數',
+    'in.cols': '欄數',
+    'in.page': 'Page size（位元組）',
+    'in.frames': '分給陣列的 frame 數',
+    'in.order': '走訪順序',
+    'order.row': '逐列',
+    'order.col': '逐欄',
+    'cmp.title': '同一個陣列，兩種順序',
+    'cmp.row': '逐列順序',
+    'cmp.col': '逐欄順序',
+    'cmp.faults': '{n} 次 page fault',
+    'cmp.ratio': '逐欄順序的 page fault 是逐列順序的 {x} 倍。',
+    'cmp.same': '在這個設定下，兩種順序的 page fault 一樣多。',
+    'arr.stage': '陣列的各個 page。綠色：已常駐。藍色：正在存取。琥珀色：剛被逐出。',
+    'arr.elem': '目前的元素',
+    'arr.faults': '到目前為止的 page fault',
+    'arr.resident': '常駐 page（最久未用者在前）',
+    'arr.none': '無',
+    'arr.diagram': '陣列各 page 的方格，已常駐的 page 會被標示。',
+    'arr.pageLabel': 'Page {p}：{state}',
+    'arr.state.resident': '已常駐',
+    'arr.state.current': '正在存取',
+    'arr.state.victim': '剛被逐出',
+    'arr.state.out': '不在記憶體',
+    'pin.diagram': '三個 frame 及其 page、最後使用時間、釘住位元與 DMA 目標。',
+    'pin.lastUse': '最後使用時間 t = {n}',
+    'pin.pinned': '已釘住',
+    'pin.dmaTarget': 'DMA 目標',
+    'pin.running': '執行中',
+    'pin.running.A': 'A',
+    'pin.running.C': 'C',
+    'pin.running.none': '無人（A 在等待）',
+    'pin.corrupt': '資料已損毀',
+    'tlb.title': 'TLB 涵蓋範圍',
+    'tlb.entries': 'TLB 項目數',
+    'tlb.page': 'Page size',
+    'tlb.ws': '工作集（MB）',
+    'tlb.reach': 'TLB 涵蓋範圍（reach）',
+    'tlb.coverage': '涵蓋工作集的比例',
+    'tlb.needed': '涵蓋整個工作集所需的項目數',
+    'tlb.lhs': '涵蓋範圍',
+    'tlb.formula': '涵蓋範圍 = 項目數 × page size',
+    'tlb.hint':
+      '工作集大於涵蓋範圍時，TLB 會一直未命中。huge page 可以在不增加項目的情況下提高涵蓋範圍。',
+    'tlb.page4k': '4 KB',
+    'tlb.page2m': '2 MB（huge page）',
+    'tlb.page1g': '1 GB（huge page）',
+  },
+});
+
+export type StringKey = keyof (typeof strings)['en'];

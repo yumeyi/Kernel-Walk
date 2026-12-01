@@ -1,0 +1,4 @@
+- 一個父行程（A）與最多一個子行程（B）。位址空間有 6 個 <Term id="page" first />：0–1 是程式碼（唯讀）、2–3 是資料、4–5 是還沒碰過的 heap（堆積）。記憶體有 8 個 <Term id="frame" first />。
+- 寫入*沒有*標上寫入時複製旗標的唯讀 page，是真正的錯誤（SIGSEGV）。
+- 讀取還沒碰過的 heap page，會配置一個私有的填零 frame。Linux 則是讓讀取映射同一個共享的唯讀 zero page，之後的寫入才走複製的路徑。
+- 模擬器沒有 TLB（translation look-aside buffer，轉譯後備緩衝區）。真實系統中，父行程的項目在 `fork()` 時變成唯讀，所以相關的 TLB 項目必須清除，這是寫入時複製的成本之一。

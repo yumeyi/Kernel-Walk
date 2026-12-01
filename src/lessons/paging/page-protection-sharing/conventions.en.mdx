@@ -1,0 +1,4 @@
+- Page size is fixed at 256 bytes; each process has at most 8 pages and the machine has 8 frames. Addresses up to 4095 are allowed so that the PTLR (page-table length register) check can be exercised.
+- The three permission bits are independent in this model; an entry can be execute-only or even write-only. Real hardware differs: on x86-64 every present page is readable, and x86-64 and RISC-V have no write-only encoding; only a few MMUs (memory-management units) can express one, e.g. MIPS with its RI (read inhibit) and XI (execute inhibit) bits.
+- The order of checks is PTLR, then valid, then permissions. A permission fault is therefore only reported for a valid page.
+- Copy-on-write sharing, where a write to a shared page makes a private copy, is the subject of <LessonLink id="copy-on-write">Copy-on-Write</LessonLink>; here a write to a read-only page simply traps.

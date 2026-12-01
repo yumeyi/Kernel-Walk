@@ -1,0 +1,30 @@
+## Three tables between your program and the disk
+
+When a program calls `open()`, the kernel does not hand back a pointer to the file. It returns a small integer, a **file descriptor**, which indexes the first of three tables:
+
+1. **The per-process descriptor table.** One per process; slot *fd* holds a reference to an entry in the next table. New descriptors take the lowest free number (0, 1 and 2 are normally standard input, output and error).
+2. **The system-wide open-file table.** One entry per successful `open()`. Each entry records the **current offset**, the access mode and a pointer to the file’s in-memory inode. (Linux calls an entry an *open file description*.) A reference count says how many descriptors share it.
+3. **The inode table** (or v-node table). One in-memory inode per file that is in use, shared by everybody — it holds the size, the block pointers and how many entries refer to it.
+
+The split exists because some state belongs to the *opening* (the offset), some to the *file* (the size) and some to the *process* (which fd numbers it has).
+
+## Who shares the offset
+
+The offset lives in the middle table, so the rule is simple: **descriptors that share an entry share an offset.**
+
+- `open()` always makes a **new** entry — even for a file that is already open. Two opens give two independent offsets, which is why two readers can scan a file separately.
+- `dup()` copies a descriptor inside one process; both numbers point at the **same** entry. Shell redirection such as `2>&1` is a `dup`.
+- `fork()` copies the whole descriptor table. Parent and child then share every entry — and therefore every offset. Output written by both ends up one after the other in a shared file instead of overwriting.
+- `close()` frees the descriptor slot and decrements the entry’s reference count. Only at zero does the kernel drop the entry and decrement the inode’s open count.
+
+<Note kind="tip" title="Try this">
+Load **fork()** and step through it: the parent reads 10 bytes, forks, then the child reads and the parent reads again — the offsets 10 → 20 → 30 show a single shared offset. Then load **Open the same file twice** to see the opposite.
+</Note>
+
+## Why the inode’s open count matters
+
+A file’s data is released only when no name refers to it *and* no entry has it open. That is why you can delete a file that a running program still reads: the name goes away, the open entry keeps the inode alive, and the space comes back when the last descriptor closes. The link count side of this story is in <LessonLink id="links">Links</LessonLink>.
+
+## On real systems
+
+The three-table structure is the classical UNIX design and is still how Linux (`struct file` / `struct inode`) and the BSDs work; the per-process table is `files_struct` on Linux. Descriptors are limited per process (`ulimit -n`, often 1024 soft by default) and system-wide; exceeding the first gives `EMFILE`, the second `ENFILE`. Windows uses handles instead, but the same split between per-process handle tables and kernel file objects exists there.

@@ -1,0 +1,24 @@
+## Why the page table is also the guard
+
+Every memory access already goes through the page table (<LessonLink id="paging-translation">Paging Address Translation</LessonLink>), so the hardware can check permissions at no extra cost. There are three checks, in this order:
+
+1. **Page-table length register (PTLR).** A process rarely uses its whole address space. The PTLR holds the number of entries in use; a page number at or above it is an *addressing error*, and the entry is not even read.
+2. **Valid bit.** A cleared bit means the page is not mapped to a frame: either it is an illegal reference, or the page is legitimate but not in memory yet (<LessonLink id="demand-paging">Demand Paging</LessonLink>). Either way the hardware raises a **page fault** and the OS decides.
+3. **Permission bits.** Each entry says whether the page may be read, written and executed. An access whose kind is not granted raises a **protection fault** (on real CPUs, a page fault flagged as a protection violation).
+
+Protection is per page and per process, so the same frame can be read-only for one process and writable for another.
+
+## Sharing
+
+Page tables belong to processes, but frames belong to the machine. If two tables contain the same frame number, both processes see the same bytes.
+
+- **Shared code.** A program that is never modified while it runs (*reentrant* or *pure* code) can be mapped by every process that runs it, read-and-execute only. One copy of an editor or of the C library serves all processes, at the same or at different virtual addresses (different addresses need position-independent code). Each process keeps its data in private frames.
+- **Shared memory.** Two processes can map the same frames with write permission to communicate (<LessonLink id="shared-memory">Shared Memory</LessonLink>). A write by one is visible to the other immediately, so they need synchronization.
+
+<Note kind="tip" title="Try this">
+Load *Shared code page* and step through the first four accesses: A and B both execute at address 20, and the frame list shows frame 1 as *shared*. Then load *Every kind of trap* and identify the cause of each of the six accesses before stepping. Finally load *Shared writable memory*: B writes to its page 1 and A reads the same bytes through its own page 1 (the page numbers are the same by accident; the frame number is what matters).
+</Note>
+
+## On real systems
+
+On x86-64, a present page is always readable; the entry has a *read/write* bit and a *no-execute* (NX) bit, so “write-only” does not exist, and execute-only needs extra features such as protection keys. RISC-V entries have separate R, W and X bits (write-only is reserved), while ARM64 encodes read-only versus read/write plus separate execute-never bits. On x86-64 both cases are the same page-fault exception (#PF); bit 0 (P) of its error code tells the kernel whether the page was not present or the access violated its protection. ARM64 takes the same abort exception and reports a translation fault or a permission fault in its fault status code. Linux reports both an unmapped access and a permission violation to the process as `SIGSEGV` (the signal’s `si_code` still says which: `SEGV_MAPERR` or `SEGV_ACCERR`), although the kernel’s fault handler distinguishes them (a missing page may be legitimate, for example a stack that must grow). The *W^X* policy (a page is never writable and executable at the same time) is built on these bits. Real page tables also carry user/supervisor bits, which keep user code away from kernel pages; that is why the kernel can be mapped into the top of every address space, so a system call normally needs no page-table switch. Finally, modern MMUs (memory-management units) have no PTLR: with multi-level tables (<LessonLink id="hierarchical-paging">Hierarchical Paging</LessonLink>) the unused part of the address space is simply covered by not-present upper-level entries, so the PTLR is mainly a textbook device for single-level tables.

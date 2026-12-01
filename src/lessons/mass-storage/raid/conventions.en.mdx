@@ -1,0 +1,5 @@
+- Every array (redundant array of independent disks, RAID) has 4 stripes, and a block holds a small number from 0 to 15 so the parity can be checked by hand. RAID 5 rotates its parity block over the disks; RAID 6 adds a second parity Q computed in GF(16): Q = 2⁰·D₀ ⊕ 2¹·D₁ ⊕ 2²·D₂ ⊕ …, where D₀ is the first data block of the stripe and multiplication is modulo the polynomial x⁴ + x + 1.
+- The counters show disk I/Os, not time: every block read or written counts once, regardless of which disk does it.
+- A small write on a healthy RAID 5 or 6 uses read-modify-write: read the old data and the old parity, then write the new data and the new parity (4 I/Os for RAID 5, 6 for RAID 6).
+- A failed disk returns nothing until it is replaced; a rebuild reconstructs every stripe of the new disk from the survivors.
+- The disk-count choices are 3–6 for RAID 0, 2 for RAID 1, 3–6 for RAID 5, 4–6 for RAID 6 and 4 or 6 for RAID 10. RAID 0 works with 2 disks, but the simulator starts at 3 so that striping across several disks is visible.

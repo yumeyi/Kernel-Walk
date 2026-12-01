@@ -1,0 +1,5 @@
+- 磁碟規模設定為 4096 個區塊：不使用日誌時有 3 個就地寫入步驟（inode、bitmap、data）；完整日誌（`data=journal`）共 9 個步驟（begin、log inode/bitmap/data、commit、checkpoint inode/bitmap/data、free）；兩種只記錄 <Term id="metadata" first />的模式各 8 個步驟（資料區塊不寫進日誌也不做檢查點，只寫一次到原本的位置）。
+- 電源中斷只會發生在兩個完整步驟之間，不模擬單一磁碟區塊寫入到一半的撕裂寫入（torn write）。
+- 無保護模式下的 `fsck` 固定掃描整個磁碟的 4096 個區塊，可修補懸空指標或洩漏區塊（本課固定先寫 inode 再寫 bitmap，因此不會出現洩漏），但無法偵測 inode 與 bitmap 皆已更新卻含舊資料的 `garbage` 狀態。有日誌時，復原只讀取日誌中記錄的項目，已提交交易會重做（只複製日誌裡有的區塊），未提交交易則丟棄。
+- *有序模式*（ordered）在 `TxBegin` 之前就把資料區塊寫到原本的位置，所以提交前的屏障（barrier）也涵蓋它，與 ext4 預設的 `data=ordered` 相同。*寫回模式*（writeback，`data=writeback`）不保證資料與日誌之間的順序；本模型在提交與檢查點之後才寫資料，這是該模式允許的一種順序（flusher 大約在 30 秒後寫回髒資料，即 `vm.dirty_expire_centisecs`，而日誌預設每 5 秒提交一次）。在兩者之間當機，只會重做 metadata，檔案因此指向一個仍是舊內容的區塊。
+- 寫回模式下的*垃圾資料*就是這個區塊原本的內容，可能是已刪除檔案的資料，所以寫回模式可能把資訊洩漏給讀這個檔案的人。

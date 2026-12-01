@@ -1,0 +1,38 @@
+## 把檔案當成記憶體
+
+一般程式透過<Term id="system-call" first />存取檔案：`read()` 把位元組從核心複製到緩衝區（buffer），`write()` 再複製回去。**記憶體映射**（memory mapping）提供另一條路。`mmap()` 讓位址空間（address space）中的一段範圍「代表」該檔案；之後程式只要用一般的載入與儲存（`p[i]`），核心就會用你在 <LessonLink id="demand-paging" /> 看過的機制在背後搬資料。
+
+呼叫本身幾乎什麼都不做：只是記下一個區域，不讀任何 <Term id="page" first />，也不填 <Term id="page-table-entry" first />。page 是**依需求**到來的：
+
+1. 第一次存取某個 page 會發生 <Term id="page-fault" first />。核心到 <strong><Term id="page-cache" first /></strong>裡找這一頁；page cache 是整個系統共享、每個檔案 page 在記憶體中唯一的一份副本。
+2. 若不在快取中，核心從磁碟讀入，這是**主要** page fault（major fault）：硬碟為毫秒等級，SSD（solid-state drive，固態硬碟）約數十微秒。若已在快取中，只要填好 page-table entry（**次要** page fault〔minor fault〕，微秒等級）。
+3. 存取重新執行，之後就是單純的記憶體存取：沒有系統呼叫，也沒有複製。
+
+## 共享映射與私有映射
+
+- **MAP_SHARED**：項目直接指向 page cache 中的 <Term id="frame" first />。寫入會改到快取的那一頁，所以映射同一個檔案的所有行程立刻看得到，最後這些修改也會到達檔案。兩個行程也可以藉此透過映射檔案通訊（比較 <LessonLink id="shared-memory" />）。
+- **MAP_PRIVATE**：讀取看到的是快取 frame，但第一次寫入會觸發<strong><Term id="copy-on-write" first /></strong>，與 <LessonLink id="copy-on-write" /> 相同的機制。寫入者得到一份私有副本，檔案與其他行程都看不到。載入器（loader）就是用它來映射可執行檔（executable）的資料段。
+
+對共享映射的更新是延遲寫回（write-back）的。核心把 page 標為 <strong><Term id="dirty-page" first /></strong>：它的做法是先把乾淨的 page 映射成唯讀，再藉由處理寫入保護錯誤（write-protection fault）得知第一次寫入；之後才把 dirty page 寫回；`msync()` 搭配 `MS_SYNC` 會強制立刻寫回並等待完成，`MS_ASYNC` 只排程寫回（Linux 自 2.6.19 起不做事）。寫回之後該頁會再次被保護，下一次寫入便會重新標記。`munmap()` 會取消映射，但本身不保證資料已在磁碟上。
+
+<Note kind="tip" title="動手試試">
+執行「共享映射」範例，注意最後 B 的寫入：`msync` 之後該頁是乾淨且被寫入保護的，所以這次寫入又會發生錯誤。接著執行「私有映射」範例，觀察 B 與 A 對第 2 頁各看到什麼。最後比較「read() 兩次 vs. 存取已映射的 page 兩次」，數一數系統呼叫與緩衝區複製的次數。
+</Note>
+
+## 與 read()、write() 的比較
+
+| | `read()` / `write()` | `mmap()` |
+|---|---|---|
+| 每次存取 | 系統呼叫 + 經過使用者緩衝區的複製 | 映射後就是單純的記憶體存取 |
+| 第一次碰 | 一次系統呼叫（可能要讀磁碟） | 一次 page fault（可能要讀磁碟） |
+| 共享 | 透過檔案 | 透過同一批 frame，零複製（zero-copy） |
+| 適合 | 循序串流、小量或一次性的讀取 | 隨機存取、反覆讀取的大檔案、共享資料 |
+
+兩條路徑使用**同一份 page cache**，所以彼此一致：用 `write()` 寫入的資料，透過映射立刻就看得到（試試「write() 的結果在映射中看得到」範例）。映射不一定比較快：對只讀一次的小檔案，`mmap()`／`munmap()` 呼叫、page fault 以及解除映射時的 TLB（translation look-aside buffer，轉譯後備緩衝區）失效，加起來可能比一次 `read()` 還貴，而且 I/O 錯誤是以訊號（`SIGBUS`）而不是回傳值呈現。
+
+## 要記住的細節
+
+- 傳給 `mmap()` 的檔案位移（offset）必須是 page size 的倍數，回傳的位址也以 page 對齊；檔案以整頁為單位存取。最後一頁超出檔案結尾的部分讀起來是零。
+- POSIX 並未規定 `MAP_PRIVATE` 映射在 `mmap()` 之後是否看得到檔案的變動。Linux 對行程尚未寫入的 page 會顯示這些變動（項目仍指向共享的快取 page），「私有映射」範例展示了這點；一旦行程寫入某個 page，它就擁有自己的副本。
+- 若檔案在映射期間被截短，碰到不存在的部分會產生 `SIGBUS`。
+- 在 Windows 中同樣的概念稱為*檔案映射物件*（`CreateFileMapping`、`MapViewOfFile`）。共享函式庫（shared library）與可執行檔在所有常見系統中都是以映射載入，因此它們的 page 也是共享的。

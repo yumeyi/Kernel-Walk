@@ -1,0 +1,53 @@
+/* Design tokens. Values are RGB triplets so Tailwind can apply alpha. Every token has light + dark values. */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: 246 248 251;
+  --surface: 255 255 255;
+  --surface-2: 238 242 247;
+  --border: 221 227 236;
+  --text: 15 23 42;
+  --muted: 84 98 120;
+  --accent: 26 90 200;
+  --ok: 18 112 54;
+  --warn: 166 76 8;
+  --err: 200 30 30;
+  /* Syntax highlighting (tuned for >= 4.5:1 contrast on --surface-2). */
+  --syn-kw: 134 25 143;
+  --syn-type: 15 118 110;
+  --syn-lit: 180 65 0;
+  --syn-pre: 124 45 18;
+  /* Fixed ink colors for process chips (--p1..--p8 stay constant across themes). */
+  --ink-on-dark: 255 255 255;
+  --ink-on-light: 17 24 39;
+  /* Explorer badge accent (purple-magenta with >= 4.5:1 contrast on --surface in both themes). */
+  --badge-explorer: 157 52 115;
+  /* Process palette (Okabe–Ito, color-blind safe). Pn always uses --pn. */
+  --p1: 0 114 178;
+  --p2: 230 159 0;
+  --p3: 0 158 115;
+  --p4: 204 121 167;
+  --p5: 86 180 233;
+  --p6: 213 94 0;
+  --p7: 240 228 66;
+  --p8: 107 114 128;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: 10 14 22;
+  --surface: 17 23 34;
+  --surface-2: 28 36 50;
+  --border: 44 55 74;
+  --text: 226 232 240;
+  --muted: 150 163 184;
+  --accent: 110 168 254;
+  --ok: 74 222 128;
+  --warn: 251 191 36;
+  --err: 248 113 113;
+  --syn-kw: 216 180 254;
+  --syn-type: 94 234 212;
+  --syn-lit: 253 186 116;
+  --syn-pre: 252 165 165;
+  --badge-explorer: 232 157 201;
+}

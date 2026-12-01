@@ -1,0 +1,42 @@
+## One logical change, several disk writes
+
+Appending a block to a file changes at least three things on disk: the **inode** (size, new pointer), the **free-space bitmap** (<LessonLink id="free-space">Free-Space Management</LessonLink>) and the **data block**. The disk can only write them one at a time, and may reorder them. If the power fails in the middle, the file system is left in a state that never existed — a **crash-consistency** problem.
+
+The simulator replays the append with a crash after any step. Use the slider or the scenarios.
+
+## Without protection: fsck
+
+Depending on which writes reached the disk, a crash leaves:
+
+- the inode pointing at a block the bitmap still calls **free** — the block could be handed to another file;
+- a block marked used that no inode owns — a **leak**;
+- inode and bitmap updated but the data block not — the file contains **stale or garbage data**.
+
+The traditional cure is **<Term id="fsck" />**, run at boot: it scans every inode, directory and the bitmap, finds disagreements and repairs them. It has two problems. It is **slow** (proportional to disk size — hours for large disks) and it only restores *metadata* consistency: in the third case fsck sees nothing wrong.
+
+## Write-ahead journaling
+
+Borrow an idea from databases: **log first**. To do an update:
+
+1. write a *transaction-begin* record and **copies of all the new blocks** to a dedicated journal area;
+2. after a barrier, write a single **commit** record — now the transaction is durable;
+3. **checkpoint**: copy the blocks to their home locations;
+4. free the log space.
+
+After a crash, recovery reads only the **log**. A transaction with a commit record is **replayed** (redo) — idempotent, so a crash during recovery is harmless; one without a commit record is **discarded**. Either way the file system is consistent: the update happened entirely or not at all, and recovery takes time proportional to the log, not the disk.
+
+<Note kind="tip" title="Try this">
+Run **Journal: crash before the commit record** and **crash after commit**, then step the crash slider from 0 to 9: the verdict flips from *old* to *new* exactly once, at the commit.
+</Note>
+
+## Data journaling vs ordered mode
+
+Journaling data doubles every write. Most systems journal only **metadata** and use an **ordering rule** instead — write the data block *first*, then journal the metadata (ext4’s default `data=ordered`). A crash then never exposes metadata pointing at unwritten data. ext4 also offers `data=writeback`, which journals the same metadata but drops the rule: the data may reach the disk after the commit, so a crash in between leaves a consistent file system whose file shows the block’s *old* contents. The three modes trade safety for write speed: full journaling writes the data twice, ordered and writeback write it once. ext4’s full data journaling (`data=journal`) is deprecated since Linux 7.3 and is scheduled for removal in January 2028; `data=ordered` remains the default.
+
+<Note kind="tip" title="Try this">
+Compare **Ordered: crash right after the commit** with **Writeback: crash right after the commit**. Both recover by replaying the inode and the bitmap, but only in ordered mode is the data block already there. Then slide the crash point in writeback mode: every crash after the commit and before the late data write ends with garbage.
+</Note>
+
+## On real systems
+
+ReiserFS was the first journaling file system merged into mainline Linux (2.4.1, 2001) and ext3 added a journal to the ext family; ext4, XFS, NTFS and HFS+ journal metadata. Copy-on-write file systems (<LessonLink id="copy-on-write">Copy-on-Write</LessonLink> and <LessonLink id="cow-log-structured-fs">COW and Log-Structured File Systems</LessonLink>) achieve consistency without a separate journal, by never overwriting live data. Databases use the same protocol: a write-ahead log with commit records and checkpoints.

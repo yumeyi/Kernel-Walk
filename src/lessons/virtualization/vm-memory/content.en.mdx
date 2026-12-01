@@ -1,0 +1,32 @@
+## More memory promised than owned
+
+A host’s RAM is the scarcest resource a hypervisor shares. Because a guest rarely uses all the memory it is configured with, and rarely at the same moment as the other guests, a hypervisor can promise its virtual machines (VMs) **more memory than the host physically has**. This is **memory overcommit**, and it is what makes consolidation (<LessonLink id="vm-concepts" />) pay off. The risk is also clear: if the guests really do use what they were promised, the host runs out, and something must give.
+
+Open the **Overcommit** scenario: four VMs are promised 150 % of the host’s memory, yet even after the last step the host uses only 3072 MB, under 40 % of its memory, because the host backs a guest page only when the guest first touches it (<LessonLink id="hardware-virtualization" /> showed how, with EPT (extended page tables) violations).
+
+## When the host runs out
+
+Open **Everyone gets busy**. When the total backed memory exceeds the host’s RAM, the host must **swap** some of it to disk (<LessonLink id="swap-space" />). But the host cannot see *inside* the guests: guest memory is just anonymous pages. It may evict a page the guest needs immediately, or a page the guest’s own paging will pick next: when the guest then writes that page to its swap, the host must first read it back from the host swap (“double paging”). All guests slow down, and nobody chose which pages to sacrifice.
+
+## Ballooning
+
+Open **Ballooning takes back…**. The first part shows a quiet problem: when a guest *frees* memory internally, the host keeps backing those pages, because it cannot tell they are free — the “backed” number does not shrink. A **balloon driver** is a small paravirtual driver inside the guest (<LessonLink id="paravirtualization" />). When the host needs memory it asks the driver to “inflate”: the driver allocates pages inside the guest and pins them, and reports them to the host, which can now take their backing away. The guest has less usable memory; if its working set still fits, nothing is slower, and if not, the *guest* swaps — the party that knows which pages are cold.
+
+## Page sharing
+
+Open **KSM merges identical pages**. VMs running the same operating system hold many identical pages (the kernel image, libraries, zero pages). The hypervisor scans memory, finds pages with identical contents and maps them to a single read-only copy (**KSM**, **Kernel Samepage Merging**, in Linux; transparent page sharing in VMware). A write to a merged page makes a private copy, as in copy-on-write (see the memory chapter), so the saving shrinks as the guests change their pages.
+
+| Technique | Saves | Cost | Who decides which pages |
+|---|---|---|---|
+| Overcommit | nothing by itself — it relies on idle memory | risk of swapping | — |
+| Ballooning | memory the guest does not need | guest cooperation; guest swaps if too aggressive | the guest |
+| Page sharing | duplicate pages | scanning CPU; copy on write; side-channel risk | the hypervisor |
+| Host swapping | anything, as a last resort | very slow, blind | the host |
+
+<Note kind="tip" title="Try this">
+Run **Ballooning takes back…**: after the four guests’ working sets shrink again, the host is still swapping even though every guest is idle — the memory is free inside the guests but still backed. The last four steps repair it: each inflates one guest’s balloon, and the host stops swapping after the second.
+</Note>
+
+## On real systems
+
+VMware ESXi combines transparent page sharing, ballooning, memory compression and host swapping, using them roughly in that order as pressure rises (sharing between different VMs has been off by default since 2014 because of side-channel concerns; sharing inside one VM remains). KVM guests use the virtio-balloon driver, free-page reporting and KSM (often disabled by default in security-conscious clouds). Many public clouds do not overcommit memory at all for predictable performance, and instead sell dedicated memory; overcommit is mostly a private-cloud and consolidation tool.

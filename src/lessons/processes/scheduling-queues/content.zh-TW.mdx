@@ -1,0 +1,29 @@
+## 行程在排隊
+
+任何時刻，大部分行程都不在執行。作業系統把它們放在**佇列**中，通常是由行程控制區塊（process control block）串成的鏈結串列（<LessonLink id="context-switch">PCB 與 context switch</LessonLink>）：
+
+- **工作佇列**（工作池）：提交給系統的所有工作，許多還在磁碟上；
+- **<Term id="ready-queue" first />**：在記憶體中、已經就緒、等待 CPU 的行程；
+- **裝置佇列**（device queue）：每個裝置（磁碟、網路……）一個，放著正在等它的行程。發出 I/O 要求的行程從 CPU 移到某個裝置佇列，裝置完成後再**回到就緒佇列**。
+
+行程在一生中會在各佇列之間遷移：這正是<LessonLink id="process-states">行程狀態</LessonLink>的狀態圖，只是從資料結構的角度來看。用按鈕移動行程；機器會拒絕不可能的操作，並告訴你原因。
+
+## 三種排程器
+
+把行程從一個佇列移到另一個，就是一次**排程**決策，共有三種。請開啟「三種排程器」。
+
+- **長程（工作）排程器**挑選工作池中的哪些工作載入記憶體並變成就緒。它控制 **<Term id="degree-of-multiprogramming" first />**，也就是記憶體中有多少行程。它很少執行，所以可以慢慢想。在分時系統（time-sharing system）或桌上型電腦中，它常常不存在：每個新行程都被接納。
+- **短程（CPU）排程器**挑選下一個就緒行程，再由**派送器**（dispatcher）這個機制把 CPU 交給它（<LessonLink id="scheduling-basics" />）。這個選擇每隔幾毫秒就發生一次，它的執行時間是 overhead（額外負擔），所以必須很快。它的各種政策，例如 FCFS（first-come, first-served，先到先服務）、SJF（shortest job first，最短工作優先）與循環排程（round robin），是接下來幾章的內容（<LessonLink id="cpu-scheduler">CPU 排程</LessonLink>）。
+- **中程排程器**（medium-term scheduler）把行程換出（swap out）記憶體再換回來（<LessonLink id="swapping">交換</LessonLink>），在記憶體吃緊時降低 degree of multiprogramming，之後再恢復平衡。
+
+<Note kind="tip" title="動手試試">
+載入「長程排程器限制記憶體使用」，閱讀記憶體已滿時的拒絕說明。再載入「中程排程器」，看一個行程離開記憶體、好讓另一個被接納。
+</Note>
+
+## 好的組合
+
+**I/O-bound**（I/O 密集）的行程（CPU 執行時間短、很多 I/O 等待）與 **CPU-bound**（CPU 密集）的行程（CPU 執行時間長）搭配得宜，能讓 CPU 與裝置都保持忙碌。如果所有行程都是 I/O-bound 的，就緒佇列幾乎是空的，CPU 閒置；如果都是 CPU-bound 的，裝置佇列是空的，裝置閒置。選擇好的組合是長程排程器（long-term scheduler）的工作。
+
+## 實際系統
+
+Linux 每個 CPU 各有一個執行佇列（run queue，<LessonLink id="multiprocessor-scheduling">多處理器排程</LessonLink>）；一般工作的部分是紅黑樹：CFS（Completely Fair Scheduler，完全公平排程器；Linux 2.6.23–6.5）依虛擬執行時間（virtual runtime）排序，自 6.6 起取代它的 EEVDF（Earliest Eligible Virtual Deadline First，最早合格虛擬截止時間優先）在 6.6–6.7 仍依虛擬執行時間排序，6.8 起改依虛擬截止時間（virtual deadline）排序（<LessonLink id="linux-cfs">Linux CFS 與 EEVDF</LessonLink>）；`SCHED_FIFO`／`SCHED_RR` 即時工作則是每個優先權一條串列。等待佇列（wait queue）附著在事件上，而不只是裝置（一把鎖、一個 pipe（管道））。記憶體壓力由 <Term id="page" first />回收與交換機制處理（<LessonLink id="swap-space">交換空間</LessonLink>），而不是換出整個行程，但想法是一樣的。

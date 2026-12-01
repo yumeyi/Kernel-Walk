@@ -1,0 +1,927 @@
+{
+  "scenarios": [
+    {
+      "id": "boot",
+      "title": {
+        "en": "Boot",
+        "zh-TW": "開機"
+      },
+      "variants": {}
+    },
+    {
+      "id": "run-program",
+      "title": {
+        "en": "Run a program",
+        "zh-TW": "執行程式"
+      },
+      "variants": {}
+    },
+    {
+      "id": "key-press",
+      "title": {
+        "en": "Press a key",
+        "zh-TW": "按下鍵盤"
+      },
+      "variants": {
+        "key": {
+          "en": "A letter",
+          "zh-TW": "一般字母鍵"
+        },
+        "enter": {
+          "en": "Enter",
+          "zh-TW": "Enter 鍵"
+        }
+      }
+    },
+    {
+      "id": "read-file",
+      "title": {
+        "en": "Read a file",
+        "zh-TW": "讀取檔案"
+      },
+      "variants": {
+        "miss": {
+          "en": "Not cached (read from SSD)",
+          "zh-TW": "不在快取（從 SSD 讀）"
+        },
+        "hit": {
+          "en": "Already in page cache",
+          "zh-TW": "已在 page cache"
+        }
+      }
+    },
+    {
+      "id": "memory-access",
+      "title": {
+        "en": "Access memory",
+        "zh-TW": "存取記憶體"
+      },
+      "variants": {
+        "tlbHit": {
+          "en": "TLB hit",
+          "zh-TW": "TLB 命中"
+        },
+        "tlbMiss": {
+          "en": "TLB miss",
+          "zh-TW": "TLB 未命中"
+        },
+        "fault": {
+          "en": "Page fault (page in swap)",
+          "zh-TW": "Page fault（page 在交換空間）"
+        }
+      }
+    },
+    {
+      "id": "timer",
+      "title": {
+        "en": "Timer interrupt",
+        "zh-TW": "計時器中斷"
+      },
+      "variants": {
+        "switch": {
+          "en": "Switch to next process",
+          "zh-TW": "切換下一個行程"
+        },
+        "continue": {
+          "en": "Keep current process",
+          "zh-TW": "繼續執行目前行程"
+        }
+      }
+    },
+    {
+      "id": "lock-contention",
+      "title": {
+        "en": "Lock contention",
+        "zh-TW": "鎖競爭"
+      },
+      "variants": {
+        "futex": {
+          "en": "Mutex / futex (sleep)",
+          "zh-TW": "互斥鎖／futex（睡眠等待）"
+        },
+        "spinlock": {
+          "en": "Spinlock (busy-wait)",
+          "zh-TW": "自旋鎖（忙碌等待）"
+        }
+      }
+    },
+    {
+      "id": "network-packet",
+      "title": {
+        "en": "Receive a network packet",
+        "zh-TW": "接收網路封包"
+      },
+      "variants": {
+        "blocking": {
+          "en": "Socket empty (wait for NIC)",
+          "zh-TW": "緩衝區為空（等待網路卡）"
+        },
+        "ready": {
+          "en": "Packet already in RX buffer",
+          "zh-TW": "封包已在接收緩衝區"
+        }
+      }
+    },
+    {
+      "id": "vm-vs-container",
+      "title": {
+        "en": "Container vs. Virtual Machine",
+        "zh-TW": "容器與虛擬機器對照"
+      },
+      "variants": {
+        "container": {
+          "en": "Container (namespaces + seccomp)",
+          "zh-TW": "容器（namespace＋seccomp）"
+        },
+        "vm": {
+          "en": "Virtual Machine (VT-x + EPT)",
+          "zh-TW": "虛擬機器（VT-x＋EPT）"
+        }
+      }
+    }
+  ],
+  "lessons": {
+    "atomic-instructions": [
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 2
+      }
+    ],
+    "boot-process": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "containers": [
+      {
+        "scenario": "vm-vs-container",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "context-switch": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 3
+      },
+      {
+        "scenario": "key-press",
+        "variant": "enter",
+        "step": 9
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 9
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 6
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 6
+      },
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 5
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 4
+      }
+    ],
+    "copy-on-write": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 3
+      }
+    ],
+    "demand-paging": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 8
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 4
+      }
+    ],
+    "disk-scheduling": [
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 6
+      }
+    ],
+    "dual-mode": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 5
+      },
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 9
+      },
+      {
+        "scenario": "key-press",
+        "variant": "",
+        "step": 3
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 3
+      },
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 3
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "vm-vs-container",
+        "variant": "",
+        "step": 2
+      }
+    ],
+    "file-permissions": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 7
+      }
+    ],
+    "fs-open-read-path": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 7
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 4
+      }
+    ],
+    "fs-performance": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 11
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 4
+      }
+    ],
+    "hardware-virtualization": [
+      {
+        "scenario": "vm-vs-container",
+        "variant": "vm",
+        "step": 1
+      }
+    ],
+    "hierarchical-paging": [
+      {
+        "scenario": "memory-access",
+        "variant": "tlbMiss",
+        "step": 3
+      }
+    ],
+    "inode": [
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 5
+      }
+    ],
+    "interrupts": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 6
+      },
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 10
+      },
+      {
+        "scenario": "key-press",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 12
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 4
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 6
+      }
+    ],
+    "io-hardware": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "key-press",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 7
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 5
+      }
+    ],
+    "io-interface": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 11
+      },
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 12
+      },
+      {
+        "scenario": "key-press",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "io-methods": [
+      {
+        "scenario": "key-press",
+        "variant": "",
+        "step": 4
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 11
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 7
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 5
+      }
+    ],
+    "io-request-lifecycle": [
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 7
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 8
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 8
+      }
+    ],
+    "kernel-io-subsystem": [
+      {
+        "scenario": "key-press",
+        "variant": "",
+        "step": 5
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 5
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 3
+      }
+    ],
+    "kernel-modules": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 7
+      }
+    ],
+    "kernel-synchronization": [
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 3
+      }
+    ],
+    "linking-loading": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 8
+      }
+    ],
+    "linux-cfs": [
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 4
+      }
+    ],
+    "memory-barriers": [
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 2
+      }
+    ],
+    "mounting": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 9
+      }
+    ],
+    "multiprocessor-architecture": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 7,
+        "cores": 2
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 1,
+        "cores": 2
+      },
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 1,
+        "cores": 2
+      }
+    ],
+    "multiprocessor-scheduling": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 7,
+        "cores": 2
+      },
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 4,
+        "cores": 2
+      },
+      {
+        "scenario": "key-press",
+        "variant": "enter",
+        "step": 9,
+        "cores": 2
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 9,
+        "cores": 2
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 6,
+        "cores": 2
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 1,
+        "cores": 2
+      }
+    ],
+    "mutex-spinlock": [
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 4
+      }
+    ],
+    "nvm-ssd": [
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 10
+      }
+    ],
+    "open-file-tables": [
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 3
+      }
+    ],
+    "os-services": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 10
+      }
+    ],
+    "page-replacement": [
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 5
+      }
+    ],
+    "paging-performance": [
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 11
+      }
+    ],
+    "paging-translation": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 6
+      },
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 11
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "",
+        "step": 1
+      },
+      {
+        "scenario": "vm-vs-container",
+        "variant": "vm",
+        "step": 2
+      }
+    ],
+    "process-lifecycle": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 8
+      },
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "process-memory-layout": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 8
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "process-states": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 1
+      },
+      {
+        "scenario": "key-press",
+        "variant": "",
+        "step": 1
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 1
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 6
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 5
+      },
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 4
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "protection-domains": [
+      {
+        "scenario": "vm-vs-container",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "race-condition": [
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "sandboxing": [
+      {
+        "scenario": "vm-vs-container",
+        "variant": "",
+        "step": 3
+      }
+    ],
+    "scheduling-basics": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 6
+      },
+      {
+        "scenario": "key-press",
+        "variant": "",
+        "step": 8
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 9
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 9,
+        "cores": 2
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 1
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 9
+      }
+    ],
+    "scheduling-queues": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 4
+      },
+      {
+        "scenario": "key-press",
+        "variant": "enter",
+        "step": 8
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 8
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 5
+      },
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 4
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 4
+      }
+    ],
+    "signals": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 13
+      }
+    ],
+    "sockets": [
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "storage-hierarchy": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 4
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 16
+      },
+      {
+        "scenario": "memory-access",
+        "variant": "",
+        "step": 3
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 10
+      }
+    ],
+    "swap-space": [
+      {
+        "scenario": "memory-access",
+        "variant": "fault",
+        "step": 5
+      }
+    ],
+    "syscall-parameters": [
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 2
+      }
+    ],
+    "system-call-path": [
+      {
+        "scenario": "run-program",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "key-press",
+        "variant": "enter",
+        "step": 10
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 3
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "vm-vs-container",
+        "variant": "",
+        "step": 2
+      }
+    ],
+    "system-organization": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 1
+      },
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 11
+      },
+      {
+        "scenario": "network-packet",
+        "variant": "",
+        "step": 5
+      }
+    ],
+    "thread-concept": [
+      {
+        "scenario": "lock-contention",
+        "variant": "",
+        "step": 1
+      }
+    ],
+    "timer-protection": [
+      {
+        "scenario": "boot",
+        "variant": "",
+        "step": 6
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 1
+      },
+      {
+        "scenario": "lock-contention",
+        "variant": "spinlock",
+        "step": 3
+      }
+    ],
+    "tlb": [
+      {
+        "scenario": "memory-access",
+        "variant": "",
+        "step": 2
+      },
+      {
+        "scenario": "timer",
+        "variant": "",
+        "step": 7
+      }
+    ],
+    "trap-and-emulate": [
+      {
+        "scenario": "vm-vs-container",
+        "variant": "vm",
+        "step": 3
+      }
+    ],
+    "vfs": [
+      {
+        "scenario": "read-file",
+        "variant": "",
+        "step": 3
+      },
+      {
+        "scenario": "vm-vs-container",
+        "variant": "",
+        "step": 4
+      }
+    ],
+    "vm-concepts": [
+      {
+        "scenario": "vm-vs-container",
+        "variant": "vm",
+        "step": 1
+      }
+    ]
+  }
+}

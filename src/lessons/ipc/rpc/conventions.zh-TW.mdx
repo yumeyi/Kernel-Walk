@@ -1,0 +1,3 @@
+- 動作上限為 20 次 RPC（remote procedure call，遠端程序呼叫）呼叫；伺服器端只維護一個初始為 0 的整數 `counter`，請求 ID 由 `1` 依序遞增。
+- 每次呼叫固定執行「正常（2 則訊息）」、「請求遺失（3 則訊息）」或「回覆遺失（4 則訊息）」：在回覆遺失故障下，用戶端逾時後固定重送一次並帶有相同 ID，`at-most-once` 透過回覆快取避免重複執行非冪等操作 `increment()`。
+- 「位元組順序」探索器展示無號 32 位元整數（0 至 0xffffffff）在<Term id="big-endian" first />與<Term id="little-endian" first />之間解讀的差異，不模擬字串或複雜結構的 marshaling（編組）。

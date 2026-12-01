@@ -1,0 +1,40 @@
+## Drawing the system
+
+A **resource-allocation graph** (RAG) is a picture of who holds what and who waits for what. It has two kinds of nodes:
+
+- **processes** P₁ … Pₙ, drawn as circles,
+- **resource types** R₁ … Rₘ, drawn as squares with one dot per **instance** (a type can have several identical instances, such as several printers or several slots in a pool).
+
+and two kinds of directed edges:
+
+- a **request edge** P → R: the process is waiting for an instance of R (dashed in the simulator),
+- an **assignment edge** R → P: an instance of R is held by P (solid).
+
+When a request is granted, the request edge turns into an assignment edge; when the process releases the resource, the edge disappears. Edit the matrices in the **Graph** panel to draw your own system, or pick a preset.
+
+## Cycles
+
+If the graph contains **no cycle**, no deadlock exists: following the “waits for” arrows eventually reaches a process that waits for nothing, which can finish and release its resources, and so on. The simulator finds all cycles and marks their edges in red.
+
+If there is a cycle, the answer depends on the number of instances:
+
+- **One instance for every resource on the cycle**: a cycle means **deadlock**. Every resource on the cycle can only be released by the next process on the cycle, which is itself waiting. The cycle is necessary *and* sufficient.
+- **A resource on the cycle has several instances**: a cycle is necessary but **not sufficient**. Another process, outside the cycle, may hold one of the instances and release it soon; the waiting processes can then proceed and the cycle dissolves.
+
+## Telling the two apart: graph reduction
+
+The simulator decides with the **graph reduction** (it is the safety idea of the <LessonLink id="bankers-algorithm">Banker’s algorithm</LessonLink>, with the *current* requests instead of the maximum claims):
+
+1. Compute the free instances of every resource type.
+2. Find a process whose outstanding requests can all be granted from the free instances. It can **finish**; give back everything it holds (the free instances grow).
+3. Repeat. Processes that can never be picked are **deadlocked**.
+
+Step through *Two instances each*: P3 is not waiting for anything, so it finishes first and frees an instance of R₁; that lets P2, then P1, then P4 finish in turn: the cycle P₁ → R₂ → P₂ → R₁ → P₁ is harmless. In the next preset P3 and P4 also request something, nobody can finish, and the same cycle is a deadlock.
+
+<Note kind="tip" title="Try this">
+Load *Single instances, crossed requests* and add a second instance to R1 in the Graph panel. Is the cycle still a deadlock? Then raise the instance count to match the processes and look at the reduction order.
+</Note>
+
+## On real systems
+
+Real operating systems rarely keep an explicit RAG, but databases and kernels keep the same information in a **wait-for graph** (an edge from a process to the process holding what it needs, with the resource nodes removed) and look for cycles in it (<LessonLink id="deadlock-detection">Deadlock Detection</LessonLink>). The Linux kernel’s lockdep builds a graph of lock *classes* rather than of actual instances and reports cycles in it as potential deadlocks.

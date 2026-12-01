@@ -1,0 +1,31 @@
+## 兩種位址
+
+程式使用的每個位址都是**邏輯位址**（logical address，也稱虛擬位址）：由 CPU 產生，程式永遠不知道它實際放在記憶體的哪裡。最後出現在記憶體匯流排（bus）上的位址是**實體位址**（physical address）。行程可使用的所有邏輯位址構成它的**邏輯位址空間**（logical address space），對應的實體位址集合則是**實體位址空間**（physical address space）。有一個硬體稱為**記憶體管理單元**（memory-management unit，MMU），在每次參照時把前者轉成後者。
+
+把兩者分開，是本章所有內容的基礎：重定位、保護、交換，以及之後的虛擬記憶體（virtual memory）。
+
+## 最簡單的 MMU：base 與 limit
+
+最簡單的做法用兩個暫存器（register），由核心在派送行程時載入：
+
+- **基底暫存器**（base register，又稱重定位暫存器，relocation register）：行程在實體記憶體（physical memory）的起點；
+- **界限暫存器**（limit register）：行程空間的大小。
+
+對每個邏輯位址 *a*，硬體依序做兩件事（這是教科書中「重定位暫存器 + 界限暫存器」的做法；另一種常見畫法是 base 存最低的實體位址、直接檢查 base ≤ 位址 < base + limit；它保護的範圍相同，但那種畫法中程式的位址已經是實體位址，執行時不做重定位）：
+
+1. **檢查** *a* < limit。若不成立，在碰到記憶體之前就引發定址錯誤的 trap（陷阱）。
+2. **重定位**：實體位址 = *base* + *a*。
+
+檢查針對的是*邏輯*位址，而且在加上 base 之前，所以沒有任何位址能越過大小檢查，不論程式怎麼計算，都無法指到自己區域之外的位置。載入這兩個暫存器是特權操作（見 <LessonLink id="dual-mode">雙模式</LessonLink>）：若使用者程式能改它們，保護就沒有意義了。
+
+<Note kind="tip" title="動手試試">
+執行「合法存取與一個亂跳的指標」。limit = 200 時，最後一個合法的邏輯位址是多少？接著試「想碰到隔壁行程的記憶體」，看看為什麼位址 249 成功而 250 不行。
+</Note>
+
+## 為什麼重定位很有用
+
+因為程式只使用邏輯位址，作業系統可以把它放在任何地方，甚至在它執行時**搬移**：把它的記憶體複製到別處，再重新載入基底暫存器。執行「作業系統搬移行程」範例：同一個邏輯位址 50，在搬移前後映射到兩個不同的實體位址，而程式完全無法察覺。這就是**執行時期綁定**（execution-time binding，見 <LessonLink id="address-binding">位址綁定</LessonLink>），也讓緊縮（compaction，<LessonLink id="contiguous-allocation">連續配置</LessonLink>）與把行程交換回不同的位置（<LessonLink id="swapping">交換</LessonLink>）成為可能。
+
+## Base 與 limit 的限制
+
+每個行程一塊連續區域，簡單又快，但整個行程都必須在記憶體中，並會有<Term id="external-fragmentation" first />；也無法共享行程的一部分，或讓它成長而不搬移。<Term id="paging" first />與 <Term id="segmentation" first />把單一的（base, limit）換成一張張這樣的表：見 <LessonLink id="paging-translation" /> 與 <LessonLink id="segmentation" />。paging 硬體會把 <Term id="page-table-entry" first />快取在<Term id="tlb" first also="TLB" />中，使每次存取不會因此變慢。

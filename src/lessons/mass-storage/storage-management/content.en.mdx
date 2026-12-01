@@ -1,0 +1,23 @@
+## Before a disk can hold files
+
+A new disk is just a stack of numbered blocks. Three jobs turn it into something an operating system can use, and a fourth one makes the machine start from it. Select a topic at the top of the diagram and click the boxes.
+
+## Formatting, partitions and volumes
+
+**Physical (low-level) formatting** divides the surface into sectors and gives each a header, a data area and a trailer with an **error-correcting code (ECC)**. The manufacturer does this; the host cannot lay out tracks itself. At most it can ask the drive to re-format itself with the NVMe (Non-Volatile Memory Express) `Format NVM` or SCSI (Small Computer System Interface) `FORMAT UNIT` command, which can change the sector size. (See <LessonLink id="hdd">hard disk structure</LessonLink>.)
+
+The OS then **partitions** the disk: it writes a **partition table** at a known place, listing ranges of blocks. The two common formats are **MBR** (master boot record: the first sector; four primary entries; 32-bit block numbers, hence a 2 TiB limit with 512-byte sectors) and **GPT** (GUID partition table), a table that names partitions by GUIDs (globally unique identifiers) and is used with UEFI (Unified Extensible Firmware Interface) firmware: 64-bit block numbers, a checksum, and a backup table at the end of the disk. A partition is only a range of blocks, and it can hold a file system, swap space, or be used raw by a program such as a database.
+
+**Logical formatting** creates a file system in a partition: an empty directory, free-space structures and other metadata. Real systems also use **volumes**: a volume manager can combine several partitions or disks into one volume (or split one), so that the file system sits on something that does not have to match one physical disk. Then the file system is **mounted** into the directory tree. (A raw partition, or a swap partition, skips the file system: see <LessonLink id="swap-space">swap-space management</LessonLink>.)
+
+<Note kind="tip" title="Try this">
+Use the Questions tab: “What are the two kinds of formatting, and who does each?” then “Why can a disk with an MBR partition table not use more than 2 TiB?”
+</Note>
+
+## Booting
+
+The disk’s part in starting the machine is small but specific: firmware must be able to find the first program on it. On legacy BIOS (Basic Input/Output System) systems that is the **boot block**, the first sector of the disk (the MBR, which also holds the partition table); on UEFI systems the firmware reads a boot loader file from the **EFI System Partition** (EFI: Extensible Firmware Interface), listed in the GPT. Everything after that — the boot loader, the kernel, mounting the root file system, the first process — is the subject of <LessonLink id="boot-process">The Boot Process</LessonLink>. Select **Boot structures** in the diagram to compare the two disk layouts.
+
+## Bad blocks
+
+Disks and flash wear and fail. The ECC can often correct a **soft error**; a **hard error** loses the data in that sector. Old systems tracked bad blocks in the file system. Modern drives hide the problem in the controller with **spare sectors**: **sector sparing** replaces the bad block by a spare and remembers the mapping, while **sector slipping** shifts the sectors up to the next spare by one so the order stays contiguous. The OS may see one failed read, but it never sees the remapping, and the same block number works again afterwards. Solid-state drives (SSDs) do the equivalent with over-provisioned flash; see <LessonLink id="nvm-ssd">SSDs</LessonLink>. A rising count of remapped sectors, reported through SMART (Self-Monitoring, Analysis and Reporting Technology), is a good warning that a drive is failing. Hiding errors is convenient, but it does not protect the data: that is the job of redundancy and error detection (see <LessonLink id="raid">RAID</LessonLink> and <LessonLink id="error-detection">error detection and correction</LessonLink>).

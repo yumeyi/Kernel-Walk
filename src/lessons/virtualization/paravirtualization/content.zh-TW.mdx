@@ -1,0 +1,36 @@
+## 如果客體知道
+
+完全虛擬化（<LessonLink id="trap-and-emulate" />）費盡心思，把 <Term id="hypervisor" first /> 藏起來不讓客體（guest）發現。**半虛擬化**（paravirtualization）則走相反的路：修改客體作業系統，讓它*知道*自己被虛擬化，並與 hypervisor 配合。客體不是執行特權指令（privileged instruction）再讓 hypervisor 去攔截，而是明確地做一次 <strong><Term id="hypercall" first /></strong>——對 hypervisor 的系統呼叫（system call）。它不需要舊 x86 所缺少的硬體技巧，還能被告知指令流中看不出來的事，例如「這個 <Term id="page" first /> 不會再用到」。
+
+最知名的例子是 **Xen**（2003 年推出）：它的客體被移植成在 hypervisor 定義的介面上執行，而不是直接面對 CPU，這讓 Xen 在 VT-x 出現很久以前，就能有效率地虛擬化 x86。
+
+## 四種做法
+
+在探索器中開啟「四種做法」。
+
+| 做法 | 要修改客體？ | 特權工作 | 弱點 |
+|---|---|---|---|
+| 完全虛擬化（二進位翻譯） | 否 | 由 hypervisor 改寫 | 複雜、有 overhead（額外負擔） |
+| 半虛擬化 | 是 | hypercall | 作業系統必須移植 |
+| 硬體輔助 | 否 | CPU exit | 模擬的裝置很慢 |
+| 混合：硬體虛擬機器（hardware virtual machine，HVM）客體中的半虛擬化（paravirtual，PV）驅動程式 | 只有驅動程式 | CPU exit + 半虛擬化 I/O | 要安裝客體驅動程式 |
+
+硬體輔助讓 CPU 與記憶體不再需要修改核心，但*裝置*仍是問題：一個暫存器（register）一個暫存器地模擬舊的磁碟控制器，每次存取都會陷入 hypervisor。答案是把半虛擬化請回來，只用在 I/O 上。
+
+## 半虛擬化的客體如何配合
+
+開啟「半虛擬化的客體如何配合」。**hypercall** 取代特權指令；**event channel** 取代硬體中斷；**shared ring**（共享環）取代裝置暫存器（device register）：客體把要求放進與後端共用的記憶體，而 **grant table** 明確指出對方可以碰哪些 page。客體的*前端*驅動程式與主機（host）的*後端*構成**分離式驅動程式**，**virtio** 則把它在不同 hypervisor 之間標準化。
+
+## 經驗法則
+
+- 半虛擬化談的是*誰在配合*，不只是速度：它能比完全虛擬化有更好的效能，但客體會被綁在某個介面上。
+- 半虛擬化的驅動程式是實務上的結果：未修改的作業系統，加上快速的 I/O。
+- 不要把它與容器（<LessonLink id="containers" />）混淆：半虛擬化的客體仍然執行自己的核心。
+
+<Note kind="tip" title="動手試試">
+先選「混合：HVM 客體中的半虛擬化驅動程式」，再選「Shared ring 與 grant table」：兩者合起來，描述了今天一台典型的雲端 VM（virtual machine，虛擬機器）如何連到它的虛擬磁碟與網路卡。
+</Note>
+
+## 實際系統
+
+幾乎每一台公有雲 VM 都使用半虛擬化的裝置：以 KVM 為基礎的雲端用 virtio，Xen 的 netfront／blkfront，以及 Hyper-V 的 VMBus。AWS 的 Nitro 系統更進一步：它的 ENA（Elastic Network Adapter）網路卡與 NVMe（Non-Volatile Memory Express）儲存裝置由專用的 Nitro 卡實作，對客體而言就是 PCIe（Peripheral Component Interconnect Express）硬體，主機上不必執行軟體的裝置模型。balloon（記憶體氣球）驅動程式（<LessonLink id="vm-memory" />）與半虛擬化的時鐘也是半虛擬化的。Xen 純粹的 PV 模式（客體核心在被降低特權的 ring（環）中）已大致被 PVH（paravirtualized guest run with hardware virtualization，以硬體虛擬化執行的半虛擬化客體）取代，後者的 CPU 與記憶體使用硬體虛擬化，其餘則使用半虛擬化介面。

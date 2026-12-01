@@ -1,0 +1,323 @@
+import { defineStrings } from '@/i18n/I18nProvider';
+
+export const strings = defineStrings({
+  en: {
+    'mode.group': 'Subsystem mechanism',
+    'mode.unbuffered': 'Unbuffered',
+    'mode.single': 'Single buffer',
+    'mode.double': 'Double buffer',
+    'mode.spooling': 'Spooling',
+    'mode.errors': 'Cache & errors',
+    'preset.label': 'Presets',
+
+    'in.blocks': 'Stream blocks',
+    'in.deviceTime': 'Device read time',
+    'in.copyTime': 'Kernel → user copy',
+    'in.processTime': 'App process time',
+    'in.spoolTime': 'Spool write time',
+    'in.printTime': 'Printer time per job',
+    'in.maxRetries': 'Max driver retries',
+    'in.faultCount': 'Consecutive faults on blk 24',
+    'in.unitMs': 'ms',
+
+    'diagram.buffering':
+      'Comparison of unbuffered, single-buffered, and double-buffered I/O pipelines over {maxTime} milliseconds.',
+    'diagram.spooling':
+      'Spooling pipeline from 3 processes through disk spool directory to printer, comparing direct exclusive locking vs spooling over {maxTime} milliseconds.',
+    'diagram.errors':
+      'Kernel page cache lookup and device retry controller handling 3 sequential block read requests.',
+
+    'lane.device': 'Device',
+    'lane.cpu': 'CPU',
+    'lane.procs': 'Procs',
+    'lane.printer': 'Printer',
+
+    'summary.buf': '{total} ms · dev util {util}% · {speedup}×',
+    'summary.spDirect': 'avg proc wait {avg} ms · done {done} ms',
+    'summary.spSpool': 'avg proc wait {avg} ms · done {done} ms',
+
+    'seg.block': 'B{i}',
+    'seg.copy': 'C{i}',
+    'seg.proc': 'P{i}',
+    'seg.jobLock': 'P{j} lock',
+    'seg.jobWait': 'P{j} waits to write the spool file',
+    'seg.jobSpool': 'P{j} spool',
+    'seg.jobPrint': 'P{j}',
+
+    'slot.label': 'Kernel buffer slots',
+    'slot.a': 'Buf A',
+    'slot.b': 'Buf B',
+    'slot.empty': 'EMPTY',
+    'slot.filling': 'FILLING B{b}',
+    'slot.ready': 'READY B{b}',
+    'slot.copying': 'COPY B{b}',
+    'slot.done': 'Blocks done',
+
+    'sp.procTitle': 'Processes',
+    'sp.queueTitle': 'Disk spool queue',
+    'sp.daemonTitle': 'Spooler daemon',
+    'sp.printerTitle': 'Printer',
+    'sp.directBand': 'Direct exclusive lock',
+    'sp.spoolBand': 'Spooling (disk queue)',
+    'sp.job': 'P{j}',
+    'sp.idle': 'IDLE',
+    'sp.stripLabel': 'Spool subsystem state',
+    'sp.queue': 'Queue',
+    'sp.printing': 'Printing',
+    'sp.printed': 'Printed',
+    'sp.waitCmp': 'Avg proc wait (direct vs spool)',
+
+    'ec.app': 'App read()',
+    'ec.cache': 'Kernel cache',
+    'ec.retry': 'Retry policy',
+    'ec.dev': 'Device / sense',
+    'ec.cacheSlots': 'Cached blocks',
+    'ec.empty': 'empty',
+    'ec.req': 'Request {n}/{total}',
+    'ec.try': 'Attempt {a}/{max}',
+    'ec.maxTry': 'attempt limit: {max}',
+    'ec.lookup.hit': 'HIT',
+    'ec.lookup.miss': 'MISS',
+    'ec.logLabel': 'Request & cache log',
+    'ec.reqItem': 'Req #{n}: read(blk {blk})',
+    'ec.status.none': 'PENDING',
+    'ec.status.miss': 'MISS',
+    'ec.status.hit': 'CACHE HIT',
+    'ec.status.retry': 'RETRY',
+    'ec.status.fail': 'FAIL',
+    'ec.status.ok': 'OK',
+    'ec.status.eio': '-1 (EIO)',
+
+    'legend.dev': 'Device read',
+    'legend.copy': 'Kernel → user copy',
+    'legend.proc': 'App process',
+    'legend.lock': 'Blocked waiting for printer',
+    'legend.spoolWait': 'Waiting to write the spool file',
+
+    'metric.elapsed': 'Elapsed time',
+    'metric.devUtil': 'Device utilization',
+    'metric.copyTotal': 'Total copy overhead',
+    'metric.speedup': 'Speedup vs unbuffered',
+    'metric.directWait': 'Direct avg proc wait',
+    'metric.spoolWait': 'Spool avg proc wait',
+    'metric.directDone': 'Direct all printed',
+    'metric.spoolDone': 'Spool all printed',
+    'metric.hits': 'Cache hits',
+    'metric.attempts': 'Device attempts',
+    'metric.retries': 'Retries used',
+    'metric.outcome': 'Req #3 result',
+    'metric.note.buffering':
+      'Elapsed time follows the current step; the other values are for the whole run.',
+    'metric.note.spooling': 'Results of the whole run, for both approaches.',
+    'metric.note.errors': 'Counted up to the current step.',
+
+    'bcmp.heading': 'Buffering modes compared (ms)',
+    'bcmp.col.mode': 'Mode',
+    'bcmp.col.total': 'Total',
+    'bcmp.col.dev': 'Device',
+    'bcmp.col.copy': 'Copy',
+    'bcmp.col.util': 'Dev util',
+    'bcmp.col.speedup': 'Speedup',
+
+    'scmp.heading': 'Direct lock vs spooling (ms)',
+    'scmp.col.approach': 'Approach',
+    'scmp.col.avgWait': 'Avg wait',
+    'scmp.col.printed': 'All printed',
+    'scmp.col.concurrent': 'Processes free',
+    'scmp.direct': 'Direct lock',
+    'scmp.spool': 'Spooling',
+    'scmp.yes': 'Yes',
+    'scmp.no': 'No',
+
+    'step.start': 'Ready to simulate {mode}.',
+    'step.unbuf.read': 'Device reads block B{b} synchronously into user memory ({deviceTime} ms).',
+    'step.unbuf.proc':
+      'App processes B{b} ({processTime} ms) while the device sits idle ({done}/{total} done).',
+
+    'step.buf.read': 'Device finishes filling {slot} with block B{b} ({deviceTime} ms).',
+    'step.buf.copy':
+      'Kernel copies B{b} from {slot} to the user buffer ({copyTime} ms), freeing {slot}.',
+    'step.buf.proc':
+      'App finishes processing B{b} ({processTime} ms; {done}/{total} done) while I/O overlaps in kernel.',
+    'step.buf.procLast':
+      'App finishes processing the last block, B{b} ({processTime} ms; {done}/{total} done). No I/O is left to overlap.',
+
+    'step.sp.enqueue':
+      'P{j} writes its job to a disk spool file ({spoolTime} ms), enqueues it, and resumes immediately.',
+    'step.sp.dequeue': 'Spooler daemon dequeues P{j} and starts sending it to the printer.',
+    'step.sp.print':
+      'Printer finishes P{j} ({printTime} ms); daemon unlinks the spool file ({done}/3 printed).',
+
+    'step.ec.lookupMiss': 'Req #{n} (blk {blk}): cache lookup misses — must read from device.',
+    'step.ec.lookupHit':
+      'Req #{n} (blk {blk}): cache hit! Kernel copies directly from RAM with 0 device reads.',
+    'step.ec.readOk': 'Attempt {a}/{max} for blk {blk} succeeds cleanly.',
+    'step.ec.readFail': 'Attempt {a}/{max} for blk {blk} fails with a sense error.',
+    'step.ec.readFailLast':
+      'Attempt {a}/{max} for blk {blk} fails with a sense error, and no retries are left.',
+    'step.ec.retry':
+      'Driver retry policy allows another attempt ({a} of at most {max} attempts used); re-issuing device read.',
+    'step.ec.insert': 'Kernel caches blk {blk} in RAM and copies data to user space (status: OK).',
+    'step.ec.eio':
+      'Retries exhausted after {n} attempts: kernel logs sense error and returns -1 (errno = EIO).',
+    'step.ec.eio.one':
+      'No retries allowed and the only attempt failed: kernel logs sense error and returns -1 (errno = EIO).',
+  },
+  'zh-TW': {
+    'mode.group': '子系統機制',
+    'mode.unbuffered': '無緩衝',
+    'mode.single': '單重緩衝',
+    'mode.double': '雙重緩衝',
+    'mode.spooling': 'Spooling',
+    'mode.errors': '快取與錯誤處理',
+    'preset.label': '範例',
+
+    'in.blocks': '資料流區塊數',
+    'in.deviceTime': '裝置讀取時間',
+    'in.copyTime': '核心 → 使用者複製',
+    'in.processTime': '應用處理時間',
+    'in.spoolTime': '寫入 spool file 時間',
+    'in.printTime': '每件列印耗時',
+    'in.maxRetries': '驅動程式重試上限',
+    'in.faultCount': 'blk 24 連續錯誤次數',
+    'in.unitMs': 'ms',
+
+    'diagram.buffering': '無緩衝、單重緩衝與雙重緩衝 I/O 管線在 {maxTime} 毫秒內的時間線比較。',
+    'diagram.spooling':
+      '3 個行程經由磁碟 spool 佇列送到印表機的 spooling 管線，並比較直接獨占鎖定與 spooling 在 {maxTime} 毫秒內的差異。',
+    'diagram.errors': '核心 page cache 查詢與裝置重試控制器依序處理 3 次區塊讀取請求。',
+
+    'lane.device': '裝置',
+    'lane.cpu': 'CPU',
+    'lane.procs': '行程',
+    'lane.printer': '印表機',
+
+    'summary.buf': '{total} ms · 裝置使用率 {util}% · {speedup}×',
+    'summary.spDirect': '平均等待 {avg} ms · 全部完成 {done} ms',
+    'summary.spSpool': '平均等待 {avg} ms · 全部完成 {done} ms',
+
+    'seg.block': 'B{i}',
+    'seg.copy': 'C{i}',
+    'seg.proc': 'P{i}',
+    'seg.jobLock': 'P{j} 鎖定',
+    'seg.jobWait': 'P{j} 等待寫入 spool file',
+    'seg.jobSpool': 'P{j} 寫入',
+    'seg.jobPrint': 'P{j}',
+
+    'slot.label': '核心緩衝槽位',
+    'slot.a': 'Buf A',
+    'slot.b': 'Buf B',
+    'slot.empty': 'EMPTY',
+    'slot.filling': 'FILLING B{b}',
+    'slot.ready': 'READY B{b}',
+    'slot.copying': 'COPY B{b}',
+    'slot.done': '完成區塊',
+
+    'sp.procTitle': '行程',
+    'sp.queueTitle': '磁碟 spool 佇列',
+    'sp.daemonTitle': 'Spooler（多工緩衝常駐程式）',
+    'sp.printerTitle': '印表機',
+    'sp.directBand': '直接獨占鎖定',
+    'sp.spoolBand': 'Spooling（磁碟佇列）',
+    'sp.job': 'P{j}',
+    'sp.idle': 'IDLE',
+    'sp.stripLabel': 'Spooling 狀態',
+    'sp.queue': '佇列中',
+    'sp.printing': '列印中',
+    'sp.printed': '已完成',
+    'sp.waitCmp': '平均等待（直接 vs 多工）',
+
+    'ec.app': '應用 read()',
+    'ec.cache': '核心快取',
+    'ec.retry': '重試策略',
+    'ec.dev': '裝置／Sense',
+    'ec.cacheSlots': '已快取區塊',
+    'ec.empty': '空',
+    'ec.req': '請求 {n}/{total}',
+    'ec.try': '嘗試 {a}/{max}',
+    'ec.maxTry': '最多 {max} 次嘗試',
+    'ec.lookup.hit': '命中',
+    'ec.lookup.miss': '未命中',
+    'ec.logLabel': '請求與快取紀錄',
+    'ec.reqItem': '請求 #{n}：read(blk {blk})',
+    'ec.status.none': 'PENDING',
+    'ec.status.miss': 'MISS',
+    'ec.status.hit': 'CACHE HIT',
+    'ec.status.retry': 'RETRY',
+    'ec.status.fail': 'FAIL',
+    'ec.status.ok': 'OK',
+    'ec.status.eio': '-1 (EIO)',
+
+    'legend.dev': '裝置讀取',
+    'legend.copy': '核心 → 使用者複製',
+    'legend.proc': '應用程式處理',
+    'legend.lock': '阻塞等待印表機',
+    'legend.spoolWait': '等待寫入 spool file',
+
+    'metric.elapsed': '總耗時',
+    'metric.devUtil': '裝置使用率',
+    'metric.copyTotal': '總複製時間',
+    'metric.speedup': '相較無緩衝加速',
+    'metric.directWait': '直接鎖定平均等待',
+    'metric.spoolWait': 'Spooling 平均等待',
+    'metric.directDone': '直接鎖定列印完成',
+    'metric.spoolDone': 'Spooling 列印完成',
+    'metric.hits': '快取命中',
+    'metric.attempts': '裝置嘗試次數',
+    'metric.retries': '使用重試次數',
+    'metric.outcome': '請求 #3 結果',
+    'metric.note.buffering': '總耗時隨目前步驟更新，其他數值是整段執行的結果。',
+    'metric.note.spooling': '兩種做法整段執行的結果。',
+    'metric.note.errors': '計到目前這一步為止。',
+
+    'bcmp.heading': '三種緩衝方式比較（單位：ms）',
+    'bcmp.col.mode': '方式',
+    'bcmp.col.total': '總耗時',
+    'bcmp.col.dev': '裝置',
+    'bcmp.col.copy': '複製',
+    'bcmp.col.util': '使用率',
+    'bcmp.col.speedup': '加速比',
+
+    'scmp.heading': '直接鎖定與 spooling 比較（單位：ms）',
+    'scmp.col.approach': '作法',
+    'scmp.col.avgWait': '平均等待',
+    'scmp.col.printed': '列印完成',
+    'scmp.col.concurrent': '釋放行程',
+    'scmp.direct': '直接鎖定',
+    'scmp.spool': 'Spooling',
+    'scmp.yes': '是',
+    'scmp.no': '否',
+
+    'step.start': '準備模擬「{mode}」。',
+    'step.unbuf.read': '裝置同步將區塊 B{b} 直接讀入使用者記憶體（{deviceTime} ms）。',
+    'step.unbuf.proc':
+      '應用程式處理 B{b}（{processTime} ms），期間裝置完全閒置（已完成 {done}/{total}）。',
+
+    'step.buf.read': '裝置完成讀取區塊 B{b} 並填入 {slot}（{deviceTime} ms）。',
+    'step.buf.copy': '核心將 B{b} 從 {slot} 複製到使用者緩衝區（{copyTime} ms），釋出 {slot}。',
+    'step.buf.proc':
+      '應用程式處理完 B{b}（{processTime} ms；已完成 {done}/{total}），期間核心可同時進行下一塊 I/O。',
+    'step.buf.procLast':
+      '應用程式處理完最後一塊 B{b}（{processTime} ms；已完成 {done}/{total}）。已經沒有 I/O 需要重疊。',
+
+    'step.sp.enqueue':
+      'P{j} 將輸出寫入磁碟上的 spool file（{spoolTime} ms）並加入佇列，隨即返回繼續自身工作。',
+    'step.sp.dequeue': 'spooler 從佇列取出 P{j} 並送往印表機。',
+    'step.sp.print':
+      '印表機完成列印 P{j}（{printTime} ms），常駐程式刪除 spool file（已完成 {done}/3 件）。',
+
+    'step.ec.lookupMiss': '請求 #{n}（blk {blk}）：查詢快取未命中，必須向裝置讀取。',
+    'step.ec.lookupHit':
+      '請求 #{n}（blk {blk}）：快取命中！直接由 RAM 複製給使用者，0 次裝置讀取。',
+    'step.ec.readOk': '讀取 blk {blk} 第 {a}/{max} 次嘗試成功。',
+    'step.ec.readFail': '讀取 blk {blk} 第 {a}/{max} 次嘗試發生 Sense 錯誤。',
+    'step.ec.readFailLast': '讀取 blk {blk} 第 {a}/{max} 次嘗試發生 Sense 錯誤，已經沒有重試額度。',
+    'step.ec.retry':
+      '驅動程式重試策略允許再次嘗試（已用掉 {a} 次嘗試，最多 {max} 次），重新送出裝置讀取。',
+    'step.ec.insert': '核心將 blk {blk} 放入快取並複製資料給使用者空間（結果：OK）。',
+    'step.ec.eio': '重試次數在 {n} 次嘗試後耗盡：核心記錄錯誤並回傳 -1（errno = EIO）。',
+    'step.ec.eio.one': '不允許重試，唯一的一次嘗試也失敗：核心記錄錯誤並回傳 -1（errno = EIO）。',
+  },
+});
+
+export type StringKey = keyof (typeof strings)['en'];

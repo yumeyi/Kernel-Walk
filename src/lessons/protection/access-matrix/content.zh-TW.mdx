@@ -1,0 +1,30 @@
+## 一張表放下所有規則
+
+保護的每個決定形式都一樣：*某個 <Term id="protection-domain" first />中的主體，想對某個物件做某項操作。* **<Term id="access-matrix" />**（access matrix）把所有這類決定放進一張表。列是 domain（域），欄是物件，格子 (*i*, *j*) 列出 domain *i* 的程式碼可以對物件 *j* 做的操作。當 D1 中的行程要求對 F2 做 `write` 時，系統查看格子 (D1, F2)；沒有 `write` 就拒絕。矩陣裡什麼都沒有，就是不能存取——預設拒絕的模型。
+
+這是一個**模型**，沒有人真的把它存成完整的表（那是下一課 <LessonLink id="access-matrix-implementation" /> 的主題）。它的價值是把*政策*（格子裡放什麼）與*機制*（檢查一個格子）分開，就像 <LessonLink id="protection-principles" /> 所說的。
+
+## 把 domain 當成物件：switch
+
+domain 也可以是欄。格子 (D1, D2) 中的 `switch` 讓 D1 的行程開始在 D2 中執行——這就是模式切換、setuid 程式或 call gate（呼叫閘）的模型（<LessonLink id="protection-domains" />）。開啟「讀懂矩陣」：行程要先切換到 D2 才能寫 F2，而且無法*直接*從 D2 回到 D1，因為 (D2, D1) 沒有 `switch`（要繞經 D3）。
+
+## 修改矩陣
+
+誰可以改變格子？模型用特殊的權利來規範：
+
+| 權利 | 位置 | 允許什麼 |
+|---|---|---|
+| `read*`（copy） | 格子 (domain, 物件) | 把該物件的 `read` 複製給其他 domain——副本不帶星號（受限複製） |
+| `owner` | 格子 (domain, 物件) | 新增或移除這一**欄**的任何權利 |
+| `control` | 格子 (domain, domain) | 移除這一**列**的任何權利 |
+| `switch` | 格子 (domain, domain) | 進入該 domain |
+
+「copy」情境顯示，擁有某個權利不等於被允許轉交它。「owner 與 control」情境顯示移除權利的兩種方式：物件的擁有者編輯它那一欄；對 D3 有 `control` 的 domain 則編輯 D3 那一列，即使那些物件不是它擁有的。請注意，這裡移除權利立即生效而且很容易，因為整個矩陣只在一個地方。真正的實作會把格子分散開來——撤銷也就變難了（<LessonLink id="revocation" />）。
+
+<Note kind="tip" title="動手試試">
+在「owner 與 control」情境中，注意 D3 失去 F3 的 `read` 之後：D3 仍是 F3 的擁有者，所以它可以直接把權利授予自己。擁有物件，並不要求持有它的每一種操作。
+</Note>
+
+## 實際系統
+
+UNIX 的權限位元與 <Term id="acl" first />是這個矩陣的一個切面（domain＝使用者，物件＝檔案）；檔案描述子與 Capsicum 類的 capability（能力）是列；SELinux 的型別強制（type enforcement）政策（policy）是以型別組成的龐大矩陣，AppArmor 則替每個程式寫一份以路徑描述的 profile，也就是矩陣的一列。存取矩陣模型也解釋了為什麼有些政策問題無法一般性地判定：Harrison、Ruzzo 與 Ullman 證明，當矩陣可被指令改寫時，「某個權利是否可能外洩」在一般模型中是不可判定的。

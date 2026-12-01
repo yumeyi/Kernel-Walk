@@ -1,0 +1,34 @@
+## 當以 page number 為索引的 page table 太大
+
+以虛擬 page number 為索引的 <Term id="page-table" first />要為位址空間（address space）的每一個 <Term id="page" first /> 各留一個項目，不管有沒有映射（見 <LessonLink id="paging-translation">Paging 位址轉換</LessonLink>）。多層 page table（<LessonLink id="hierarchical-paging">Hierarchical page table</LessonLink>）會略過沒用到的區域。這一課介紹另外兩種想法：**用更小的東西當索引**，或是**依內容搜尋**。
+
+## Hashed page table
+
+<Term id="hashed-page-table" first />把虛擬 page number 雜湊到 *B* 個桶（bucket）之一。每個桶是一條鏈結串列，節點內容是 `(page number, frame)`。轉換時，硬體先雜湊 page number，走訪該桶的鏈，逐一比較節點的 page number，取出相符節點的 <Term id="frame" first />。如果鏈走完都沒有，該 page 沒有映射，發生 <Term id="page-fault" first />。
+
+表的大小與*已映射*的 page 數成正比，而不是與位址空間大小成正比，所以適合超過 32 位元的稀疏位址空間。碰撞會讓鏈變長；平均鏈長是（已映射 page 數）/ *B*。有一種變形叫 clustered page table（叢集頁表），讓每個節點涵蓋數個連續 page，行程使用連續區域時能節省記憶體。這裡每個行程各有一張雜湊表，雜湊函數是 *page number mod B*。
+
+## Inverted page table
+
+<Term id="inverted-page-table" first />把方向反過來：**每個實體 frame 一個項目**，內容是目前占用該 frame 的 page 的（行程編號，page number）。表的大小只取決於實體記憶體（physical memory）：64 MiB 的記憶體、4 KiB page，就是 16384 個項目，不管有多少行程。
+
+代價在查詢。表是以 frame 為索引，但轉換卻是從 *page* 出發，所以硬體必須搜尋相符的項目；**相符項目的索引就是 frame number**。項目裡要有行程編號，是因為所有行程共用同一張表，而許多行程都會用到相同的 page number。
+
+線性搜尋實在太慢，所以實際的設計會加上**雜湊索引表**（hash anchor table）：把（行程編號，page）雜湊到一個桶，沿著穿過 inverted page table 項目本身的鏈往下找。這就是模擬器的第三種模式；只有一個桶時，它會退化成對已使用項目的線性搜尋。
+
+<Note kind="tip" title="動手試試">
+載入「碰撞」，三種模式各跑一次。數 P1 的 page 12 的比較次數：hashed page table 要 3 次，因為 page 4、8、12 在同一個桶；線性搜尋的 inverted page table 要 4 次（會經過 frame 0 到 3 的項目）；雜湊索引也要 3 次，因為（P1，4）、（P1，8）、（P1，12）都雜湊到第（page + 1）mod 4 = 1 個桶，而（P2，4）會進第 2 個桶。到「指標」頁籤比較平均值。再試試「只有一個桶」：所有雜湊模式都像線性掃描。「稀疏的 20 位元 page number」則說明表的大小完全不受 page number 影響。
+</Note>
+
+## 比較
+
+| | Hashed page table | Inverted page table + 雜湊 |
+|---|---|---|
+| 大小 | 各行程已映射的 page 數 | 實體 frame 數，只有一份 |
+| 查詢 | 一次雜湊，再走一小段節點鏈 | 一次雜湊、讀索引槽，再沿著穿過 inverted page table 項目的短鏈走（至少兩次記憶體讀取） |
+| 行程之間共享 frame | 容易：每張表各有自己的節點 | 困難：每個項目只有一個擁有者 |
+| 不在記憶體的 page | 節點可以留在表中，標為無效並記錄 page 在磁碟上的位置 | 沒有對應的項目：作業系統另外維護每行程 page table，只在 page fault 時才查 |
+
+## 實際系統
+
+PowerPC（32 與 64 位元）定義了 hashed page table（HTAB）。它是整個系統共用的單一表，大小取決於實體記憶體，因此比較接近上面的「Inverted page table + 雜湊」，而不是每行程一張的 hashed page table；Power ISA 3.0（ISA：instruction set architecture，指令集架構；POWER9，2017）加入了基數樹，Linux 在 POWER9 以後預設使用它。歷史上，Itanium 提供雜湊走訪器，即長格式的 VHPT（virtual hash page table，虛擬雜湊 page table），不過該架構已停產；HP PA-RISC 則圍繞著 hashed 或 inverted page table 設計。x86-64 與 ARM64 上的 Linux 則使用多層 page table，大多數主流系統也是如此；有 TLB（translation look-aside buffer，轉譯後備緩衝區）時，大部分走訪都會被隱藏。有 TLB 的情況下，雜湊或反向查詢的成本只在未命中時才需要付出（<LessonLink id="tlb">TLB</LessonLink>）。

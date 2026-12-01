@@ -1,0 +1,41 @@
+## What the kernel I/O subsystem provides
+
+Each <Term id="device-driver" first /> translates uniform system calls (<LessonLink id="io-interface" />) into controller commands, while the **kernel I/O subsystem** sits above the drivers to coordinate devices across the whole OS:
+
+- **I/O scheduling**: reorders per-device request queues to reduce seek/latency overhead and enforce fairness (see <LessonLink id="disk-scheduling" />).
+- **<Term id="buffering" first cap /> & <Term id="caching" first />**: smooths speed mismatches, protects user buffers, and eliminates repeated device trips.
+- **<Term id="spooling" first cap /> & device reservation**: mediates exclusive access to slow, non-shareable peripherals.
+- **Error handling & protection**: recovers from transient faults with retries, isolates permanent hardware failures, and checks permissions via kernel open-file structures.
+
+## Buffering vs. caching
+
+Kernels insert **buffers** in RAM between devices and user space for three reasons: coping with **speed mismatches** between a slow producer and fast consumer, adapting **transfer-size mismatches** (such as network packets vs fixed storage blocks), and preserving **copy semantics** so an application editing its buffer after `write()` does not corrupt in-flight DMA (direct memory access) data.
+
+With **unbuffered** I/O, the device and CPU take turns serially (in this model the device delivers straight into the user buffer, so there is no kernel-to-user copy). **Single buffering** lets the kernel begin reading block *i* + 1 as soon as block *i* is copied to user space — though if copying takes too long, single buffering can stall behind serial steps. **<Term id="double-buffering" first cap />** alternates between two kernel slots (**Buf A** and **Buf B**), allowing the device to fill one buffer while the CPU copies and processes the other.
+
+| Property | Kernel Buffer | Kernel Cache |
+|---|---|---|
+| Role | Staging area for data moving between devices and apps | Fast RAM copy of data that already lives on backing storage |
+| Uniqueness | Often holds the **only** copy of in-transit bytes | Clean pages duplicate backing storage and can be evicted |
+| Failure risk | Dropping a buffer loses data | Dropping a clean cache page only triggers a later re-read |
+
+## Spooling and device reservation
+
+A printer or tape drive cannot interleave lines from two processes at once. Letting processes acquire a direct exclusive lock blocks later processes for the entire print duration.
+
+**<Term id="spooling" cap />** (*Simultaneous Peripheral Operations On-Line*) writes each process’s output to a separate **spool file** on disk and puts a descriptor in a spool directory queue. Each calling process resumes as soon as its disk write finishes, while a privileged **spooler daemon** dequeues jobs one by one and streams them to the device.
+
+## Error handling
+
+Transient glitches — bad cable checksums, CRC (cyclic redundancy check) retries, or temporary media busy states — can often be healed by retrying the I/O command inside the driver. Permanent faults (dead sectors, unplugged cables) return detailed device **sense codes** to the kernel, which logs the fault and returns `-1` (`errno = EIO`) to user space.
+
+<Note kind="tip" title="Try this">
+Load **Copy-heavy stream** to see single buffering take *longer* (`48 ms`) than unbuffered I/O (`45 ms`) due to copy stalls, while **Double buffer** overlaps both slots to finish in `36 ms`. Then switch to **I/O-bound stream & persistent fault** in **Cache & errors** mode (3 consecutive faults, more than the 2 retries allowed) to watch retries exhaust into `-1 (errno = EIO)`.
+</Note>
+
+## On real systems
+
+- **Linux `blk-mq` (since Linux 3.13, default since 5.0)**: replaces the legacy single request queue lock with per-core software staging queues feeding hardware dispatch queues, pairing seamlessly with SSDs (solid-state drives) on NVMe (Non-Volatile Memory Express), which have many hardware queues.
+- **Device power management**: an idle device drops into a low-power state (a disk spins down, an SSD or a network card goes to sleep, and Linux’s runtime power management suspends idle devices), and waking it costs time and energy. The kernel therefore batches I/O: it keeps a <Term id="dirty-page" first /> in memory for a while and defers background writes, so that one burst does the work and the device can stay asleep longer. This matters most on laptops and phones.
+- **Unified page cache**: Linux and modern BSDs merge buffer and file caching into a single **page cache** (see <LessonLink id="fs-performance" />), avoiding double-caching the same disk block in two places.
+- **CUPS & hardware sense recovery**: Print systems such as CUPS queue jobs in `/var/spool/cups`, while Linux SCSI (Small Computer System Interface) drivers decode sense keys (`MEDIUM_ERROR`, `ABORTED_COMMAND`) and NVMe drivers decode the status code type and status code in each completion-queue entry to decide whether to retry the command or fail it and propagate `EIO` upward (reallocating a bad sector is left to the drive’s own firmware) — see <LessonLink id="io-request-lifecycle" /> next for the full stack path.

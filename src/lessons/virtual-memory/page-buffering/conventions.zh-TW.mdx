@@ -1,0 +1,5 @@
+- 置換策略是 LRU（least recently used，最近最少使用）。成本使用任意單位：讀一個 <Term id="page" first /> 10，行程要等的寫入 10，每個額外預先載入的 page 2。背景寫入不會讓行程等待。
+- 在池模式下，常駐程式在每次參照之後執行，保持至少目標數量的 <Term id="frame" first /> 空閒（空的，或仍存放著 page 的）。frame：2 到 8 個；提前讀取：發生錯誤的 page 之後 0 到 4 個 page。
+- 預先載入的 page，放在比引發錯誤的 page 稍舊的位置；它們彼此之間，離引發錯誤的 page 越遠就越舊（*p*+1 比 *p*+2 新），所以 LRU 先逐出最遠的那一個。page 在第一次被參照時算作有用的預先載入（從空閒串列救回也算），它的 frame 在它從未被參照時就被重用，則算作白費；到最後仍未被參照的預先載入 page 另外顯示。提前讀取只使用空的或空閒的 frame：絕不置換任何 page，所以記憶體滿了之後，需要靠池來保持 frame 空閒。這就是兩種技巧搭配得好的原因。
+- 沒有 TLB（translation look-aside buffer，轉譯後備緩衝區）也沒有 <Term id="page-table" first />：只顯示 frame，就像作業系統的 free-frame list。
+- 常駐程式在釋放已修改 page 的同時就把它寫出；VMS 則先把它們放在已修改串列上，之後再成群寫出。

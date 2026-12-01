@@ -1,0 +1,5 @@
+- Three threads, each entering the critical section twice.
+- One step of a thread = one operation of its code. An atomic instruction is a single step, so the simulator never interleaves inside it.
+- A thread is shown as *spinning* after a failed attempt. A spin step changes nothing in shared memory.
+- *Entries by other threads while T1 was spinning* counts entries during one wait of T1 and starts over when T1 gets in; the Verifier’s *Most entries by others while T1 spins* is the largest such count over all schedules.
+- The swap lock is shown as `do swap(&lock, &key); while (key);` with a private `key`; in the simulator it behaves like test-and-set.

@@ -1,0 +1,42 @@
+## 不用鎖的同步
+
+鎖會讓執行緒等待。持有鎖的執行緒如果被搶占（或當掉、或發生 <Term id="page-fault" first />），所有其他人都會被卡住，而且鎖會帶來死結（deadlock）與<LessonLink id="liveness">優先權反轉</LessonLink>。**無鎖**（lock-free）演算法避開鎖，改用 **compare-and-swap**（CAS，見<LessonLink id="atomic-instructions">硬體原子指令</LessonLink>）這類原子指令。它的保證是：不論其他執行緒怎麼被排程，**總有某個**執行緒會在有限步內完成它的操作。（個別執行緒可能重試很多次；要求*每個*執行緒都能在固定上限內完成的更強保證，稱為 wait-free。）
+
+## 無鎖 stack
+
+經典的例子是 **Treiber stack**（堆疊），一條帶有 `head` 指標的鏈結串列：
+
+- **pop**：讀 `old = head` 與 `next = old->next`，再做 `CAS(&head, old, next)`。如果 CAS 失敗，表示這段時間有人改了 `head`：重新開始。
+- **push**：讀 `old = head`，設 `n->next = old`，再做 `CAS(&head, old, n)`；失敗就重試。
+
+CAS 是提交點：整個操作不是完全生效，就是什麼都沒變。沒有執行緒會等別的執行緒去*做*什麼；CAS 失敗就代表有別人前進了。
+
+## ABA 問題
+
+逐步執行「*ABA*」範例。stack 是 A → B → C。
+
+1. T1 開始 pop：讀到 `old = A` 與 `next = B`，然後在 CAS 之前**被延遲**。
+2. T2 彈出 A 與 B；兩個節點都被釋放。接著 T2 push 一個節點：配置器給的是 **A 原來那塊記憶體**，所以 A 又回到最上面，後面接的是 C。
+3. T1 繼續。`CAS(&head, A, B)` 把 head 與 A 比較，而它**真的**又是 A，所以 CAS 成功，並把 B 設成 head。但 B 早就被彈出並釋放了：stack 現在指向一個已釋放的節點。
+
+CAS 問的是「`head` 還是 A 嗎？」，但真正重要的問題是「stack 有沒有變過？」。值從 **A** 變成別的、又**變回 A**：所以叫 *ABA*。資料本身看不出任何錯，這就是這個 bug 少見又致命的原因：stack 可能被破壞，或出現 use-after-free。
+
+## 對策
+
+- **標籤指標／版本計數器**：在指標旁存一個計數器，每次 CAS 成功就加一，並把這一對一起比較。A → … → A 的標籤就不同了。把模擬器切到「*指標 + 版本標籤*」並重播同樣的排程：T1 的 CAS 失敗，T1 以新的值重試。這需要雙倍寬度的 CAS（`cmpxchg16b`）或指標中沒用到的位元。不過標籤並不保證節點可以安全存取：T1 早已從一個可能已被其他執行緒釋放的節點讀了 `old->next`，所以沒有安全的記憶體回收（下一項），仍可能發生 use-after-free。
+- **安全的記憶體回收**：只要還有執行緒可能握著指向某個節點的指標，就絕不釋放（或重用）它：*hazard pointer*、*epoch-based reclamation* 與 <Term id="rcu" first /> 都是這樣做；有垃圾回收（garbage collection）的語言可以免費得到，所以 ABA 在 Java 中少見得多。
+- **Load-linked／store-conditional**（ARM、RISC-V、POWER）能偵測對該位置的*任何*寫入，而不只是值有沒有改變，所以整個更新直接寫成一組 load-linked／store-conditional 時不受 ABA 影響；以它實作的 C11 `compare_exchange` 仍是比較值，ABA 依然存在。它也會受到實作細節（如 cache line（快取行）粒度）限制。
+
+## 無鎖結構比較好嗎？
+
+它們避免死結、優先權反轉（priority inversion）與護航效應（convoying），對於某個執行緒停住也有韌性，在中等競爭下擴充性很好。但它們非常難寫對（記憶體順序、回收、ABA），也不一定比較快：競爭激烈時會有很多次 CAS 重試，簡單的鎖反而可能比較快。請使用經過驗證的函式庫（library）實作（例如 `java.util.concurrent.ConcurrentLinkedQueue`、以 C++ `std::atomic` 為基礎的佇列，或核心的 `llist`），不要自己寫。
+
+**交易式記憶體**（transactional memory）則讓設計者把一段讀寫標成一筆記憶體交易並樂觀執行：交易內的所有讀取與暫存寫入先不對外公開，結束時再以原子方式一次提交；若其他執行緒寫入了交易讀過或寫過的位址，或讀取了交易寫過的位址（衝突），交易就中止回復並重試，因此不會出現拿鎖順序錯誤造成的死結。交易式記憶體可用函式庫以軟體實作，即 STM（software transactional memory，軟體交易式記憶體），overhead（額外負擔）較高；也可由處理器硬體以 cache line 為單位追蹤衝突（Intel 的實作在 L1 資料快取中），即 HTM（hardware transactional memory，硬體交易式記憶體）。硬體實作的例子有 Intel TSX（Transactional Synchronization Extensions，近年的用戶端 CPU 已移除或以微碼停用，部分 Xeon 伺服器處理器仍提供）與 Arm TME（Transactional Memory Extension，已撤回的規格），但硬體安全緩解與交易大小限制使它們較少用於一般程式。
+
+<Note kind="tip" title="動手試試">
+把「*ABA*」範例執行到最後，看 head 與鏈。按兩次「復原」退回 T2 最後一次 CAS 之前，改讓 T1 先執行它的 CAS（此時 stack 不同）：還會成功嗎？再開啟驗證器，使用「顯示會破壞 stack 的排程」。
+</Note>
+
+## 實際系統
+
+無鎖佇列與 stack 出現在語言執行環境（Java 的 `ConcurrentLinkedQueue`、Go 排程器的執行佇列）與 Linux 核心（`llist`、受 RCU 保護的串列、單一生產者、單一消費者的 `kfifo`）。C11 與 C++11 提供帶有明確記憶體順序的 `atomic_compare_exchange_weak/strong`。Linux 的 RCU 則延後釋放節點，直到所有可能看到它的讀取者都結束，因此讀取者不會受到 ABA 的威脅。

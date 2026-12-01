@@ -1,0 +1,33 @@
+## From one `read()` to a disk block
+
+A file system must make a handful of simple ideas — names, files, permissions — work on devices that only know about numbered blocks. The standard way to tame that complexity is **layering**: each layer uses the services of the one below and offers new ones to the one above.
+
+## The layers
+
+1. **Applications** call `open()`, `read()`, `write()`.
+2. The **logical file system** manages metadata: it resolves paths, finds the file-control block (<LessonLink id="inode">inode</LessonLink>), checks permissions and handles the directory structure. This is where the virtual file system sits (<LessonLink id="vfs">VFS</LessonLink>).
+3. The **file-organization module** knows the allocation method (<LessonLink id="allocation-methods">Allocation Methods</LessonLink>) and free space (<LessonLink id="free-space">Free-Space Management</LessonLink>), so it can map logical block *k* of a file to a physical block.
+4. The **basic file system** issues generic “read block N” commands and owns the buffer and page caches (<LessonLink id="fs-performance">File-System Performance</LessonLink>).
+5. **I/O control** — the device driver — turns those commands into device-specific operations and handles the interrupt (see <LessonLink id="io-request-lifecycle">Life Cycle of an I/O Request</LessonLink>).
+6. The **device** stores the blocks.
+
+The payoff is reuse: ext4, FAT (File Allocation Table) and NTFS can share one block layer and one driver. The cost is some extra overhead per layer.
+
+## What lives on disk
+
+- A **boot control block** with what the firmware needs to start an OS from the volume.
+- A **volume control block** (superblock): block size, block counts, free counts, pointers to the other structures.
+- A **directory structure** that maps names to files.
+- A **file-control block** per file (inode on UNIX, a record in NTFS’s master file table): permissions, owner, size, timestamps and block pointers.
+
+## What lives in memory
+
+When a volume is mounted the kernel builds a **mount table** and caches the superblock. As files are used it adds a **directory cache**, the **system-wide open-file table** (with cached inodes), the **per-process open-file table**, and the **buffer/page cache** (<LessonLink id="open-file-tables">Open-File Tables</LessonLink> shows the two open-file tables and the in-memory inodes working together). Opening a file means reading its inode into memory and creating table entries; the first `open()` of a path costs several disk reads, later ones hit the caches.
+
+<Note kind="tip" title="Try this">
+Switch the three views and use the **Questions** tab. Notice that the **Code** tab highlights the matching C structure when one exists.
+</Note>
+
+## On real systems
+
+ext4 divides the volume into **block groups**, each with its own allocation bitmaps and inode table, plus a backup superblock in some groups. FAT keeps a boot sector, the FAT itself and a root directory; NTFS keeps everything — even metadata — in files described by the master file table. See <LessonLink id="fs-case-studies">ext4, FAT and NTFS</LessonLink>.

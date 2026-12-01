@@ -1,0 +1,31 @@
+## 為什麼需要 TLB
+
+有了 <Term id="paging" first />，每次記憶體參照都需要*兩次*記憶體存取：一次讀 <Term id="page-table-entry" first />，一次存取資料（多層 page table 時更多）。這會讓記憶體速度減半。**<Term id="tlb" />**（TLB，translation look-aside buffer）是 MMU（memory-management unit，記憶體管理單元）內一個小而極快的快取，記住最近使用過的 <Term id="page" first /> → <Term id="frame" first /> 轉換。**命中**時，轉換只需要一次 TLB 查詢（遠比一次記憶體存取快）；**未命中**時，由硬體或作業系統走訪 <Term id="page-table" first /> 並載入該項目。
+
+TLB 通常有數十到數千個項目，並且平行比較候選項目：完全關聯式比較全部項目，集合關聯式只比較某一組（set）中的幾路。它之所以有效，是因為程式有<Term id="locality" />：會一再重複使用少數幾個 page。
+
+## 有效存取時間
+
+令 *t* 為 TLB 查詢時間、*m* 為記憶體存取時間、α 為**命中率**（hit ratio）。命中花 *t + m*；未命中花 *t + 2m*（讀 page table 加存取資料），所以有效記憶體存取時間（effective memory-access time，EMAT）是：
+
+**EMAT = α · (t + m) + (1 − α) · (t + 2m)**
+
+*t* = 10 ns、*m* = 80 ns 時：α = 75% 得到 110 ns，α = 98% 得到 91.6 ns。命中率在 90% 後段，paging 幾乎不花代價。真實的 TLB 命中率通常高於 99%，但多層 page table 的未命中代價大得多（4 層 paging 的 x86-64 最多額外讀四次（5 層時為五次），部分由 page-walk cache（頁表走訪快取）吸收）。
+
+## 置換
+
+TLB 滿了之後，未命中必須逐出一個項目。模擬器提供 **FIFO**（first in, first out，先進先出）與 **LRU**（least recently used，最近最少使用）。真實的 TLB 常用近似 LRU 或隨機置換，因為精確的 LRU 在硬體上太貴。試試「5 個 page 的迴圈」範例：TLB 只有 4 個項目時，比 TLB 大一個 page 的循環模式會讓兩種策略都失效（每次參照都未命中），這個最壞情況也會出現在 <LessonLink id="page-replacement">page replacement</LessonLink> 中。
+
+## Context switch
+
+轉換只在某一個位址空間（address space）內有效。如果 TLB 的項目沒有標示擁有者，作業系統在每次 <Term id="context-switch" first /> 切換到另一個行程時都必須**清空**它，新行程從冷的 TLB 開始。現代 CPU 為每個項目加上**位址空間識別碼**（ASID）：TLB 命中要求標籤與目前行程相符，所以不同行程的項目可以共存，也就不必清空。x86 把這個標籤稱為 PCID（process-context identifier，行程情境識別碼），ARM 則沿用 ASID。比較「兩個行程交替執行」與「同樣的交替，但使用 ASID」兩個範例。所有行程都相同的核心映射可標記為*全域*，以同樣方式共用。page table 被修改（取消映射 page、變更權限）時，作業系統必須明確讓對應的 TLB 項目失效，而且要在每個可能快取了它的 CPU 核心上執行（稱為「TLB shootdown」，見下方「實際系統」一節）。
+
+<Note kind="tip" title="動手試試">
+執行「4 個 page 的迴圈」，看命中率上升。開啟「**EMAT**」頁籤，比較實測時間與公式。接著在 `1 2 3 4 1 5 1` 之類的序列上，把置換策略從 LRU 改成 FIFO，看被逐出的是哪一項。
+</Note>
+
+## 實際系統
+
+x86-64 CPU 的指令與資料各有自己的 L1 TLB（數十個項目），另有較大的統一 L2 TLB（約一千個或更多項目）。2 MB 或 1 GB 的 <Term id="huge-page" first /> 讓一個 TLB 項目涵蓋更多記憶體，這就是資料庫與虛擬機器（virtual machine）愛用它們的原因。MIPS 或 SPARC V9（UltraSPARC）等由軟體管理的 TLB，未命中時會陷入作業系統，由作業系統填入項目。
+
+在多處理器上，作業系統修改 page-table entry 之後，其他 CPU 核心的 TLB 可能還留著舊的轉換；x86 沒有任何硬體讓 TLB 自動跟上 page table。所以作業系統傳統上要做 **TLB shootdown**：對每個可能正在使用這個位址空間的 CPU 核心送出處理器間中斷（inter-processor interrupt，IPI），每個 CPU 核心都讓該項目失效（x86 用 `invlpg`）之後，這次修改才算完成。寫入時複製（copy-on-write）、`munmap`、`mprotect` 與把 page 換出都需要它，所以這些操作在 CPU 核心多的機器上比較貴。有些處理器改用廣播指令讓其他 CPU 核心的 TLB 失效，不必送 IPI：例如 ARM64 的廣播式 `TLBI` 指令，以及較新 AMD 伺服器處理器（Zen 3 起）的 `INVLPGB`；Linux 自 6.15 起用它處理核心映射，以及同時在四顆以上 CPU 上執行的行程。

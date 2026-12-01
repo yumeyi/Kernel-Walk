@@ -1,0 +1,34 @@
+## 共用資料的行程
+
+合作的行程與執行緒通常會共用一些資料：計數器、佇列、記憶體中的表。如同<LessonLink id="race-condition">競爭條件</LessonLink>那一課所示，沒有控制的並行（concurrency）更新會得到錯誤的結果。這個問題的標準模型，是觀察每個行程在無窮迴圈中做的事：
+
+- **進入區**（entry section）詢問能不能進入，
+- **<Term id="critical-section" />**（critical section）存取共用資料，
+- **離開區**（exit section）宣告行程已經完成，
+- **剩餘區**（remainder section）是其他所有事。
+
+解法就是設計進入區與離開區的寫法，讓不同行程的臨界區絕不重疊。在第一個檢視中選取各區段，看它們各自的用途。（同樣的結構也適用於執行緒，也適用於核心本身：<Term id="isr" first />與多顆 CPU 都會碰同樣的資料結構。）
+
+## 正確的解法必須保證什麼
+
+1. **<Term id="mutual-exclusion" first />**：同一時間只有一個行程在它的臨界區。
+2. **<Term id="progress" first />**：如果沒有人在臨界區、而有行程想進入，決定「誰下一個」只涉及想進入的行程（不包括在剩餘區的行程），而且這個決定不能被無限期拖延。
+3. **<Term id="bounded-waiting" first />**：行程提出進入請求之後，其他行程在它之前進入的次數有上限，所以沒有人會飢餓。
+
+單靠第一項很容易「很爛地」達成：「沒有人能進入」也是完美的互斥。前進性與有限等待才讓解法*有用*。第二個檢視列出經典的嘗試，並檢查它們是否滿足前兩項要求（這兩項不成立時，有限等待也就無從談起）；結果來自<LessonLink id="software-mutual-exclusion">軟體解法</LessonLink>使用的窮舉檢查器。這裡不對速度或 CPU 數量做任何假設：正確的解法必須在任何交錯下都成立。
+
+## 可搶占與不可搶占的核心
+
+核心可以是**不可搶占**（nonpreemptive）的（核心模式下的工作會一直執行，直到離開核心、阻塞或讓出）或**可搶占**（preemptive）的（可以在中途被打斷）。不可搶占的核心在單一 CPU 上，對自己的資料基本上沒有競爭條件（race condition），但無法保證即時工作的回應時間（response time）。可搶占的核心反應較快，因此必須小心保護資料結構，所有現代通用核心都是這樣。
+
+## 為什麼不直接關閉中斷？
+
+在單一 CPU 上，除非臨界區自己阻塞（page fault、等待 I/O、睡眠），否則在臨界區中間唯一能讓別的執行緒插進來的方式，是引起 context switch（內容切換）的計時器（timer）或裝置中斷。把中斷關掉就消除了這個可能，簡單的核心對寥寥幾行指令就是這樣做。但它不能當作通用解法：不能讓使用者程式這麼做；在多處理器（multiprocessor）上它只會停住本地的 CPU；而且很長的區段會讓系統對外界充耳不聞。用第三個檢視比較看看。
+
+<Note kind="tip" title="動手試試">
+選「嚴格輪替到底錯在哪裡？」，再開啟 <LessonLink id="software-mutual-exclusion">軟體解法</LessonLink>模擬器，選「嚴格輪替」，在驗證器中按「顯示反例」（Peterson 本身沒有反例）。那個閒置的行程當時在迴圈的哪個區段？
+</Note>
+
+## 實際系統
+
+真實的核心結合後續課程的工具：多處理器上很短的區段用自旋鎖（spinlock）、較長的區段用睡眠式<Term id="mutex" first />與號誌（semaphore）、以讀取為主的資料用讀寫鎖（reader-writer lock）與 <Term id="rcu" first />。使用者程式則用 `pthread_mutex_t` 等。Linux 可以編譯成完整的核心搶占（`CONFIG_PREEMPT`）、lazy 搶占（`PREEMPT_LAZY`，6.13 起），或在較舊的核心與不支援 lazy 的架構上採用較低程度的搶占（`PREEMPT_VOLUNTARY`、`PREEMPT_NONE`），在吞吐量（throughput）與延遲之間取捨；7.0 起，x86、arm64 等支援 lazy 的架構只剩 full 與 lazy 兩種；核心模式（kernel mode）的程式碼也相應地在臨界區前後使用 `preempt_disable()` 與 `spin_lock_irqsave()`。

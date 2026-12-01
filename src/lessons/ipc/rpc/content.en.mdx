@@ -1,0 +1,32 @@
+## Calling a procedure on another machine
+
+A **remote procedure call (RPC)** makes a call to a procedure on another machine look like a local function call. It is the best-known way to build distributed programs, from Sun RPC and NFS to gRPC and Thrift today. Underneath it is <LessonLink id="message-passing">message passing</LessonLink> over <LessonLink id="sockets">sockets</LessonLink>.
+
+## Stubs and marshaling
+
+Each side has a **stub** — generated code with the same signature as the real procedure (open **Stubs and marshaling**):
+
+1. The **client stub** takes the arguments, **marshals** them into a message (flattening data, no pointers), sends it and **blocks** waiting for the reply, then unmarshals the result and returns it to the caller. The caller never sees the network.
+2. The **server stub** receives the message, unmarshals the arguments, calls the real procedure and marshals its result back.
+
+Marshaling must handle **differences between machines**: a 32-bit integer is stored as `00 00 01 02` on a **big-endian** machine and `02 01 00 00` on a **little-endian** one, so reading raw bytes from the other kind of machine gives a different number. RPC systems therefore define a **wire format** — fixed-width fields in network order (big-endian) as in Sun’s XDR (External Data Representation), or a compact tagged encoding defined by a schema, with variable-length little-endian integers, as in Protocol Buffers — and convert at both ends. Try the **Byte order** tab. Stubs are usually generated from an **interface definition language (IDL)**.
+
+## The hard part: failures
+
+A local call either runs or crashes with the caller. A remote call has **partial failure**: the request can be lost, the server can crash, the reply can be lost. After a timeout the client **cannot tell which** — and that decides whether a retry is safe.
+
+- **At-least-once.** The client retransmits until it gets a reply, so the call runs one or more times. Fine for **idempotent** operations (read a value, set a value) — and dangerous for others: if the reply is lost the **server runs an increment twice**.
+- **At-most-once.** Each request has a **unique id** and the server keeps a table of replies. A retransmitted request is answered from the table and **not executed again**. The call runs zero or one time. The price: the server must store state and decide when to discard it (timeouts, per-client sequence numbers).
+- **Exactly-once.** What programmers want: the call happens once, and the client knows. It cannot be guaranteed in general: if the server crashes after executing but before replying, no protocol can tell the client whether the effect happened. Systems approximate it by retrying (at-least-once delivery) while the server filters duplicates or makes operations idempotent, often with durable logging and transactions: “effectively once”.
+
+<Note kind="tip" title="Try this">
+Load **At-least-once: a lost reply runs the increment twice** and watch the server counter and “requests executed twice or more”. Then load **At-most-once** with the same calls, and **Idempotent get()**: the same fault does no harm to a read.
+</Note>
+
+## Other differences from local calls
+
+Latency is thousands to millions of times higher (nanoseconds for a local call; about 100 µs for a network round trip within a data center and far more across the Internet), so an RPC should do enough work to be worth it; arguments are **copied by value** (pointers and shared memory make no sense across machines); the server may crash or be unreachable, so clients need **timeouts**; and the two sides may be written in different languages. Binding — finding the server’s address and port — is handled by a name or registry service (a port mapper, DNS, service discovery).
+
+## On real systems
+
+NFS (<LessonLink id="distributed-file-systems">Distributed File Systems</LessonLink>) was built on Sun RPC and made most of its operations idempotent (reads and writes at an explicit offset) so a stateless server could simply re-execute duplicates; operations such as `remove` or exclusive `create` are not, which is why NFS servers also keep a duplicate-request cache. Modern systems use gRPC (HTTP/2 + Protobuf), JSON-RPC and REST (representational state transfer); microservices call each other this way. Java RMI (Remote Method Invocation), CORBA and Microsoft DCOM were earlier object-oriented variants. Message-based alternatives (queues, event logs) avoid blocking on a reply altogether.

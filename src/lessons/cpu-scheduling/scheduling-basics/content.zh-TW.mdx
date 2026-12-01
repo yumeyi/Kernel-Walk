@@ -1,0 +1,45 @@
+## 為什麼 CPU 需要排程器
+
+只有一顆 CPU 時，電腦同一時間只能執行一條指令流，卻要容納幾十個行程。<Term id="multiprogramming" first />能運作，是因為行程有很多時間*不需要* CPU：一個行程在等磁碟時，另一個就可以計算。**CPU 排程器**（scheduler）是核心中決定「下一個讓哪個就緒行程執行」的程式碼，而 **<Term id="dispatcher" />**（dispatcher）負責真正把 CPU 交出去：執行 <Term id="context-switch" first />、回到使用者模式（user mode）、跳到被儲存的指令。這段所需的時間稱為**派送延遲**（dispatch latency），期間 CPU 沒有做任何有用的工作。
+
+## CPU–I/O burst cycle
+
+每個行程都在 **CPU burst**（執行指令）與 **I/O 等待**之間交替，差別在於兩者的比例：
+
+- **I/O-bound**（I/O 密集）行程（編輯器、處理小請求的網站伺服器）有很多段極短的 CPU burst（CPU 爆發）。
+- **CPU-bound**（CPU 密集）行程（影片編碼、科學模擬）只有少數幾段很長的 burst（爆發）。
+
+兩者想要的東西不同。先讓 I/O-bound 行程用 CPU 代價很小，因為它很快又會阻塞（block），I/O 裝置也就能開始工作；延遲它則會讓裝置閒著。反過來，CPU-bound 行程只要你不拿走，就會一直占著 CPU，所以講求公平的排程器必須有能力把 CPU 收回來。
+
+## 四個決策點
+
+下列情況發生時，可能需要做<Term id="scheduling" first />決定：
+
+1. 行程由執行變成**等待**（它發出了 I/O 操作）。
+2. 行程由執行變成**就緒**（計時器中斷發生，或剛有更重要的行程變成就緒）。
+3. 行程由等待變成**就緒**（它的 I/O 完成了）。
+4. 行程**終止**。
+
+在情況 1 與 4，執行中的行程已經自己放棄 CPU，一定得重新選擇。**只**在這兩處決定的排程器是<strong><Term id="non-preemptive" /></strong>（協同式）：行程拿到 CPU 後，會一直用到自己阻塞或結束。若還會在情況 2 與 3 決定，就是<strong><Term id="preemptive" first /></strong>：核心可以從還能繼續跑的行程手上把 CPU 收回。現在所有主流的通用作業系統都是可搶占的；早期的 Windows 3.x 與傳統 Mac OS 是協同式，所以一個行為異常的程式就能讓整台機器當掉。
+
+搶占不是免費的。CPU 若在任意時刻被收回，被打斷的行程可能正好在更新共用資料，不論是在使用者程式碼，還是在核心裡。這就是 <LessonLink id="race-condition">競爭條件</LessonLink>與後續同步課程要處理的問題。
+
+## 如何評估一個排程
+
+| 準則 | 意義 | 目標 |
+|---|---|---|
+| CPU 使用率（CPU utilization） | CPU 做有用工作的時間比例 | 越高越好 |
+| <Term id="throughput" />（throughput） | 單位時間完成的行程數 | 越高越好 |
+| <Term id="turnaround-time" />（turnaround time） | 完成時間 − 到達時間（arrival time） | 越低越好 |
+| <Term id="waiting-time" />（waiting time） | 在就緒佇列（ready queue）中花的總時間（沒有 I/O 時等於周轉 − CPU 時間） | 越低越好 |
+| <Term id="response-time" />（response time） | 從到達（或發出請求）到第一次拿到 CPU | 越低越好 |
+
+排程演算法只能改變行程生命中「等待」的部分，無法讓 CPU burst 或 I/O 變短。不同系統要最佳化的準則不同：批次系統重視吞吐量，互動式系統重視回應時間。通常最小化的是**平均值**，但有時**變異數**或最壞情況更重要：回應時間可預測的系統，可能比平均較快卻偶爾卡住的系統更好用。
+
+<Note kind="tip" title="動手試試">
+開啟「**問題**」頁籤，選「某個行程從不等待 I/O，是什麼把 CPU 從它手上收回？」，再把排程器類型切成不可搶占，看哪些轉換不再有排程決定。接著到「**時間指標**」檢視，驗證等待時間 + CPU 時間 = 周轉時間。
+</Note>
+
+## 實際系統
+
+Linux、Windows 與 macOS 都是可搶占的，Linux 核心自 2.6 版起就可被搶占。核心能被搶占的程度是編譯選項：none、voluntary、full，或 6.13 起的 lazy。7.0 起，支援 lazy 的架構（x86、arm64、RISC-V 等）只剩 full 與 lazy，預設為 lazy。5.12 起，以 `PREEMPT_DYNAMIC` 編譯的核心可在開機時用 `preempt=` 參數選擇模式；6.12 起，主線核心也能以 `PREEMPT_RT` 編譯，把大多數自旋鎖（spinlock）改成會睡眠的鎖、<Term id="isr" first />改在執行緒中執行，讓幾乎所有核心程式碼都可被搶占。排程器在計時器（timer） tick 時執行，也會在工作阻塞、被喚醒或結束時執行，正好就是上面的四個時間點。「下一個選誰」是本章其餘課程的主題，從 <LessonLink id="cpu-scheduler">CPU 排程模擬器</LessonLink>開始。

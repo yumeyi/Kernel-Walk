@@ -1,0 +1,33 @@
+## 從一次 `read()` 到磁碟區塊
+
+檔案系統必須讓名稱、檔案、權限這些簡單的概念，在只認得編號區塊的裝置上運作。馴服這種複雜度的標準方法是**分層**：每一層使用下一層提供的服務，並為上一層提供新的服務。
+
+## 各層
+
+1. **應用程式**呼叫 `open()`、`read()`、`write()`。
+2. **邏輯檔案系統**管理 <Term id="metadata" first />：解析路徑、找到檔案控制區塊（<LessonLink id="inode">inode</LessonLink>）、檢查權限並處理目錄結構。虛擬檔案系統（<LessonLink id="vfs">VFS</LessonLink>）就位於這一層。
+3. **檔案組織模組**知道配置方法（<LessonLink id="allocation-methods">配置方法</LessonLink>）與空閒空間（<LessonLink id="free-space">空閒空間管理</LessonLink>），因此能把檔案的邏輯區塊 *k* 對應到實體區塊。
+4. **基本檔案系統**發出通用的「讀區塊 N」命令，並擁有緩衝與 <Term id="page-cache" first />，細節見<LessonLink id="fs-performance">檔案系統效能</LessonLink>。
+5. **I/O 控制**，也就是裝置驅動程式（device driver），把這些命令轉成特定裝置的操作，並由 <Term id="isr" first />處理中斷（見<LessonLink id="io-request-lifecycle">I/O 請求的生命週期</LessonLink>）。
+6. **裝置**存放區塊。
+
+好處是重用：ext4、FAT（File Allocation Table，檔案配置表）與 NTFS 可以共用同一個區塊層與驅動程式。代價是每一層都有一點 overhead（額外負擔）。
+
+## 存在磁碟上的東西
+
+- **開機控制區塊**：韌體（firmware）從這個磁碟區（volume）啟動 OS 所需的資訊。
+- **磁碟區控制區塊**（superblock）：區塊大小、區塊數量、空閒數量，以及指向其他結構的指標。
+- **目錄結構**：把名稱對應到檔案。
+- 每個檔案一個**檔案控制區塊**（UNIX 的 inode、NTFS 主檔案表中的一筆記錄）：權限、擁有者、大小、時間戳記與區塊指標。
+
+## 存在記憶體中的東西
+
+掛載磁碟區時，核心建立**掛載表**並快取 superblock。隨著檔案被使用，再加上**目錄快取**、**系統層開啟檔案表**（含快取的 inode）、**每個行程的開啟檔案表**，以及**緩衝／page cache**（<LessonLink id="open-file-tables">開啟檔案表</LessonLink>展示了兩張開啟檔案表與記憶體中的 inode 如何互動）。開啟檔案就是把它的 inode 讀進記憶體並建立表項；第一次 `open()` 某個路徑要讀好幾次磁碟，之後則命中快取。
+
+<Note kind="tip" title="動手試試">
+切換三種檢視，並使用「問題」頁籤。注意「程式碼」頁籤在有對應 C 結構時會一併標示。
+</Note>
+
+## 實際系統
+
+ext4 把磁碟區切成**區塊群組**，每個群組有自己的配置 bitmap（位元圖）與 inode 表，部分群組還有備份的 superblock。FAT 有開機磁區（boot sector）、FAT 本身與根目錄（root directory）；NTFS 把一切（包括 metadata）都放在由主檔案表描述的檔案裡。見<LessonLink id="fs-case-studies">ext4、FAT 與 NTFS</LessonLink>。

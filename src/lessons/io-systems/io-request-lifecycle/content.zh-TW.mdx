@@ -1,0 +1,38 @@
+## 跨越 I/O 軟體與硬體的四層 stack
+
+前面的課程已分別介紹匯流排（bus）與裝置暫存器（<LessonLink id="io-hardware" />）、中斷機制（<LessonLink id="interrupts" />）、三種 I/O 方式（<LessonLink id="io-methods" />）與 <LessonLink id="kernel-io-subsystem" />。本課把整套 stack（堆疊）串起來，逐步追蹤一次阻塞式 `read(fd, buf, 4096)` 從發出到返回的完整旅程：
+
+1. **使用者空間**：行程執行系統呼叫（system call）指令，同步陷入（trap）核心，切換到核心模式（kernel mode）。
+2. <strong>核心 I/O 與 <Term id="page-cache" first /></strong>：VFS（virtual file system，虛擬檔案系統）將檔案位移換算為區塊編號，先檢查資料是否已經留在主記憶體（main memory）的 page cache 裡。
+3. <strong>裝置驅動程式（device driver）與 <Term id="isr" first /></strong>：若未命中，驅動程式鎖定 <Term id="frame" first />準備進行 <Term id="dma" first also="DMA" />，並透過 MMIO（memory-mapped I/O，記憶體映射 I/O）寫入控制器（controller）暫存器送出命令。
+4. **裝置控制器（device controller）與匯流排**：硬體 DMA 引擎在背景把資料寫進 RAM，期間 CPU 改跑其他行程；傳輸結束或故障時控制器再拉起 IRQ（interrupt request，中斷請求）通知核心。
+
+## 追蹤快取未命中、DMA 與行程阻塞
+
+當區塊 `42` 不在 page cache 時，`sys_read()` 先配置一塊 frame 與 `io_req_t` 描述子、呼叫 `driver_submit()`，接著把呼叫端 `P1` 放進<strong><Term id="wait-queue" first /></strong>，由 `wait_event()` 進入 `BLOCKED` 狀態。作業系統隨即執行第 1 次 <strong><Term id="context-switch" first /></strong>，把使用者模式（user mode）的 CPU 交給就緒中的 `P2`。
+
+與此同時，磁碟控制器讀出資料並啟動 DMA 經由記憶體匯流排直接寫入 RAM；完成後拉起 `IRQ 14`。這是舊式 IDE（Integrated Drive Electronics）磁碟的中斷線，這裡只當簡單範例；NVMe（Non-Volatile Memory Express）磁碟則使用 MSI-X（extended message-signaled interrupts）。這個非同步（asynchronous）中斷暫時打斷正在執行的 `P2`（它仍是目前的行程；中斷不是 context switch），跳進 `disk_isr()`：ISR 檢查狀態暫存器、對中斷控制器送出 **EOI**（end of interrupt，中斷結束；讀取狀態暫存器時已向裝置確認中斷）、把 `req.done` 設為 `1`，再透過 `wake_up()` 把 `P1` 放回就緒佇列（ready queue）。等排程器（scheduler）切換回 `P1` 後，`sys_read()` 把區塊 `42` 登錄進 page cache、複製 `4096` 位元組到使用者緩衝區，最後以 `sysret` 返回使用者空間。
+
+## 快速命中與硬體故障路徑比較
+
+| 請求路徑 | 模式切換 | Context switch | DMA 傳輸 | CPU 複製 | `read()` 回傳值 |
+|---|---|---|---|---|---|
+| DMA 未命中（`blk 42`） | 4 | 2（`P1 → P2 → P1`） | 1 | 1 | `4096` |
+| Page cache 命中（`blk 42`） | 2 | 0 | 0 | 1 | `4096` |
+| 永久硬體錯誤（`blk 99`） | 4 | 2（`P1 → P2 → P1`） | 0（中止） | 0 | `-1`（`errno = EIO`） |
+
+若區塊 `99` 遭遇無法更正的 ECC（error-correcting code，錯誤更正碼）媒體錯誤，控制器會中止 DMA 並帶著錯誤狀態位元 `ERR_BIT` 發出 `IRQ 14`。ISR 在請求描述子記下 `-EIO` 並喚醒 `P1`；`sys_read()` 檢查 `req.err != 0` 後立刻跳過 `page_cache_insert()` 與 `copy_to_user()`，確保損毀資料既不會污染 page cache，也不會寫壞 `P1` 的使用者緩衝區。
+
+<Note kind="tip" title="動手試試">
+在「**快取未命中＋DMA＋IRQ**」情境下按步驟播放，特別觀察第 5 步（`P1` 阻塞、CPU 切換跑 `P2`）與第 6 步（**DMA → RAM** 旁路傳輸）如何重疊；接著切換到「**Page cache 命中快速路徑**」，觀察模式切換次數從 `4` 降為 `2` 且 context switch 為 `0`；最後試試「**永久硬體錯誤 → EIO**」，確認返回時 page cache 仍維持 `MISS`。
+</Note>
+
+## 從生命週期看效能瓶頸
+
+值得注意：即使使用了 DMA，傳統阻塞式 `read()` 在未命中時仍需在核心與使用者緩衝區之間進行 **1 次 CPU 複製**（`copy_to_user()`），外加 **4 次 User ↔ Kernel 模式切換**。其中只有 2 次屬於系統呼叫本身（進入與離開核心）；另外 2 次來自阻塞（CPU 這段時間改跑 P2）與磁碟中斷。（這裡假設被喚醒的 P1 在中斷返回時就搶占 P2；若 P2 先回到使用者模式，還會多 2 次切換。）`mmap()` 能省下這次複製；`sendfile()` 讓資料留在核心內並省下系統呼叫，但除非網路卡能以分散—聚集（scatter-gather）DMA 直接收集資料（真正的**零複製**，zero-copy），否則仍有一次 CPU 複製；**中斷合併**（interrupt coalescing）則減少中斷，這正是下一課 <LessonLink id="io-performance" /> 的重點；那一課只計算系統呼叫造成的切換。
+
+## 實際系統
+
+- **Linux VFS 與 `filemap_read()`**：POSIX `read()` 會經過 `ksys_read()` → `vfs_read()` → `generic_file_read_iter()` → `filemap_read()`；若在 XArray／folio page cache 命中便直接複製返回，未命中則組裝 `bio` 請求送往 `blk-mq` 佇列。
+- **加入 page cache 的時機**：Linux 其實在送出讀取*之前*就把一個鎖住、尚未更新的 folio 加入 page cache，讓同時讀取同一區塊的其他讀者等待這個 folio，而不是再發一次 I/O；本課為了讓步驟簡單，在完成後才加入。
+- **DMA 與 NVMe 完成處理**：PCIe（Peripheral Component Interconnect Express）裝置的 NVMe 驅動程式把每個請求映射給 DMA（Linux 6.16 以前用 `blk_rq_map_sg()`，6.17 起改用 `blk_rq_dma_map_*` 迭代器），由 **MSI-X 中斷**處理常式清空完成佇列、批次完成已結束的請求；專用的輪詢佇列（`poll_queues`，供 `io_uring` 的 `IOPOLL` 使用）則完全不經中斷。完成後以 `wake_up()` 喚醒等待者。

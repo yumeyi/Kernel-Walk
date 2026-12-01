@@ -1,0 +1,31 @@
+## Taking a right back
+
+Granting access is easy; taking it back is not. In a design where the access list sits with the object (<LessonLink id="access-matrix-implementation" />), the owner edits one list and the right is gone. With **capabilities**, though, copies live in the domains that hold them, and any holder may be able to pass its copy on. How do you revoke something you cannot find?
+
+The questions to ask of any revocation scheme:
+
+- **Immediate or delayed?** Does the right disappear now or at some later time?
+- **Selective or general?** Can you pick which holders lose it, or do all lose it?
+- **Partial or total?** Can you remove only some operations on the object, or all of them?
+- **Temporary or permanent?** Can the right be granted again later?
+
+The simulator focuses on the first two. Choose a method on the stage, load **D2 passes its capability to D3; revoke D2**, and step through; then switch methods — the same actions are replayed on the new method.
+
+## Four methods
+
+| Method | How it works | Immediate? | Selective? |
+|---|---|---|---|
+| Reacquisition | Capabilities expire; holders must ask the owner again | no — after expiry | by policy (the owner decides who to re-issue to) |
+| Back-pointers | Each object points to all of its capabilities | yes | yes — even per copy |
+| Indirection | Capabilities point to a global table entry that points to the object | yes | per entry — copies share it |
+| Keys | A capability carries a key that must match the object’s master key | yes | no (with a single master key) |
+
+**Reacquisition** needs almost no bookkeeping, and the cost is time: the revoked holder keeps working until the next expiry (the “pending” status). **Back-pointers** let the system find every copy, but each object carries a list that grows with every copy and must be updated. **Indirection** keeps capabilities small: the system never touches them, only the table. **Keys** are the cheapest to check and the bluntest to revoke.
+
+<Note kind="tip" title="Try this">
+Load **Revoke everyone at once** and switch between all four methods. All three immediate methods cut every other domain off at once: back-pointers delete the capabilities themselves, indirection deletes the table entry they point through (so they die with it), while keys leave them in the holders’ hands but dead (old key). Only reacquisition shows a window in which the revoked holders can still use the object.
+</Note>
+
+## On real systems
+
+Systems built on capabilities cope in different ways. UNIX file descriptors are never revoked as such — a process loses them when it closes them or dies, and `revoke()` on BSD forcibly detaches a device (typically a terminal) from all open descriptors (an indirection-style trick). Linux checks the permission bits only at `open()`, so changing a file’s mode does not affect descriptors that are already open — in effect, no revocation at all for those descriptors (a security module such as SELinux does re-check open files on read and write after a relabel or policy change). Kernels built around capabilities, such as seL4, track every derived capability in a tree (a capability derivation tree), so revoking one deletes all of its children, much like indirection with back-pointers. Kerberos tickets and OAuth tokens use expiry (reacquisition) and key rotation. A Windows access token, by contrast, does not expire: it lives as long as its logon session, so a group change reaches the user only through a new logon (or, for network access, a new Kerberos ticket).

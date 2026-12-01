@@ -1,0 +1,30 @@
+## 硬碟的內部
+
+**硬碟**（hard disk drive，HDD）把資料存在一片或多片旋轉的**碟片**（platter）上，碟片表面塗有磁性材料。每個碟片表面分成同心圓，稱為**磁軌**（track），每條磁軌再分成**磁區**（sector），這是硬碟讀寫的最小單位（傳統為 512 位元組，現在常為 4 KB）。移動的**磁臂**（disk arm）上有**磁頭**（read-write head），飄浮在每個表面的上方。所有磁頭一起移動，所以每個碟面上相同位置的磁軌合稱一個**磁柱**（cylinder）：同一個磁柱中的資料不用移動磁臂就能存取。外圈磁軌較長，採用分區記錄（zoned recording）時含有較多磁區，所以每轉一圈經過磁頭的資料較多：那裡的傳輸率較高。
+
+作業系統看到的磁碟，是一長串編號的**邏輯區塊**（logical block）。控制器（controller）把它們對應到碟片、磁軌與磁區，通常讓相鄰的區塊編號在實體上也靠近，這正是循序存取（sequential access）很快的原因。
+
+## 為什麼一次隨機讀取要花毫秒
+
+要讀一個區塊，硬碟必須：
+
+1. **seek**（尋軌）：把磁臂移到正確的磁軌（幾毫秒；依硬碟不同，平均為 3–12 ms）。
+2. **等待旋轉**：讓碟片轉到想要的磁區位於磁頭下方。平均來說是半圈（旋轉延遲，rotational latency）：0.5 × 60,000 / RPM ms（RPM：revolutions per minute，每分鐘轉數），7,200 RPM 時為 4.17 ms，15,000 RPM 時為 2 ms。
+3. 以媒體傳輸率（transfer rate）**傳輸**資料：大小 / 傳輸率。
+
+```
+存取時間 = seek + 旋轉延遲 + （控制器成本） + 傳輸
+```
+
+步驟 1 與 2 是機械動作，合稱**定位時間**（positioning time）。讀 4 KB 時，傳輸只要 0.03 ms，所以請求是隨機的時候，一顆 150 MB/s 的硬碟只能提供約 0.3 MB/s：花時間的是*定位*，而不是搬資料。
+
+<Note kind="tip" title="動手試試">
+先看「7200 RPM 硬碟，隨機讀 4 KB」，再切換到「同一顆硬碟，循序讀 1 MB」，吞吐量（throughput）會差上好幾個數量級。接著在「輸入」面板拖動請求大小：隨機請求大約要多大，才能達到媒體傳輸率的一半？
+</Note>
+
+## 對作業系統的影響
+
+- **避免隨機 I/O**：讓檔案連續配置（contiguous allocation）、預讀（read-ahead）、把寫入集中，並偏好大型請求。（見<LessonLink id="allocation-methods">配置方法</LessonLink>。）
+- **重新排序請求**以縮短 seek：這就是<LessonLink id="disk-scheduling">磁碟排程</LessonLink>。
+- 在記憶體中**快取與緩衝**，因為一次磁碟存取要花上數百萬個 CPU 週期（見<LessonLink id="storage-hierarchy">儲存階層</LessonLink>）。
+- 更快的媒體會徹底改變局面：SSD（solid-state drive，固態硬碟）沒有移動零件，也沒有 seek（見<LessonLink id="nvm-ssd" />）。

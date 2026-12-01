@@ -1,0 +1,31 @@
+## When does the other user see my write?
+
+If two users share a file, **consistency semantics** define when a change made through one open file becomes visible to the other. It is a contract between the file system and its users, and it matters most when the file system is distributed, because caching is then expensive to get right (see <LessonLink id="distributed-file-systems">Distributed File Systems</LessonLink>).
+
+## UNIX semantics
+
+- A write to an open file is visible **immediately** to every other process that has the file open.
+- Processes can share the current position through a common open-file-table entry (<LessonLink id="open-file-tables">Open-File Tables</LessonLink>).
+
+The model: one copy of the file, and every access goes to it. On a single machine the kernel’s buffer cache provides exactly that. Concurrent writers still interleave arbitrarily, so programs that need atomic updates must use <LessonLink id="file-locking">file locks</LessonLink>.
+
+## Session semantics
+
+Used by the Andrew File System (AFS) and similar systems. A **session** is the time between `open` and `close`:
+
+- Writes by a user to an open file are **not** visible to other users who already have it open.
+- When the file is closed, the changes become visible **only to sessions that start later**.
+
+Session semantics let a client work on its own copy between `open` and `close`, which saves network traffic; how AFS does that with whole-file caching and callbacks is in <LessonLink id="distributed-file-systems" />. (On one AFS client machine, local processes see each other’s writes at once; the session rule applies between client machines.) The price: a file can have several different images at the same time, and when two sessions modify it, the **last close wins** — the other update is silently overwritten.
+
+## Immutable shared files
+
+The third approach sidesteps the problem: a file that has been published for sharing is treated as **read-only forever**. “Changing” it means writing a new file, a new version, next to the old one. Readers hold a stable snapshot and there is no write-write conflict *inside* a version. Content-addressed stores and many distributed systems use this model because immutable data is trivially cacheable and replicable. If two people publish new versions from the same old one, the name can still end up pointing at only one of them.
+
+<Note kind="tip" title="Try this">
+Load **Session: last close wins (lost update)** and watch the “Lost updates” line, then switch the same actions to **UNIX** with the Semantics tabs: no update disappears, but the two writers would have needed a lock to protect any multi-step change.
+</Note>
+
+## On real systems
+
+POSIX requires UNIX-like behavior for local files. Network file systems settle for weaker guarantees, such as NFS’s close-to-open consistency (compared with AFS in <LessonLink id="distributed-file-systems" />). Cloud object stores (such as S3) replace whole objects at once and can keep old versions, which is the immutable-version idea at scale. Editors apply the immutable idea locally: they write a new temporary file and `rename()` it over the old one, so a reader sees either the old or the new content, never half of each.

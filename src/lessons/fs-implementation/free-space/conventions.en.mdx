@@ -1,0 +1,3 @@
+- The disk has 64 fixed blocks and each request asks for 1 to 24 free blocks lowest-index first; if fewer than *n* free blocks exist, the allocator takes what remains and flags the request as failed.
+- Cost metrics reflect per-structure operations rather than identical wall-clock times: bit vector counts 8-bit bytes scanned; linked list counts free list blocks read; grouping counts 4-entry index group blocks read; counting counts free-run `(start, len)` records inspected.
+- The bit vector uses 1 = used and 0 = free, as ext4’s block bitmaps do; some textbooks use the opposite convention (1 = free), which turns “scan for a 0” into “scan for a 1”.

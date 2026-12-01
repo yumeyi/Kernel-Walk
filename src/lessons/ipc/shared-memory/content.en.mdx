@@ -1,0 +1,31 @@
+## Two ways to communicate
+
+Processes are isolated (<LessonLink id="address-spaces">Address Spaces and the MMU</LessonLink>), but they often need to cooperate. There are two fundamental IPC (interprocess communication) models: **shared memory** — both processes access a region of memory — and **message passing** (<LessonLink id="message-passing">Message Passing</LessonLink>) — they exchange messages through the kernel.
+
+## Shared memory
+
+Normally the OS prevents one process from touching another’s memory. With shared memory, two or more processes ask the kernel to **map the same physical pages into their address spaces**. After that, a write by one is a read by the other — with **no system call per message**, which makes it the fastest IPC. The kernel is involved only in setting it up (see the **POSIX shared memory** tab: `shm_open`, `ftruncate`, `mmap(MAP_SHARED)`).
+
+What the OS does *not* give you is any **structure or protection**: the processes must agree on the data layout and must **synchronize** themselves so they do not read half-written data or write over each other (<LessonLink id="race-condition">Race Condition</LessonLink>).
+
+## The producer–consumer ring buffer
+
+The classic pattern is a **producer** that creates items and a **consumer** that uses them, connected by a shared **bounded buffer**. A circular array with two indexes works well:
+
+- `in` — the next free slot, advanced only by the producer;
+- `out` — the next full slot, advanced only by the consumer;
+- both wrap around with `% B`.
+
+Empty means `in == out`. For the buffer to be *full* the producer must not let `in` catch up with `out` — or full would look like empty. So the test is `(in + 1) % B == out`, and **one slot is always left unused: a buffer of B slots holds at most B − 1 items**. Fill the buffer in the simulator to see it. Adding a shared `count` variable lets all B slots be used, but count is now written by **both** sides and needs atomic updates.
+
+<Note kind="tip" title="Try this">
+Load **Wrap around the end of the array** and watch `in` and `out` run around the circle while items keep their order. Then load **With a counter all B slots are usable** to see the extra slot.
+</Note>
+
+## Synchronization in practice
+
+With exactly one producer and one consumer, each index has a **single writer**, so the scheme can be correct without locks if the stores are ordered properly: write the item *before* publishing the new `in`, and read the item *after* seeing the new `in` — **release/acquire** ordering (<LessonLink id="memory-barriers">Memory Models and Memory Barriers</LessonLink>). The **Code** tab uses C11 atomics. With several producers or consumers, or when the buffer should block instead of spinning when full or empty, use semaphores or condition variables (<LessonLink id="bounded-buffer">The Bounded-Buffer Problem</LessonLink>).
+
+## On real systems
+
+Shared memory underlies many fast systems: the X Window and Wayland clients share pixel buffers with the compositor, databases share a buffer pool among worker processes, and `mmap` of a common file is shared memory with a name in the file system (<LessonLink id="memory-mapped-files">Memory-Mapped Files</LessonLink>). Lock-free single-producer, single-consumer (SPSC) ring buffers are a standard building block in network drivers and logging libraries, e.g. the NIC (network interface card) descriptor rings and `io_uring`.

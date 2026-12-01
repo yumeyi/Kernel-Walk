@@ -1,0 +1,4 @@
+- 模擬器只處理固定 <Term id="frame" first /> 數下的 <Term id="page-replacement" first />，不涉及寫回（write-back）或參照位元。frame 數 1 到 8，參照字串最多 40 個 <Term id="page" first />。
+- OPT 在多個永遠不會再用到的 page 之間，以 page number 決定（置換較大的）。固定的全序（total order）才使 OPT 成為 stack（堆疊）演算法；任意的決勝方式可能在永遠不會再用到的 page 上出現差異，但不會影響錯誤次數。「Page replacement 模擬器」依 frame 位置決定，所以它在 OPT 時的記憶體內容可能與本課不同，錯誤次數則相同。
+- 搜尋與實驗使用有種子的亂數產生的字串（長度 40、10 種 page、1–8 個 frame），所以結果可以重現。
+- 引擎已與「Page replacement 模擬器」交叉驗證：FIFO（first in, first out，先進先出）、LRU（least recently used，最近最少使用）與 OPT 的錯誤次數相同。

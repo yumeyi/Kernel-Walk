@@ -1,0 +1,4 @@
+- Costs are CPU time wasted by the waiter, in µs, per contended acquire; the useful work other threads do while a sleeper is switched out is not counted as waste.
+- Sleeping costs 2*c* (sleep and wake), plus nothing else; real wake-up latency is higher and varies.
+- The spin-then-block threshold is exactly 2*c*. If the holder is not running, a spinning waiter wastes a whole time slice (4 ms is assumed). The simulated spin-then-block does not check whether the holder is running: with the holder preempted it still spins 2*c* before sleeping (4*c* in all), where a real adaptive mutex would sleep at once.
+- The wait *w* is the time until the holder releases the lock, assuming it keeps running.

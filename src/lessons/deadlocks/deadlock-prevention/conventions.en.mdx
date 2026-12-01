@@ -1,0 +1,4 @@
+- An edge x → y means a thread takes y while it already holds x. Locks are held until the thread ends.
+- The global order is alphabetical (a < b < c < d).
+- The graph shows *potential* deadlocks: a cycle means the unlucky interleaving exists, not that it happens every time.
+- Trylock-and-release is classified here as breaking *hold and wait*: a thread never waits while it holds a lock. Arpaci-Dusseau’s *Operating Systems: Three Easy Pieces* (ch. 32) and Silberschatz et al., *Operating System Concepts* 10th ed. (§8.5.3), list the same protocol under *no preemption*: the thread preempts its own locks.

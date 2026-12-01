@@ -1,0 +1,40 @@
+## 通訊的端點
+
+<Term id="socket" first />是通訊的端點，透過一般的<LessonLink id="open-file-tables">檔案描述子</LessonLink>使用：你可以像讀寫檔案一樣 `read()`、`write()` 與 `close()` 它。和 <Term id="pipe" first />不同的是它能到達的範圍：socket 連接的是**不同機器**上的行程（當然也可以在同一台機器上）。它是網際網路主從式模型的基礎（<LessonLink id="distributed-architectures">分散式架構</LessonLink>）。
+
+網路端點由**協定、IP 位址與通訊埠**（port）三部分命名。IP 位址找到機器，**埠號**找到行程（網站伺服器監聽 80／443，SSH 監聽 22）。執行各個情境，並閱讀「程式碼」頁籤中的系統呼叫（system call），這些程式可以在你自己的機器上跑起來（用迴路位址把用戶端與伺服器放在同一個程式中）。
+
+## TCP 的呼叫順序
+
+TCP 在連線之上提供**可靠、依序的位元組串流**。
+
+| 伺服器 | 用戶端 |
+|---|---|
+| `socket()`：建立端點 | |
+| `bind()`：給它位址與埠 | |
+| `listen()`：使它成為被動端，並讓連線排隊 | |
+| `accept()`：**阻塞**（block）到有用戶端連上來 | `socket()` |
+| | `connect()`：三向交握 |
+| `accept()` 回傳**新的** socket | `connect()` 返回 |
+| `read()`／`write()` | `write()`／`read()` |
+| `close()` | `close()` |
+
+有兩個細節很重要。**`accept()` 為每個連線回傳新的描述子**，所以在服務其他連線時，監聽 socket 仍能繼續接受新連線；真正的伺服器會把每個連線交給新的行程、執行緒（<LessonLink id="pthreads">Pthreads</LessonLink>）或事件迴圈。另外，**TCP 是位元組串流**：一次 100 位元組的 `write()` 可能分成好幾次 `read()` 才收完，兩次 write 也可能被合併。應用程式必須自己**切分**訊息：用長度前綴、分隔符號（HTTP 的空行）或固定大小。
+
+<Note kind="tip" title="動手試試">
+逐步執行 **TCP**，注意伺服器的 `accept()` 何時阻塞、用戶端的 `connect()` 何時完成：交握在 `accept()` 返回*之前*就完成了，因為核心替監聽 socket 做完了。再試試 **UDP**。
+</Note>
+
+兩邊的卡片也會顯示各個 socket 的 TCP **狀態**，使用 RFC 9293 的名稱（`ss -ta` 印出的相同，只把 `ESTABLISHED` 縮寫成 `ESTAB`）：`LISTEN`、`SYN-SENT`、`ESTABLISHED`；關閉時，先關閉的一方經過 `FIN-WAIT-1`／`FIN-WAIT-2`，另一方經過 `CLOSE-WAIT` 與 `LAST-ACK`，最後先關閉的一方進入 `TIME-WAIT`，等待兩倍的最大區段存活時間（Linux 為 60 秒）之後，這組埠才能重新使用。交握也說明了 `listen()` 的 **backlog**：完成的連線在 accept 佇列中等到 `accept()` 取走為止；佇列滿了時 Linux 會丟掉新的 SYN，所以用戶端會重送並等待，而不是立刻失敗。執行「accept 佇列已滿」。
+
+## UDP
+
+UDP 是**無連線**的：每個 `sendto()` 都是帶有自己目的地的獨立**資料報**，`recvfrom()` 回傳一個完整的資料報與寄送者的位址。沒有 `listen` 與 `accept`，也沒有交握（UDP socket 可以呼叫 `connect()`，但那只是固定一個對端：預設送往它，也只接收它送來的資料報，仍然沒有交握）、沒有確認、沒有重傳，也不保證順序；遺失的資料報就悄悄遺失了。換來的是 overhead（額外負擔）很小、延遲很低，所以適合 DNS、語音與影像、遊戲，以及自己建立可靠度的協定（QUIC）。
+
+## 本機的 socket
+
+`AF_UNIX` socket 用**檔案系統（file system）中的路徑**來為端點命名，而不是 IP 與埠，使用同樣的 API。它們是快速的本機 IPC（interprocess communication，行程間通訊），支援串流與資料報兩種型態，甚至能在行程之間傳遞開啟的檔案描述子（可與 <LessonLink id="pipes">pipe</LessonLink>、<LessonLink id="message-passing">訊息傳遞</LessonLink>比較）。
+
+## 實際系統
+
+socket API 來自 4.2BSD（1983 年），現在已是通用的標準；Windows 的 Winsock 是它的近親。位元組順序很重要：線路上的數字是**大端序**（big-endian，網路順序），所以在<Term id="little-endian" first /> 的 CPU 上要用 `htons`／`htonl`（<LessonLink id="rpc">RPC</LessonLink> 以 marshaling（編組）把這件事藏起來）。高效能的伺服器用非阻塞（non-blocking） socket 搭配 `epoll`／`kqueue` 或 `io_uring`，而不是每個連線一個執行緒。

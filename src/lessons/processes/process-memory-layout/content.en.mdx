@@ -1,0 +1,29 @@
+## Program vs. process
+
+A **program** is a passive thing: an executable file on disk with machine code and initial data. A **<Term id="process" />** is a program **in execution**: the code plus its current state — the program counter and registers, the stack, the data, the open files. One program can be running as many processes at once (every terminal window running `bash`), each independent. Open the **Program vs. process** tab for the contrast.
+
+## The address space
+
+A process sees its own private block of memory, its **address space** (<LessonLink id="address-spaces">Address Spaces</LessonLink>), divided into regions with different roles. Step through the program in the simulator and watch them fill in:
+
+- **text** — the machine code, mapped read-only and executable and shared between processes running the same program. Read-only constants such as string literals sit next to it (in modern x86-64 Linux binaries in a separate read-only, non-executable segment, `.rodata`).
+- **data** — global and static variables that have an **initial value**; the values are stored in the executable file.
+- **bss** — global and static variables that start at **zero** (or are uninitialized). The file records only their *size*; the OS supplies zero-filled pages.
+- **<Term id="heap" />** — memory obtained at run time by `malloc()`/`new`. It grows toward higher addresses, as the allocator asks the kernel for more (`brk()` or `mmap()`, see <LessonLink id="api-vs-syscall">API vs. System Call</LessonLink>).
+- **stack** — one **stack frame** per active function call: arguments, return address, local variables. It grows toward lower addresses on common architectures and shrinks when the function returns.
+
+The heap and stack grow toward each other through the large unused space between them. Every thread has its own stack (and registers and thread-local storage); code, data, heap and open files are shared (<LessonLink id="thread-concept">What Threads Share</LessonLink>). Above the stack, the top of every address space holds the kernel: it is mapped into every process, but the page tables’ user/supervisor bit keeps user code from touching it, and because it is already there a system call normally needs no page-table switch. The exception is CPUs affected by Meltdown, where kernel page-table isolation (KPTI) hides the kernel from user mode and every system call switches page tables (<LessonLink id="system-call-path">The System-Call Path</LessonLink>).
+
+<Note kind="tip" title="Try this">
+Step to **free(p)** and notice that the pointer variable `p` on the stack still holds the heap address. It is a *dangling pointer*: the stack and the heap are different places, and nothing resets `p` for you. Reading or writing through it afterwards is a *use after free*: undefined behavior, and a common security bug.
+</Note>
+
+## Why the layout matters
+
+- **Lifetimes differ.** Stack data disappears when its function returns; heap data lives until freed (or leaks); globals live for the whole run. Returning a pointer to a local variable is a classic bug, and so are the heap mistakes: using a block after `free()` (use after free), freeing the same block twice (double free), and reading a variable or a `malloc` block before anything was written to it (an uninitialized read, which returns whatever happened to be there).
+- **Protection by region.** Text is not writable, the stack should not be executable (a defense against code injection — <LessonLink id="exploit-mitigations">Exploit Mitigations</LessonLink>), and unmapped gaps catch stray pointers with a segmentation fault.
+- **Loading is cheap.** bss costs no file space; text can be shared and loaded lazily (<LessonLink id="demand-paging">Demand Paging</LessonLink>).
+
+## On real systems
+
+Look at a real process with `cat /proc/self/maps` (Linux): you will see text, data, heap, stack, plus shared libraries and memory-mapped files. Addresses are randomized on every run (**address space layout randomization**, ASLR), so the numbers in the simulator are illustrative. The kernel keeps the process’s metadata — state, registers, address-space description, open files — in a **process control block (PCB)** (<LessonLink id="context-switch">The PCB and the Context Switch</LessonLink>).

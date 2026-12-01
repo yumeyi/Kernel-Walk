@@ -1,0 +1,29 @@
+## Processes wait in lines
+
+At any moment most processes are not running. The OS keeps them in **queues** — usually linked lists of process control blocks (<LessonLink id="context-switch">The PCB and the Context Switch</LessonLink>):
+
+- the **job queue** (job pool): all jobs submitted to the system, many still on disk;
+- the **<Term id="ready-queue" />**: processes in memory, ready and waiting for the CPU;
+- **device queues**: one per device (disk, network, …) holding the processes waiting for it. A process that issues an I/O request moves from the CPU to a device queue and, when the device finishes, **back to the ready queue**.
+
+A process migrates among the queues during its life: that is exactly the state diagram of <LessonLink id="process-states">Process States</LessonLink>, seen from the data structures’ side. Use the buttons to move processes around; the machine refuses impossible moves and tells you why.
+
+## Three schedulers
+
+Moving a process from one queue to another is a **scheduling** decision, and there are three kinds. Open **The three schedulers**.
+
+- The **long-term (job) scheduler** picks which jobs from the pool are loaded into memory and become ready. It controls the **degree of multiprogramming** (how many processes live in memory). It runs rarely, so it can think. In a time-sharing system or desktop it often does not exist — every new process is admitted.
+- The **short-term (CPU) scheduler** picks the next ready process; the **dispatcher** is the mechanism that then gives it the CPU (<LessonLink id="scheduling-basics" />). The choice runs every few milliseconds; its running time is overhead, so it must be fast. Its policies — FCFS (first-come, first-served), SJF (shortest job first), round robin, … — fill the next chapters (<LessonLink id="cpu-scheduler">CPU Scheduling</LessonLink>).
+- The **medium-term scheduler** swaps processes out of memory and back in (<LessonLink id="swapping">Swapping</LessonLink>), to reduce the degree of multiprogramming when memory is tight and restore the balance later.
+
+<Note kind="tip" title="Try this">
+Load **Long-term scheduler limits memory use** and read the refusal when memory is full. Then load **Medium-term scheduler** and watch a process leave memory so another can be admitted.
+</Note>
+
+## Good mixes
+
+A balanced mix of **I/O-bound** processes (short CPU bursts, many I/O waits) and **CPU-bound** ones (long CPU bursts) keeps both the CPU and the devices busy. If all processes are I/O-bound the ready queue is nearly empty and the CPU idles; if all are CPU-bound the device queues are empty and the devices idle. Choosing a good mix is a long-term scheduler’s job.
+
+## On real systems
+
+Linux keeps a run queue per CPU (<LessonLink id="multiprocessor-scheduling">Multiprocessor Scheduling</LessonLink>); for normal tasks it is a red-black tree — ordered by virtual runtime in CFS (Completely Fair Scheduler, Linux 2.6.23–6.5) and, in EEVDF (Earliest Eligible Virtual Deadline First, its successor since 6.6), by virtual runtime in 6.6–6.7 and by virtual deadline since 6.8 (<LessonLink id="linux-cfs">Linux CFS and EEVDF</LessonLink>) — while real-time `SCHED_FIFO`/`SCHED_RR` tasks use one list per priority instead. Wait queues attach to events, not just devices (a lock, a pipe). Memory pressure is handled by the page-reclaim and swap machinery (<LessonLink id="swap-space">Swap Space</LessonLink>) rather than by swapping whole processes, but the idea is the same.

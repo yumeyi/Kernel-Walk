@@ -1,0 +1,33 @@
+## Pthreads API
+
+**Pthreads** 是 POSIX 的執行緒 API：它是一份規格，在 Linux（NPTL，glibc 的 Native POSIX Thread Library）、macOS 與 BSD 上以一對一的方式實作（見<LessonLink id="threading-models">多執行緒模型</LessonLink>）。以 `gcc -pthread` 編譯。三個呼叫涵蓋了整個生命週期：
+
+- `pthread_create(&tid, attr, start_routine, arg)` 啟動一個執行 `start_routine(arg)` 的新執行緒。它立刻返回，新執行緒只是處於*就緒*狀態。這個函式接收並回傳 `void *`，資料就是這樣送進去、帶出來的。
+- `pthread_join(tid, &result)` 讓呼叫者阻塞（block）到 `tid` 結束，取得它的回傳值，並釋放該執行緒的資源。如果該執行緒已經結束，會立刻返回。
+- `pthread_detach(tid)` 表示不會有人 join；執行緒結束時會自行清理。
+
+執行緒也可以呼叫 `pthread_exit(value)` 結束，或在起始函式返回時結束。同一個行程的所有執行緒共用位址空間（address space），因此能讀取彼此的資料，這正是下一節必要的原因。
+
+## 安全地傳遞參數
+
+選擇「錯誤：傳 &i」。呼叫 `pthread_create(…, &i)` 複製的是*指標*；每個執行緒都指向同一個變數，所以每個執行緒印出的是它讀取當下 `i` 的值，常見的是 1 2 3，有時是 2 2 3 或 3 3 3。結果取決於排程，每次執行都可能不同；模擬呈現的是極端情況。這是一種<LessonLink id="race-condition">競爭條件</LessonLink>：結果取決於誰先執行。每個執行緒都需要自己的資料副本，而且必須活到執行緒讀完為止：
+
+- 比執行緒活得更久的陣列元素（「修正：各自的參數」），
+- 每個執行緒一個 `malloc` 出來的結構（由執行緒自己 free），
+- 以值傳遞的小整數，透過 `intptr_t` 轉型。
+
+絕不要傳遞某個函式區域變數的位址，如果該函式可能在執行緒讀取之前就返回。
+
+<Note kind="tip" title="動手試試">
+在「建立與等待」中，看 main 在第一次 join 時阻塞，直到第一個執行緒結束。第二個執行緒在 main 走到第二次 join 之前就已結束，所以那次 join 立刻返回。
+</Note>
+
+## Join、分離與結束
+
+每個執行緒都應該被 join 或被分離；沒有人 join 的可 join 執行緒會一直占著 stack（堆疊）與管理資料（所謂「殭屍執行緒」），直到行程結束。對丟了就不管的工作執行緒使用分離；對需要結果、或必須等它完成的執行緒使用 join。
+
+看看「分離」範例：從 `main` `return` 等於呼叫 `exit()`，會結束整個行程，包括還在執行的分離執行緒。想讓其他執行緒做完，要用 `pthread_exit(NULL)` 結束 `main`（只有 main 執行緒結束），或是 join 它們。
+
+## 基本用法之外
+
+Pthreads 還提供取消（見<LessonLink id="threading-issues">執行緒議題</LessonLink>）、屬性（stack 大小、分離狀態）以及同步原語：互斥鎖（mutex）、條件變數（condition variable）與讀寫鎖（reader-writer lock），這些會在<LessonLink id="mutex-spinlock">同步各章</LessonLink>介紹。Windows 有 `CreateThread`，Java 有 `Thread`／`ExecutorService`，概念都相同；而隱藏執行緒管理的函式庫（library）則是<LessonLink id="implicit-threading">隱式執行緒</LessonLink>的主題。

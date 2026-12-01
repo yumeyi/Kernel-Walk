@@ -1,0 +1,31 @@
+## 基本想法
+
+連續配置（contiguous allocation）要求行程放進實體記憶體（physical memory）的某一個空洞。<strong><Term id="paging" first /></strong>取消了這個限制：實體記憶體被切成固定大小的 **<Term id="frame" first />**，邏輯位址空間（logical address space）被切成相同大小的 **<Term id="page" first />**，任何 page 都可以放進任何 frame。每個行程有一張 <Term id="page-table" first />，記錄每個 page 在哪裡。因為所有 frame 都可以互換，所以沒有*外部*碎片；代價是行程最後一個 page 的*內部*碎片，以及每次記憶體存取都多一次查表。
+
+## 轉換位址
+
+page size 是 2 的次方，所以切分只是位元的問題。對於 *m* 位元的邏輯位址與 2ⁿ 位元組的 page size：
+
+- **低 n 位元**是**位移量** *d*（page 內的第幾個位元組）。
+- **高 m − n 位元**是 **page number** *p*（page table 的索引）。
+
+硬體，也就是 MMU（memory-management unit，記憶體管理單元），接著：
+
+1. 檢查位址是否在位址空間（address space）之內。
+2. 讀取 page table 第 *p* 項；如果**有效**位元是 0，就發出 <Term id="page-fault" first />。
+3. 從該項取出 **frame number** *f*。
+4. 組出實體位址：高位元放 *f*，位移量 *d* 原封不動，也就是 **f × page size + d**。
+
+frame number 欄位的大小決定能定址多少實體記憶體；page number 的大小決定 page table 有多長。4 KB page、32 位元位址時有 2²⁰ 個 page；40 位元實體位址則有 2²⁸ 個 frame，例如 ARMv7-A 的 LPAE（Large Physical Address Extension，大型實體位址擴充）。如何選擇 page size，請見 <LessonLink id="page-size">Page size 與 page table 大小</LessonLink>。
+
+## Page-table entry 裡有什麼
+
+真實的 <Term id="page-table-entry" first /> 除了 frame number，還有**有效／存在**位元、權限位元（讀、寫、執行）、由硬體設定的**修改**（dirty）與**參照**（accessed）位元，有時還有快取控制位元。
+
+<Note kind="tip" title="動手試試">
+載入「1 KB page」並逐步走過四個位址，觀察哪些位元會改變、哪些是複製的。再載入「16 位元組的小 page」：位址 100 碰到無效 page，130 超出位址空間，是兩種不同的 trap（陷阱）。最後載入「共享」：同一張 page table 的兩個 page 映射到同一個 frame（別名）。共享函式庫（shared library）與共享記憶體也是這樣運作，只是這兩個 page 分屬*不同*行程的 page table。
+</Note>
+
+## 實際系統
+
+在 x86-64 上使用 4 KB page 時，48 位元的虛擬位址（virtual address，4 層 paging）有 12 位元的位移（offset），以及 36 位元的 page number（5 層 paging 時為 45 位元），會再切成多個索引（見 <LessonLink id="hierarchical-paging">Hierarchical page table</LessonLink>）；page table 的基底位址放在 CR3 暫存器。ARM64 與 RISC-V 的多層結構類似。

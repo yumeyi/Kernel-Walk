@@ -1,0 +1,5 @@
+- 命中花 *t + m*，未命中花 *t + 2m*（單層 <Term id="page-table" first />）。
+- 參照寫成 `A1 A2 B1`：字母是行程（A–D），數字是 <Term id="page" first />。只寫數字表示沿用前一個行程。
+- TLB（translation look-aside buffer，轉譯後備緩衝區）項目的 frame number 是行程與 page 的固定函數；這裡不顯示 page table 本身（見 <LessonLink id="paging-translation">Paging 位址轉換</LessonLink>）。
+- TLB 是完全關聯式（fully associative）：任何項目都能放任何 page，FIFO（first in, first out，先進先出）或 LRU（least recently used，最近最少使用）從全部項目中挑出要逐出的那一個。真實的 TLB 通常是集合關聯式（set-associative），一個 page 只能放進它那一組的幾路之中。
+- 這裡沒有標記為*全域*的核心映射項目；每個項目都屬於載入它的行程，所以清空時會全部移除。

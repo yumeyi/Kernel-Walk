@@ -1,0 +1,29 @@
+## 行程永遠處於某個狀態
+
+<Term id="process" first />並不是一直在執行。大部分時間它在等待：等 CPU、等磁碟、等按鍵。作業系統把每個行程正在做的事記錄成它的**狀態**，排程器與 I/O 系統則依事件把行程在各狀態之間移動。試試看：選一個行程、觸發事件，觀察看板。合法的操作會被接受；非法的則會被**拒絕並說明原因**。
+
+## 五個基本狀態
+
+- **New（新建）**：正在建立（正在設定資源）。
+- **Ready（就緒）**：在記憶體中、可以執行，正在等 CPU。
+- **Running（執行）**：它的指令正在 CPU 上執行。只有一顆 CPU 時，最多一個行程在執行。
+- **Waiting（等待）**，也稱為阻塞（blocked）：在某個事件發生之前無法繼續：I/O 完成、某把鎖、某個訊號。
+- **Terminated（終止）**：已完成；作業系統正在清理。
+
+轉換有：**admit**（new → ready）、**dispatch**（ready → running）、**interrupt**（running → ready；時間配額用完，或有優先權更高的行程到達）、**I/O 或事件等待**（running → waiting）、**I/O 或事件完成**（waiting → ready）、**exit**（running → terminated）。注意：行程離開 *waiting* 時會到 *ready*（若被換出則到「阻塞、暫停」），絕不會直接到 running；而且它只能從 *running* 開始等待，因為只有執行中的行程才會執行提出要求的那條指令。
+
+## 暫停狀態
+
+當記憶體不足時，作業系統可能把整個行程**換出**（swap out）到磁碟（<LessonLink id="swapping">交換</LessonLink>）。它仍然存在，但沒有 <Term id="frame" first />，這就多出兩個狀態：**就緒、暫停**（ready-suspended，如果在記憶體中就是就緒）與**阻塞、暫停**（blocked-suspended，它同時還在等待某個事件）。I/O 可能在行程被換出時完成（阻塞、暫停 → 就緒、暫停），而**換入**（swap in）會把它帶回來。這是**中程排程器**（medium-term scheduler）的工作（<LessonLink id="scheduling-queues">排程佇列</LessonLink>）。
+
+<Note kind="tip" title="動手試試">
+載入「非法的操作會被拒絕」，閱讀每一個拒絕的說明。再載入「把等待中的行程換出」，跟著同一個行程走過 blocked-suspended 與 ready-suspended。
+</Note>
+
+## 為什麼用狀態機？
+
+把規則寫成狀態機，作業系統的行為就變得可預測：**行程控制區塊**（process control block）記錄狀態（<LessonLink id="context-switch">PCB 與 context switch</LessonLink>），排程器只看*就緒*的行程（<LessonLink id="cpu-scheduler">CPU 排程</LessonLink>），每個佇列（就緒佇列、裝置佇列）放的是處於同一個狀態的行程（<LessonLink id="scheduling-queues">排程佇列</LessonLink>）。
+
+## 實際系統
+
+Linux 在 `ps` 與 `/proc/PID/status` 中顯示狀態：`R` 是執行中或可執行（Linux 不區分兩者，一個「running」狀態同時涵蓋在 CPU 上與就緒）、`S` 是可中斷睡眠（等待；訊號可以喚醒它）、`D` 是不可中斷睡眠（通常是磁碟 I/O）、`T` 是已停止、`Z` 是殭屍行程（已終止，等待父行程取走結束狀態，見<LessonLink id="process-lifecycle">行程建立與終止</LessonLink>）。擁有這些狀態的是執行緒（task），而不是整個行程。

@@ -1,0 +1,6 @@
+The disk-read counter follows the textbook way of counting a path walk:
+
+- Every directory on the path costs one inode read and one directory-block read when it is not cached, the **root directory included**. Each directory fits in one block. The file is 5000 bytes in two data blocks, and the `read()` of 100 bytes at offset 0 touches only the first.
+- With **cold caches** that gives 3 × 2 = 6 reads for `/`, `home` and `me`, 1 for the inode of `a.txt` (7 for `open()`), and 1 data block for `read()`: 8.
+- A real kernel never reads the root inode during a lookup: it loads the root inode and pins its dentry when the file system is **mounted**, and every process’s root and current directory hold a reference to it. On Linux a truly cold `open()` of this path would read 6 blocks, not 7. The model counts the root anyway so that every directory on the path costs the same.
+- The other two presets start with caches an earlier `open()` of the same path left behind: **Path cached, data not** holds the dentries and the inode of `a.txt`, **Everything cached** holds every block as well. Nothing is evicted during a run.

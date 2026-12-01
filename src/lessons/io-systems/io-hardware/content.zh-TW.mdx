@@ -1,0 +1,24 @@
+## 從 CPU 到裝置
+
+<Term id="device-driver" first />不會直接碰磁碟的碟片或網路線。它是和<strong><Term id="device-controller" first /></strong>溝通，也就是負責操作埠、匯流排或裝置的電子線路。CPU 的 load、store 與 I/O 指令經由**匯流排**傳送：現在通常是由交換器連接的 PCIe（Peripheral Component Interconnect Express）連結，較慢的 USB、SATA（Serial Advanced Technology Attachment）等匯流排則在控制器後面。控制器（controller）在另一側使用裝置自己的協定、以 DMA（direct memory access，直接記憶體存取）在記憶體與裝置之間搬大量資料，並用<Term id="interrupt" />通知 CPU 工作已完成。在圖上方選一個主題並點選方塊；「問題」頁籤有導覽。
+
+## 暫存器：控制器的大門
+
+控制器向 CPU 提供一小組<strong><Term id="device-register" first /></strong>，每個通常寬一到四個位元組：
+
+- **狀態**暫存器，由主機讀取：busy、data-ready、error；
+- **控制**暫存器，由主機寫入：啟動命令、選擇模式；
+- **data-in** 暫存器，由主機讀取以取得輸入；
+- **data-out** 暫存器，由主機寫入以送出輸出。
+
+送出一個位元組的經典交握（handshake）流程是：（1）驅動程式讀狀態暫存器，直到 busy 清除（<Term id="polling" first />，一種<Term id="busy-waiting" />）；（2）把位元組寫進 data-out；（3）在控制暫存器設定寫入位元與 command-ready 位元；（4）控制器看到這個位元，設定 busy、完成傳輸，結束後清除 busy（以及 command-ready 位元）。驅動程式也可以不在步驟 1 自旋、或在步驟 4 等待，而是睡眠到控制器的中斷來臨，這就是下一課的主題。實際的暫存器配置因裝置而異，記載在資料手冊中；許多控制器還有 FIFO（first in, first out，先進先出），所以讀取 data-in 會*消耗*一個位元組。
+
+<Note kind="tip" title="動手試試">
+開啟「控制器暫存器」主題，選「驅動程式要送出一個位元組時，以什麼順序使用這些暫存器？」。沿著箭頭看：驅動程式寫了哪兩個暫存器？又是哪一個告訴它何時可以再寫？
+</Note>
+
+## 兩種定址暫存器的方式
+
+CPU 如何指名一個暫存器？<strong><Term id="port-mapped-io" first /></strong>讓 I/O 擁有自己的小型位址空間（address space），由**埠**組成（x86 上是 16 位元的埠號，共 65,536 個），並使用專用指令 `IN` 與 `OUT`（Linux 驅動程式中的 `inb()` 與 `outb()`）。它們是特權指令（privileged instruction），所以使用者行程無法使用，除非核心允許。<strong><Term id="memory-mapped-io" first also="MMIO" /></strong>則把暫存器放進一般的實體位址空間（physical address space）：有一段位址屬於控制器而不是 RAM，一般的 load 與 store 就能到達。這不需要新指令，C 程式可以用指標，<Term id="page-table" first />還能保護每個裝置，代價是占用位址空間。x86 兩者都支援；ARM 與 RISC-V 只有<Term id="memory-mapped-io" />。PCIe 裝置透過基底位址暫存器（BAR）公開暫存器，由韌體（firmware）或作業系統把它們映射進位址空間。顯示卡的畫面緩衝區（buffer）也是用同樣的方式映射，所以 CPU 可以直接寫入像素。
+
+裝置暫存器不是記憶體，所以針對記憶體的最佳化都很危險。映射必須**不可快取**，否則快取的讀取會得到舊的狀態；指標必須是 `volatile`，否則編譯器可能只讀一次就無窮迴圈；還要用屏障（barrier）保持寫入順序，因為若在資料之前先寫「開始」位元，就會用舊資料啟動命令。Linux 把這些全部包在 `ioremap()` 加上 `readl()`/`writel()` 裡。

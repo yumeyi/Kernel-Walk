@@ -1,0 +1,25 @@
+## 站在你與硬體之間的程式
+
+**作業系統**（operating system，OS）是管理電腦硬體、並提供應用程式執行基礎的軟體。它沒有唯一的精確定義：一直在執行的那個程式是**核心**（kernel），周圍還有系統程式，例如 <Term id="shell" first />、常駐程式與函式庫；它們算不算「作業系統」各有說法。重要的是它的工作。
+
+## 各層
+
+使用者想把事情做完；**應用程式**負責做事；**作業系統**控制硬體並讓它們共用；**硬體**提供 CPU、記憶體、儲存裝置與 I/O 裝置。程式不會直接碰磁碟控制器，而是向作業系統提出要求（見<LessonLink id="dual-mode">雙模式運作</LessonLink>與<LessonLink id="system-call-path">系統呼叫的路徑</LessonLink>）。在探索器中點選每一層看看。
+
+## 三種角色
+
+1. **資源配置者。** CPU、記憶體、磁碟空間與裝置都有限，卻有許多程式想用。作業系統決定誰在何時得到什麼，目標是有效率且公平（<LessonLink id="scheduling-basics">排程基礎</LessonLink>）。
+2. **控制程式。** 它監督程式的執行，防止錯誤與不當使用，使一個程式無法破壞另一個程式或讓機器當掉。
+3. **抽象層。** 它把複雜的硬體藏在簡單的概念後面：用檔案取代磁碟區塊、用行程取代共用的 CPU、用位址空間（address space）取代實體記憶體（<LessonLink id="address-spaces">位址空間</LessonLink>）。這也讓程式能在不同機器間移植。
+
+<Note kind="tip" title="動手試試">
+開啟「問題」頁籤，把四個問題都走一遍。注意：從不同角色來看，「作業系統」回答的是不同的問題。
+</Note>
+
+## 什麼叫「好」取決於機器
+
+手機的作業系統重視電池與反應速度；伺服器重視吞吐量（throughput）與不當機時間；嵌入式系統重視體積小與時間可預測。本課程接下來會把這些角色拆開：作業系統如何共用 CPU（<LessonLink id="cpu-scheduler">CPU 排程</LessonLink>）、記憶體（<LessonLink id="paging-translation">Paging 位址轉換</LessonLink>）與儲存（<LessonLink id="file-concept">檔案</LessonLink>），又如何保護它們。
+
+## 實際系統
+
+Linux、Windows、macOS、Android 與 iOS 都遵循這個模型，內部實作各不相同。在 Linux 上，日常說的「作業系統」其實是一個**發行版**：Linux 核心加上 GNU 或其他使用者空間工具。Windows 與 macOS 則把核心、函式庫（library）、視窗系統與應用程式一起出貨，所以界線更模糊。

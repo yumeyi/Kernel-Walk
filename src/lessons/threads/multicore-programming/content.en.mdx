@@ -1,0 +1,34 @@
+## Concurrency is not parallelism
+
+**<Term id="concurrency" first cap />** means more than one task makes progress over a period of time. On a single core the scheduler interleaves them (<LessonLink id="context-switch">context switches</LessonLink>), so they only *appear* simultaneous. **<Term id="parallelism" first cap />** means more than one task runs at the very same instant, which needs more than one core. A system can be concurrent without being parallel, but not the other way round.
+
+Today every machine has several cores, so a single-threaded program leaves most of the hardware idle. To use it, the program must be split into pieces that can run on different cores at once. Two ways to split:
+
+- **Data parallelism** — the same operation on different parts of the data, such as each thread summing one quarter of an array.
+- **Task parallelism** — different operations on the same or different data, such as one thread compressing while another encrypts.
+
+Programmers face recurring challenges: finding independent tasks, keeping them balanced, splitting the data, handling dependencies between tasks, and testing and debugging code whose behavior depends on timing (see <LessonLink id="race-condition">race conditions</LessonLink>).
+
+## Amdahl’s law
+
+How much faster can N cores make a program? If a fraction **S** of the single-core run time must run serially, and the remaining 1 − S can be spread perfectly over N cores, then
+
+```
+speedup ≤ 1 / (S + (1 − S) / N)
+```
+
+For S = 20% on N = 2 cores: 1 / (0.2 + 0.8 / 2) ≈ **1.67×**; on 4 cores 1 / (0.2 + 0.8 / 4) = **2.5×**. Look at the timeline: the serial part (amber) runs only on core 0 while the other cores wait, and only the green part shrinks as you add cores.
+
+As N grows, the second term vanishes and the speedup approaches **1 / S**. With 20% serial code, even a thousand cores can never beat 5×. The efficiency (speedup ÷ cores) drops quickly — the sixteenth core usually buys far less than the second. The metric “cores for 90% of the limit” solves 1 / (S + (1 − S) / N) = 0.9 / S for N, which gives N = 9 · (1 − S) / S, rounded up to a whole core: expensive when S is small.
+
+<Note kind="tip" title="Try this">
+Pick the “One fifth serial” example, then lower the serial fraction to 5%. How many cores does it now take to reach 90% of the new limit? Then raise it to 50%: how much does going from 16 to 1,024 cores help?
+</Note>
+
+## Gustafson’s view
+
+Amdahl keeps the problem the same size. In practice, people use bigger machines to solve bigger problems, and the serial part (setup, reading input) often stays roughly constant while the parallel part grows. If the *scaled* run time on N cores is held fixed and S is the serial share of **that** run, the scaled speedup is **N − S · (N − 1)** — almost linear. The two laws do not contradict each other; they answer different questions: “how fast does *this* job get?” versus “how much more work fits in the same time?”.
+
+## What the model leaves out
+
+Real programs also pay for **synchronization** (locks, barriers), **communication** between cores, cache misses, memory bandwidth and load imbalance, so the real curve sits below Amdahl’s. And on a processor with hardware threads (SMT, simultaneous multithreading), two threads sharing one core do not give twice the throughput. The lessons that follow show how <LessonLink id="threading-models">threads are mapped onto kernel scheduling entities</LessonLink> and how libraries such as <LessonLink id="implicit-threading">thread pools and OpenMP</LessonLink> make the split easier.

@@ -1,0 +1,29 @@
+## 連續兩次轉換
+
+<LessonLink id="segmentation">Segmentation</LessonLink>（分段）與 <Term id="paging" first /> 解決的是不同的問題：<Term id="segment" first /> 依程式的結構劃分，並以 segment 為單位提供保護；paging 則以固定大小放置，沒有<Term id="external-fragmentation" first />。32 位元的 Intel 架構（IA-32）同時使用兩者，成為由兩個單元組成的管線：
+
+1. **segmentation 單元**（segmentation unit）把**邏輯位址**（logical address，16 位元的選擇子加上 32 位元的位移）轉換成 32 位元的**線性位址**（linear address）。
+2. **paging 單元**（paging unit）透過兩層 <Term id="page-table" first /> 把線性位址轉換成**實體位址**（physical address；見 <LessonLink id="hierarchical-paging">Hierarchical page table</LessonLink>）。
+
+如果關閉 paging，線性位址就是實體位址。
+
+## Segmentation 單元
+
+- **選擇子**（selector）有三個欄位：13 位元的**索引**（index）、**表格指示位元**（table indicator，TI），以及 2 位元的**請求特權等級**（requested privilege level，RPL）。TI = 0 代表全域描述子表（global descriptor table，GDT），TI = 1 代表行程自己的區域描述子表（local descriptor table，LDT）。
+- 索引在表中挑出一個**描述子**（descriptor）。描述子記錄 segment 的**基底**（base）、20 位元的**界限**（limit）、說明界限以位元組還是 4 KB 為單位的**粒度**（granularity）位元（G）、**描述子特權等級**（descriptor privilege level，DPL）、存在位元與型別位元。
+- G = 1 時，有效界限是（界限 × 4096）+ 4095，所以 20 位元的欄位可以涵蓋到 4 GB。位移（offset）超過有效界限，就發出**一般保護錯誤**（general-protection fault，#GP），其他事情都不會發生。注意 IA-32 的界限是最大的合法位移（0 到界限都合法），而 <LessonLink id="segmentation" /> 中的界限是 segment 的大小（0 到界限 − 1）。
+- 否則**線性位址 = 基底 + 位移**，對 2³² 取模。
+
+CPU 並不是每次存取都讀描述子：載入 segment 暫存器（register）時（例如 `mov %ax, %ds`），才從表中讀出並在暫存器的隱藏部分保留一份副本。存在與型別的檢查也發生在這個時刻：描述子不存在會發出 #NP（載入 stack（堆疊）segment 暫存器（SS）時則是 #SS），型別或特權不符發出 #GP（stack segment 的界限違規發出的是 #SS，而不是 #GP）。模擬器把讀取描述子當作這次存取的一部分，彷彿剛載入過 segment 暫存器。
+
+## Paging 單元
+
+32 位元的線性位址被切成 10 位元的**目錄索引**（directory index）、10 位元的 **page table 索引**（table index）與 12 位元的 **page 內位移**。CR3 暫存器存放 <Term id="page-directory" first />的實體位址；目錄項目（directory entry）指向一張 page table，<Term id="page-table-entry" first /> 再指向資料所在的 <Term id="frame" first />。任何一層的項目不存在，就發出 page fault（分頁錯誤，#PF），作業系統可以載入該 <Term id="page" first /> 來修復（<LessonLink id="demand-paging">Demand paging</LessonLink>）。界限錯誤與 page fault 是不同單元發出的不同事件：前者表示程式要求了自己的 segment 之外的東西，後者表示合法的位址不在記憶體中。
+
+<Note kind="tip" title="動手試試">
+執行「基底不為 0 的 segment」：線性位址與位移相差一個基底。再執行「平坦模型」：基底 0 加上 4 GB 的界限，讓 segmentation 單元原封不動地放行位址（型別與特權檢查仍然適用）。比較最後兩個情境，注意是哪個單元、在哪個步驟發出哪種錯誤。
+</Note>
+
+## 實際系統
+
+Linux 等 IA-32 作業系統大多使用**平坦模型**（flat model）：少數幾個基底為 0、界限為 4 GB 的 segment（核心與使用者、程式碼與資料），讓 paging 負責幾乎所有實際工作，segment 暫存器主要用來區分特權等級。仍有少數基底不為 0 的 segment 用於每個執行緒的資料（32 位元 Linux 的 `%gs` 暫存器）。在 x86-64 的 64 位元模式中，程式碼、資料與 stack segment 的基底與界限被忽略，只有 FS 與 GS 保留基底；page table 則增加到四層或五層。描述子表仍保留，用於特權等級與系統 segment。

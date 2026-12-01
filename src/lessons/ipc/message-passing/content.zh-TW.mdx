@@ -1,0 +1,33 @@
+## 不靠共享記憶體的合作
+
+除了<LessonLink id="shared-memory">共享記憶體</LessonLink>之外，行程也能用 **訊息傳遞**（message passing）溝通：作業系統提供兩個操作，**send(message)** 與 **receive(message)**，以及雙方之間的**通訊連結**。它比共享記憶體（shared memory）更容易做對（沒有要保護的共享變數），也不必修改就能用在機器之間，因此是分散式系統的基礎（<LessonLink id="sockets">Socket</LessonLink>、<LessonLink id="rpc">RPC</LessonLink>）。代價是：每個訊息都要經過核心，帶來系統呼叫（system call）與複製。
+
+有三個設計問題決定了連結的樣子。用模擬器的控制項與預設情境逐一試試。
+
+## 1. 定址：直接或間接
+
+- **直接通訊**：行程彼此指名，`send(Q, m)` 與 `receive(P, m)`。恰好一對行程之間有一條連結。
+- **間接通訊**：訊息送到**信箱**（也叫 *port* 或*佇列*），任意數量的行程都可以對它 send 與 receive，`send(MB, m)`、`receive(MB, m)`。信箱是有自己生命期的物件，並讓寄送者與接收者解耦。如果兩個行程從同一個信箱接收，系統必須決定每個訊息歸誰（先到先得，或依政策）。
+
+## 2. 同步：阻塞或非阻塞
+
+- **阻塞式 send**（同步）：寄送者等到訊息被接受，不論是被接收者或被緩衝區（buffer）。
+- **非阻塞式 send**（非同步）：寄送者立刻繼續；如果訊息無法被接受，就失敗（或遺失）。
+- **阻塞式 receive**：接收者等到有訊息到達。
+- **非阻塞式 receive**：有訊息就回傳，否則回傳「沒有」。
+
+如果兩者都是阻塞式，而且連結的**容量為零**（見下文），就是**會合（rendezvous）**：雙方必須在同一刻都在場。若有緩衝區，阻塞式的寄送者仍可能在接收者到來之前就完成。
+
+## 3. 緩衝：連結的容量
+
+- **容量為零**：沒有緩衝區；寄送者必須等接收者（會合）。
+- **有限容量**：最多排隊 *n* 個訊息。只有佇列滿時寄送者才等。
+- **無限容量**：寄送者永遠不必等，但記憶體用量沒有上限，所以多數實際系統會設上限（Erlang 的信箱是少見的無上限例子）。
+
+<Note kind="tip" title="動手試試">
+載入「容量 2 的有限緩衝區」，看第三次 send 阻塞（block），直到某個 receive 騰出空間。再載入「非阻塞」，注意沒有任何東西會阻塞，卻會有訊息遺失、有 receive 收不到東西。第一個例子顯示阻塞如何讓兩個行程同步；第二個例子則把這個負擔交給程式。
+</Note>
+
+## 實際系統
+
+POSIX 訊息佇列（`mq_open`、`mq_send`、`mq_receive`，見「程式碼」頁籤）是間接的、有限的信箱。pipe（管道；見 <LessonLink id="pipes">pipe 與 FIFO</LessonLink>）是兩端之間有限的位元組串流；<Term id="socket" first />是機器之間的訊息或串流連結；Android 的 Binder、D-Bus 與 Mach port 都是訊息傳遞系統。微核心（microkernel）把所有作業系統服務都透過訊息傳遞來路由（<LessonLink id="kernel-architectures">核心架構</LessonLink>）。Go（channel）與 Erlang（信箱）等語言也在同樣的模型上建構並行（concurrency）。

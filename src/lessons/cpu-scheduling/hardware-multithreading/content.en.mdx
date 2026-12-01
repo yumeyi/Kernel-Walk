@@ -1,0 +1,35 @@
+## The memory wall inside a core
+
+Processor clock speeds outpaced main-memory latency decades ago (<LessonLink id="storage-hierarchy">storage hierarchy & cache</LessonLink>). When an instruction misses all on-chip caches and stalls waiting on DRAM (dynamic RAM), a traditional single-threaded core sits idle for dozens or hundreds of cycles — wasting functional units that are ready to compute.
+
+**Hardware multithreading** gives a single physical core two (or more) architectural register sets (**hardware threads**, e.g. `H0` and `H1`) so the core can keep executing useful work from another thread whenever one stalls.
+
+## Coarse-grained vs. fine-grained multithreading
+
+- **Coarse-grained multithreading**: runs one hardware thread until a long-latency event (like a cache miss) occurs, then switches to another thread. Because the core’s pipeline is full of the first thread’s instructions, switching typically flushes the pipeline, costing several idle cycles (the *coarse flush cost* in the Inputs tab).
+- **Fine-grained multithreading**: switches between ready hardware threads on **every clock cycle** in round-robin fashion. Hardware tags instructions by thread ID so there is no pipeline flush on a switch, hiding both short and long stalls at the expense of slightly slower single-thread latency.
+
+## Simultaneous multithreading (SMT)
+
+Wide superscalar cores can issue multiple independent instructions per cycle, yet a single thread rarely exposes enough instruction-level parallelism to fill every execution slot. <Term id="smt" cap /> (SMT), such as Intel **Hyper-Threading** or AMD’s SMT, lets multiple hardware threads share issue slots **within the same clock cycle** (when both can issue, `H0` takes slot 0 and `H1` slot 1; when only one can, it uses slot 0).
+
+When `H0` stalls on memory, `H1` continues filling the pipeline; when both have compute instructions ready, both issue side by side.
+
+## How the OS scheduler sees hardware threads
+
+Because each hardware thread owns its own program counter and registers, the OS kernel treats each one as an independent **logical CPU**. That creates a two-level scheduling hierarchy:
+
+1. **Software scheduling (OS)**: picks software threads onto logical CPUs (`H0`, `H1`).
+2. **Hardware scheduling (CPU)**: interleaves or dual-issues instructions from `H0` and `H1` inside the single physical core’s pipeline.
+
+Crucially, two SMT siblings share ALUs (arithmetic logic units), branch predictors, and L1/L2 caches — two threads on the same core are **not** 2× faster than one. Modern schedulers (Linux, Windows, macOS) therefore understand CPU topology and spread threads across **idle physical cores first** before co-scheduling onto an SMT sibling (<LessonLink id="multiprocessor-scheduling">multiprocessor scheduling</LessonLink>).
+
+<Note kind="tip" title="Try this">
+Start with **Memory-bound pair**, open the **Compare 4 modes** tab, and see total cycles drop sharply from single-threaded to coarse/fine/SMT. Then switch to **Short stalls + heavy flush overhead** and compare **Coarse-grained** against **Fine-grained**: when stalls are short, the pipeline-flush cycles of each coarse-grained switch erase its gain, while fine-grained switching pays no flush.
+</Note>
+
+## On real systems
+
+- **Intel Hyper-Threading / AMD Zen SMT**: 2-way SMT per physical core, doubling visible logical processors while typically improving throughput by about 15–30% on mixed workloads.
+- **ARM Cortex & Apple Silicon**: often omit SMT on performance/efficiency cores, choosing more physical cores and wider out-of-order windows instead of shared-core threads.
+- **GPUs & specialized throughput cores** (GPU: graphics processing unit): push fine-grained hardware multithreading to extremes, swapping among dozens of resident warps/wavefronts per core with zero switch cost to hide long memory latencies.

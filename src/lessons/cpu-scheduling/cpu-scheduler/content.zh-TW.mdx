@@ -1,0 +1,25 @@
+## 排程器要決定什麼
+
+當有多個行程處於**就緒**狀態時，短程排程器（CPU 排程器）決定下一個由誰使用 CPU。這個選擇背後的概念在<LessonLink id="scheduling-basics">排程基本概念</LessonLink>中說明：CPU–I/O burst cycle（CPU–I/O 爆發週期）、需要做決策的四個時間點、<Term id="preemptive" first />與<Term id="non-preemptive" first />排程的差別，以及<Term id="dispatcher" />的工作。這裡只交代模擬器用到的詞彙：*派送延遲*（dispatch latency）以上方的<strong><Term id="context-switch" first />成本</strong>表示；現代通用作業系統都是可搶占的，這也是核心需要<LessonLink id="race-condition">第三部分「並行」</LessonLink>中同步工具的原因。
+
+## 如何評估一個排程
+
+模擬器會計算<LessonLink id="scheduling-basics">排程基本概念</LessonLink>定義的五項指標：CPU 使用率（CPU utilization）、吞吐量（throughput）、周轉時間（turnaround time）、等待時間（waiting time）與回應時間（response time）。因為這裡每個行程只有一次 CPU burst（CPU 爆發），等待時間就等於周轉時間減去 burst（爆發）長度。注意改善其中一項常會讓另一項變差：循環排程的回應時間很好，但平均周轉時間通常比 SJF（shortest job first，最短工作優先）差。
+
+## 各種演算法
+
+- **FCFS**（first-come, first-served，先到先服務）——FIFO（first in, first out，先進先出）佇列，不可搶占。簡單，但短工作排在長工作後面時要等很久，這就是**護航效應**（convoy effect）。試試第一個範例，再調換順序。
+- **SJF**——先執行下一次 CPU burst 最短的工作。當所有工作同時可得時，在平均等待時間上*可證明是最佳的*（到達時間不同時，它的可搶占版本更好），但下一次 burst 的長度未知，必須預測（見 <LessonLink id="burst-prediction">CPU burst 長度預測</LessonLink> 的指數平均法）。
+- **SRTF**（shortest remaining time first，最短剩餘時間優先）——可搶占的 SJF：新到達的工作若*剩餘*時間更短，就搶占正在執行的工作。
+- **優先權**（priority）——執行優先權最高的工作（本站採用：數字越小越優先），可搶占或不可搶占。SJF 是「優先權 = 預測的 burst 長度」的特例。低優先權工作可能<strong><Term id="starvation" /></strong>（starvation），<strong><Term id="aging" /></strong>（aging）會提高等待中工作的優先權來解決。
+- **RR**（round robin，循環排程）——FCFS 加上<strong><Term id="time-quantum" /></strong>（time quantum）；用完整個配額的工作回到佇列尾端。配額非常大時 RR 就變成 FCFS；配額非常小時，大部分時間都花在 context switch（見 <LessonLink id="quantum-tradeoff">RR 配額取捨</LessonLink>）。
+- **MLQ**（multilevel queue，多層佇列）——分成多個佇列（例如前景互動式用 RR、背景批次用 FCFS），佇列之間採固定優先權。行程永遠留在原本的佇列。
+- **MLFQ**（multilevel feedback queue，多層回饋佇列）——行程可以在佇列之間移動。新工作從最上層開始；用完整個配額代表它是「CPU-bound」，就往下降一層。短的互動式工作在上層就完成了，所以 MLFQ 能在*不知道* burst 長度的情況下近似 SJF。實際的 MLFQ 會累計工作在同一層用掉的所有時間（allotment），不論分成幾段 burst，所以程式無法靠在配額用完前做一次小 I/O 永遠留在最上層。互動式工作不斷到來時，最底層的工作可能飢餓，所以實際的 MLFQ 會定期把所有工作**提升**（priority boost）回最上層，或讓等很久的工作逐步升級（aging）。
+
+<Note kind="tip" title="動手試試">
+載入「**小配額 + 切換成本**」，比較它和同一組行程在 FCFS 下的 CPU 使用率。接著逐步調大時間配額，觀察 context switch 次數如何下降。
+</Note>
+
+## 實際系統
+
+實際的排程器會結合這些概念。Linux 的通用排程器在 2.6.23–6.5 是 <LessonLink id="linux-cfs">CFS</LessonLink>（Completely Fair Scheduler，完全公平排程器），挑選目前獲得最少加權 CPU 時間的任務來執行；自 6.6 起改為 EEVDF（Earliest Eligible Virtual Deadline First，最早合格虛擬截止時間優先），另外為每個任務加上虛擬截止時間（virtual deadline）。Windows 使用 32 個優先權等級，同一等級內採 RR，並對從 I/O 醒來的執行緒暫時提升優先權，精神上就是一種 MLFQ（見 <LessonLink id="scheduler-case-studies">排程實例：Windows 與 Solaris</LessonLink>）。

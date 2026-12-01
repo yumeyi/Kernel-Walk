@@ -1,0 +1,4 @@
+- Three nodes A → B → C. T1 pops once; T2 pops twice and then pushes A back (the allocator reuses A’s memory).
+- A step is one instruction. A CAS (compare-and-swap) compares the head pointer only, or the pointer and its tag when the version-tag option is on; a successful CAS increments the tag.
+- A popped node is marked *freed*. Reading a freed node is allowed (it models stale memory), and the stack is **corrupted** as soon as the head’s chain reaches a freed node or a cycle.
+- Memory reclamation schemes are not simulated; they are described in the text.

@@ -1,0 +1,23 @@
+## More memory, more faults?
+
+It seems obvious that giving a process more frames can only reduce its page faults. For some replacement policies it is **not true**. In 1969 Belady and colleagues showed a reference string on which FIFO (first in, first out) faults 9 times with 3 frames and **10** times with 4: *<Term id="beladys-anomaly" />*. Run the first example, read the *FIFO* row of the table (the red cell marked ▲ is the anomaly), and look at the chart: the FIFO curve goes up where the LRU (least recently used) and OPT curves keep falling.
+
+## Why it happens: memory contents that do not nest
+
+Step through the comparison at the bottom of the stage with FIFO and *k* = 3. After the seventh reference (page 5), the 3-frame memory holds pages 1, 2, 5, but the 4-frame memory holds 2, 3, 4, 5: page 1 is in the *smaller* memory and not in the larger one. The extra frame changed *which* page FIFO considers oldest, so the larger memory is not a superset of the smaller one and can fault on a reference that the smaller memory hits.
+
+## Stack algorithms
+
+A replacement policy is a **stack algorithm** if, after every reference, the set of pages in memory with *n* frames is a subset of the set with *n* + 1 frames (the **inclusion property**). Then a larger memory can only turn faults into hits, so the fault curve never rises: no Belady anomaly. LRU and OPT are stack algorithms because they order pages by a priority (how recently they were used, how soon they will be used) that does not depend on the memory size. FIFO orders them by when they entered *this* memory, which does depend on it.
+
+<Note kind="tip" title="Try this">
+Switch the policy to LRU and OPT and step through Belady’s string with *k* = 3: the red marker never appears. Then press *Find a string with an anomaly* in the Inputs tab to search random strings, and look at the *Experiment* tab: anomalies are rare in random strings (only a fraction of a percent for FIFO), but never occur for LRU and OPT.
+</Note>
+
+## Practical meaning
+
+Belady’s anomaly is a warning about the policy, not a common event: on typical programs FIFO simply does worse than LRU. Policies that approximate LRU with reference bits (<LessonLink id="page-replacement">Page Replacement</LessonLink>) inherit some of its good behavior, but not all: second-chance (clock) replacement keeps FIFO’s arrival order and is not a stack algorithm, so it can show the anomaly too. The stack property also lets one pass over the reference string give the fault count for every memory size at once (Mattson et al., 1970, “stack processing”).
+
+## On real systems
+
+Real kernels do not use pure FIFO or pure LRU: Linux approximates LRU with active and inactive lists and reference bits (and, optionally, the multi-generational LRU since 6.1); see <LessonLink id="page-replacement" />. The anomaly matters mostly as a design lesson: a policy that can degrade when given more resources is hard to tune and to reason about. Caches with FIFO or round-robin replacement can show the same anomaly, and the stack property is the basis of miss-ratio curves, which are used to size caches and memory.

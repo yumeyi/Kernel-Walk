@@ -1,0 +1,3 @@
+- The value follows the textbook definition and can be negative while threads sleep. POSIX semaphores (`sem_init`, `sem_wait`, `sem_post`) keep the value non-negative, and `sem_getvalue` may return either 0 or a negative count of waiters (it is unspecified).
+- Waiters are woken in FIFO (first in, first out) order. A semaphore only guarantees *some* waiter is woken, so real systems may differ.
+- When a thread is woken, its `wait` has already completed, so it continues after the call.

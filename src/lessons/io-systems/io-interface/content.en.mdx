@@ -1,0 +1,36 @@
+## Uniform abstractions for diverse hardware
+
+In <LessonLink id="io-hardware" /> and <LessonLink id="io-methods" />, every device had its own controller registers and bus protocol. If applications had to program each model differently, software would break with every hardware upgrade. Operating systems solve this with a layered architecture: **<Term id="device-driver" first />s** hide hardware quirks behind standard kernel interfaces, exposing a small set of uniform abstractions to user space through <Term id="system-call" />s:
+
+| Device class | Access pattern | Typical interface | Examples |
+|---|---|---|---|
+| **<Term id="block-device" first cap />** | Random-access fixed-size blocks | `open`, `read`, `write`, `lseek`, `mmap` | HDD (hard disk drive), SSD (solid-state drive) on NVMe (Non-Volatile Memory Express), USB flash |
+| **<Term id="character-device" first cap />** | Sequential byte stream (usually not seekable) | `open`, `read`, `write`, `get`/`put` | Keyboard, serial port, terminal |
+| **Network device** | Connection or datagram packets | `socket`, `bind`, `connect`, `send`, `recv` | Ethernet NIC (network interface card), Wi-Fi adapter |
+| **Clocks & timers** | Current time, alarms, periodic ticks | `clock_gettime`, `timerfd`, `setitimer` | RTC (real-time clock), HPET (High Precision Event Timer), APIC (Advanced Programmable Interrupt Controller) timer |
+
+When a device needs an operation outside `read()` or `write()`—such as ejecting media, setting serial baud rate, or querying disk geometry — UNIX-like kernels provide an escape-hatch system call called `ioctl()` (I/O control), taking a file descriptor, a command code, and an untyped argument pointer.
+
+## Blocking, non-blocking, and asynchronous I/O
+
+Even with a uniform `read()` call, timing differs drastically across three execution models. Every read actually has **two** kernel phases: waiting for the device to produce data (the *device wait time*), and copying that data from kernel space into the user buffer (the *kernel/user copy time*).
+
+- **<Term id="blocking-io" first cap />** (the default): if data is not ready, the kernel puts the thread to sleep on a wait queue. The thread resumes only after both the device wait and the kernel-to-user copy complete, so application work cannot overlap either phase.
+- **<Term id="nonblocking-io" first cap />** (`O_NONBLOCK`): if data is not ready, `read()` returns `-1` with `errno = EAGAIN` (or `EWOULDBLOCK`) immediately, letting the thread run other work slices in between. However, calling `read()` in a blind loop wastes system calls (`EAGAIN` traps), and once data is ready the final `read()` still pauses the thread during `copy_to_user()`. Note that on POSIX and Linux, `O_NONBLOCK` applies to sockets, pipes, and character devices, whereas regular disk file `read()` still blocks on page-cache misses — one reason true async APIs like `io_uring` matter for storage.
+- **<Term id="asynchronous-io" first cap />** (`aio_read` / `io_uring`): the application submits a request and returns right away. The kernel and DMA (direct memory access) perform **both** the device wait and the copy into the registered user buffer in the background, notifying the application only once the bytes have landed.
+
+## Vectored (scatter-gather) I/O
+
+Real applications often assemble messages from non-contiguous buffers — an HTTP header, a JSON metadata slice, and a payload. Writing them with *K* separate `write()` calls pays *K* system-call traps and risks another thread interleaving bytes in between.
+
+**<Term id="vectored-io" first cap />** (`readv()` and `writev()`) accepts an array of `struct iovec` descriptors (`{ iov_base, iov_len }`) in a **single** system call. The kernel gathers the scattered buffers directly into one contiguous transfer without forcing user space to allocate and copy into a temporary staging buffer, cutting system calls from *K* to 1 and preserving atomicity on regular files.
+
+<Note kind="tip" title="Try this">
+Start with **Classic socket overlap** and inspect how **Async** overlaps all `12 ms` of other application work while **Blocking** finishes in `27 ms`. Next, switch to **Non-blocking spin trap** (other app work = 0, work slice between polls = 1) to see blind `O_NONBLOCK` polling waste 6 `EAGAIN` syscalls and finish *slower* (`15 ms`) than Blocking (`13 ms`). Finally, switch the mode tab to **Vectored (writev)** on **High syscall cost & 6 buffers**.
+</Note>
+
+## On real systems
+
+- **Event multiplexing (`epoll` since Linux 2.5.44 / 2.6, `kqueue` on BSD/macOS)**: Network servers mark sockets `O_NONBLOCK` (see <LessonLink id="sockets" />) and sleep inside `epoll_wait()` until the kernel reports which descriptors are readable or writable, eliminating wasted `EAGAIN` loops.
+- **`io_uring` (since Linux 5.1) and Windows IOCP**: Classic POSIX `aio_*` had scalability limits and often used user-space worker threads in glibc. Modern Linux `io_uring` uses shared lockless submission and completion ring buffers between user space and kernel to achieve true asynchronous I/O for both storage and sockets, akin to Windows Overlapped I/O with I/O Completion Ports (IOCP).
+- **Scatter-gather down to hardware**: `readv()`/`writev()` (standardized in POSIX.1-2001) often pass `struct iovec` chains straight through the <LessonLink id="kernel-io-subsystem" /> into scatter-gather DMA descriptors, avoiding extra copies (covered in <LessonLink id="io-performance" />).

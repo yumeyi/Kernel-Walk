@@ -1,0 +1,27 @@
+## A pyramid of speed and size
+
+Storage comes in levels. Going down — registers, caches, main memory, SSD (solid-state drive), hard disk — each level is **bigger, cheaper per byte and slower** than the one above. Going up, it is the opposite. The network round trips on the latency ladder are not a storage level: a data-center network is faster than a hard disk, but reaching remote data costs far more than reaching local data of the same kind. The art of system design is making the whole stack look as fast as the top and as large as the bottom.
+
+Open the **Latency ladder** tab and switch to **1 ns = 1 second**. If an L1 cache hit took a second, main memory would take about a minute, an NVMe (Non-Volatile Memory Express) SSD read about a day, a hard-disk access (seek plus rotation) about three months and a network round trip between continents about five years. That is why one disk access costs millions of instructions, and why the OS goes to great lengths to avoid them (<LessonLink id="io-performance">I/O Performance</LessonLink>, <LessonLink id="fs-performance">File-System Caching</LessonLink>).
+
+## Caching
+
+**Caching** keeps a copy of data in a faster level. The next access finds it there — a **hit** — or does not — a **miss** and goes down a level. The average memory access time (AMAT) is
+
+AMAT = hit time + miss rate × miss penalty,
+
+where the miss penalty is the *extra* time a miss costs, beyond the hit time. So even a few percent of misses to a slow level dominate the average. Caches work because programs show **locality**: data used recently is likely to be used again (*temporal*), and data near it will be used soon (*spatial*). Run the two read patterns in the simulator: a pattern with reuse serves half its accesses from L1, some of the rest from L2 and only a few from memory; a scan without reuse gets no hits at all (each letter is one cache block; on real hardware a sequential scan still hits inside each block and is helped by prefetching — what it lacks is reuse of a block).
+
+Caching appears at every level — CPU caches, the TLB (translation look-aside buffer; see <LessonLink id="tlb">TLB</LessonLink>), the OS buffer cache, browser and CDN (content delivery network) caches — all the same idea with different sizes and policies, often LRU (least recently used; see <LessonLink id="page-replacement">Page Replacement</LessonLink>).
+
+## The price: keeping copies consistent
+
+Now there are **several copies** of the same data. On a **write-back** cache a write changes only the top copy and marks it *dirty*; the lower levels stay **stale** until the block is evicted. Run **Writes: copies become stale** and watch the “≠” marks. With one CPU the hierarchy hides this (reads always find the newest copy first). With several CPUs, or a device that reads memory by DMA (direct memory access), a stale copy can be read by someone who cannot see the dirty one — so hardware coherence protocols or explicit flushes are needed (<LessonLink id="multiprocessor-architecture">Multiprocessor Architecture</LessonLink>).
+
+<Note kind="tip" title="Try this">
+Compare the average access time of the first two patterns at the end of each run. The data are the same size; only the reuse differs.
+</Note>
+
+## On real systems
+
+Typical figures: registers ≈ 0.3 ns; L1/L2 SRAM (static RAM) ≈ 1–4 ns; L3 ≈ 10–20 ns; DRAM (dynamic RAM) ≈ 60–100 ns; NVMe SSD ≈ 50–100 µs; hard disk ≈ 5–10 ms. These are orders of magnitude, not specifications, and older textbooks quote numbers from earlier hardware. The simulator uses 1, 4 and 100 time units for its levels.

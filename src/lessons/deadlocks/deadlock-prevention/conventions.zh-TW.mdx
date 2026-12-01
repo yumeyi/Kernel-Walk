@@ -1,0 +1,4 @@
+- 邊 x → y 表示某個執行緒在已持有 x 的情況下取得 y。鎖會一直持有到執行緒結束。
+- 全域順序採用字母順序（a < b < c < d）。
+- 圖顯示的是*潛在*的死結：有環代表存在倒楣的交錯順序，而不是每次都會發生。
+- 這裡把「trylock 失敗就放掉手上的鎖」歸為打破*持有並等待*：執行緒持有鎖時從不等待。Arpaci-Dusseau 的 *Operating Systems: Three Easy Pieces* 第 32 章與 Silberschatz 等人的 *Operating System Concepts* 第 10 版 §8.5.3 則把同一個協定歸在*不可搶占*：執行緒自己搶占（放棄）手上的鎖。

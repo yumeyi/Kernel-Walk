@@ -1,0 +1,35 @@
+## Giving a program only what it needs
+
+<LessonLink id="protection-principles" /> argued for least privilege; <LessonLink id="protection-domains" /> showed that on UNIX the all-powerful domain is “uid 0”, and that setuid programs borrow it wholesale. A **sandbox** is the practical answer: run code in an environment where whatever it does — by design or because an attacker took it over — can only reach a small, chosen set of resources. Linux builds sandboxes from several independent mechanisms. Look at each one in the explorer.
+
+## Capabilities: splitting root
+
+Linux divides root’s authority into about forty **capabilities** such as `CAP_NET_BIND_SERVICE` (low ports), `CAP_NET_RAW` (raw sockets), `CAP_CHOWN` or `CAP_DAC_OVERRIDE` (ignore file permissions). A process receives only the ones it needs; dropping the others means even a hijacked root process cannot, say, mount a file system or change file owners. Open **Capabilities** in the explorer and compare the narrow ones with `CAP_SYS_ADMIN`, which became a catch-all and is nearly as strong as root.
+
+These are not the object capabilities of <LessonLink id="access-matrix-implementation" />. A Linux capability says *what kind of operation* a thread may perform; it does not name an object.
+
+## seccomp: filtering system calls
+
+Every system call is a doorway into the kernel (<LessonLink id="system-call-path" />), and every kernel bug is reachable through some doorway. **<Term id="seccomp" />** lets a process promise to use only a small set of them. In filter mode a BPF (Berkeley Packet Filter) program checks the call number and arguments and returns a verdict: allow, fail with an error, send a signal, kill. Filters can be added but never removed, and children inherit them. Because a filter sees only registers, it cannot judge file paths: an `open()` argument is a pointer into user memory, which the filter may not follow, and the string could change after the check anyway (a time-of-check-to-time-of-use race). Another layer must do that.
+
+| Question | Mechanism |
+|---|---|
+| Which privileged operations? | capabilities |
+| Which system calls? | seccomp |
+| Which objects (paths, sockets)? | security modules, mount namespaces |
+| What can it see? | namespaces |
+| How much can it use? | cgroups |
+
+## Layers
+
+The third question, *which objects*, belongs to **Linux Security Modules**: hooks inside the kernel that run after the normal permission check and can only deny more. SELinux and AppArmor apply an administrator’s mandatory policy (<LessonLink id="rbac-mac" />); Landlock lets an unprivileged program restrict its own file access. Open **Security modules** under the layers to compare them.
+
+No single layer is enough. A container (<LessonLink id="containers" />) is a *recipe* combining namespaces, cgroups, a reduced capability set, a seccomp filter and a security-module profile, while sharing the host kernel. Open **Layers of a sandbox** to see what each layer contributes and why a virtual machine is a harder boundary.
+
+<Note kind="tip" title="Try this">
+Use the **Questions** tab: start with port 80, then the allowlist question, and end with the container question — they trace the path from “which privilege?” to “which isolation?”.
+</Note>
+
+## On real systems
+
+Chrome and Firefox run their renderers in sandboxed processes with namespaces, seccomp-bpf and a very small capability set. `systemd` offers the same tools as unit options (`CapabilityBoundingSet=`, `NoNewPrivileges=`, `SystemCallFilter=`, `PrivateTmp=`). OpenBSD’s `pledge()` and `unveil()`, FreeBSD’s Capsicum and macOS’s App Sandbox reach the same goal with different interfaces. Linux capabilities and seccomp are available since 2.2 and 2.6.12 respectively, with seccomp-bpf since 3.5.

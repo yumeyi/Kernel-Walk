@@ -1,0 +1,24 @@
+## Where is the free space?
+
+When a file grows, the file system must find unused blocks — fast, and without losing track of them. The free-space manager records which blocks are free so the <LessonLink id="allocation-methods">allocation method</LessonLink> can claim them, and gets them back when files are deleted. The simulator takes the same disk and the same request (“give me *n* blocks”) and shows what each structure has to do.
+
+## Four structures
+
+- **Bit vector (bitmap).** One bit per block: 1 = used, 0 = free. Finding a free block means scanning for a 0 (and whole words that are all 1s can be skipped); finding *contiguous* space is easy, and most systems cache the map. Its size is *blocks* ÷ 8 bytes: 512 MiB for a 16 TiB disk with 4 KiB blocks — see the **Bitmap size** tab.
+- **Linked list.** Each free block holds the number of the next free block; only the head pointer lives in memory. No extra space is spent, but every allocation reads a block, and walking the list for many blocks is slow I/O.
+- **Grouping.** The first free block stores the addresses of *G* other free blocks (here *G* = 4); the last of these is the next index block. One read yields many addresses.
+- **Counting.** Free space is kept as (first block, number of contiguous free blocks). Because blocks are usually allocated and freed in runs, the list stays short — the same idea as <LessonLink id="allocation-methods">extents</LessonLink>. Keep the list in a balanced tree to find runs fast.
+
+<Note kind="tip" title="Try this">
+Run **Fragmented disk, allocate 10** on all four structures and compare the cost on the **Cost comparison** tab. Then try **Nearly full** to see the allocation fail.
+</Note>
+
+## Details that matter
+
+- **Locality.** Where a new block is taken from affects later read speed. A bitmap lets the allocator choose blocks near the file’s existing ones (ext4 does this per *block group*).
+- **Crash safety.** The map and the file metadata must agree; a crash between updating them leaves blocks leaked or doubly allocated (see <LessonLink id="journaling">Consistency and Recovery</LessonLink>).
+- **SSDs and TRIM.** When a block is freed the file system can tell an SSD (solid-state drive; `TRIM`/`discard`) that its contents are no longer needed, helping the drive’s garbage collection (<LessonLink id="nvm-ssd">SSDs and Flash Translation</LessonLink>).
+
+## On real systems
+
+ext4 uses per-block-group bitmaps; XFS uses B-trees of free extents (the counting idea); Btrfs’s extent tree records allocated extents, and a separate free-space tree indexes the holes between them; ZFS uses space maps (logs of allocations and frees). The linked free list and grouping belong to older UNIX file systems, and in FAT (File Allocation Table) the table doubles as the free-space record (a free cluster has the value 0).

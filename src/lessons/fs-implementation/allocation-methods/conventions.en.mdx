@@ -1,0 +1,6 @@
+- 32 blocks in an 8 × 4 grid. Blocks of linked/FAT/indexed files are taken lowest-number first. A contiguous file uses the first free run that is long enough (first fit). If it cannot grow in place it is moved: its own blocks count as free during that first-fit search, so the new place may overlap the old one.
+- *Extent*: one run if possible; otherwise the longest free runs first. Growing a file by *n* blocks uses the *n* blocks directly behind its last block only if all of them are free; otherwise it takes the lowest-numbered free blocks.
+- *FAT* (File Allocation Table) reserves the first two blocks for the table and keeps the table in memory, so pointer hops cost no disk access.
+- *Linked*: the pointer is stored inside each block, so reading block *k* costs *k* + 1 accesses. The simulator ignores the few bytes that the pointer takes from every block.
+- *Indexed*: one index block per file holding up to 10 pointers, never cached.
+- A read counts disk accesses only; caches (the buffer cache, see <LessonLink id="fs-performance">File System Performance</LessonLink>) are ignored.

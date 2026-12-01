@@ -1,0 +1,4 @@
+- Times are in milliseconds (an abstract time unit in the simulators).
+- Dispatch latency is counted as waiting time of the process that is being dispatched, since that process is ready but not running.
+- “Response time” is measured until the process *first starts running on the CPU* (dispatch latency included); some books measure to the first output instead.
+- Lower or higher priority numbers: each lesson states which convention it uses; in this lesson’s code a smaller `prio` means a higher priority (as in the Linux kernel).

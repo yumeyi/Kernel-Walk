@@ -1,0 +1,24 @@
+## 為什麼 page table 同時也是守衛
+
+每次記憶體存取本來就要經過 <Term id="page-table" first />，所以硬體可以順便檢查權限（見 <LessonLink id="paging-translation">Paging 位址轉換</LessonLink>），不必付出額外成本。依序有三道檢查：
+
+1. Page-table length register（頁表長度暫存器，**PTLR**）。行程很少用滿整個位址空間（address space）。PTLR 記錄使用中的項目數；page number 大於或等於它，就是*位址錯誤*（addressing error），連項目都不會讀。
+2. **有效位元**（valid bit）。位元為 0 代表該 <Term id="page" first /> 沒有映射到 <Term id="frame" first />：可能是非法參照，也可能是合法但尚未載入記憶體的 page（<LessonLink id="demand-paging">Demand paging</LessonLink>）。無論哪種，硬體都發出 **<Term id="page-fault" first />**，交給作業系統判斷。
+3. **權限位元**。每個項目標示該 page 能不能讀、寫、執行。存取種類不被允許時，發出**保護錯誤**（protection fault；在真實 CPU 上是標記為保護違規的 page fault）。
+
+保護以 page 與行程為單位，所以同一個 frame 對某個行程可以是唯讀，對另一個行程卻可寫。
+
+## 共享
+
+page table 屬於行程，frame 屬於整台機器。兩張 page table 只要含有相同的 frame number，兩個行程看到的就是同樣的位元組。
+
+- **共享程式碼**。執行期間不會被修改的程式（*可重入*（reentrant）或*純*（pure）程式碼）可以被所有執行它的行程以唯讀與可執行的方式映射。編輯器或 C 函式庫（library）只需要一份副本，就能服務所有行程，位址可以相同也可以不同（位址不同時需要位置無關程式碼）。各行程的資料放在各自的私有 frame。
+- **共享記憶體**。兩個行程可以用寫入權限映射同樣的 frame 來通訊（<LessonLink id="shared-memory">共享記憶體</LessonLink>）。一方寫入，另一方立刻看得到，所以需要同步。
+
+<Note kind="tip" title="動手試試">
+載入「共享程式碼 page」並走過前四次存取：A 與 B 都在位址 20 執行，frame 清單會把 frame 1 標為*共享*。接著載入「各種 trap」，先自己判斷六次存取各是什麼原因，再逐步驗證。最後載入「共享可寫記憶體」：B 寫入自己的 page 1，A 透過自己的 page 1 讀到同樣的位元組（兩邊的 page number 只是剛好相同，重點是 frame number）。
+</Note>
+
+## 實際系統
+
+在 x86-64 上，存在的 page 一定可讀；項目只有*讀／寫*位元與*禁止執行*（NX）位元，因此沒有「只可寫」，而只可執行需要保護金鑰（protection keys）等額外功能。RISC-V 的項目有獨立的 R、W、X 位元（只可寫入是保留組合），ARM64 則以唯讀／可讀寫加上獨立的禁止執行位元來編碼。在 x86-64，兩種情況是同一個 page fault 例外（#PF），錯誤碼的第 0 位元（P）告訴核心是 page 不存在，還是存取違反保護；ARM64 則是同一種 abort 例外，在 fault status code 中分別回報 translation fault 或 permission fault。Linux 對行程回報未映射的存取與權限違規時都是 `SIGSEGV`（訊號的 `si_code` 仍會標明是 `SEGV_MAPERR` 還是 `SEGV_ACCERR`），但核心的錯誤處理常式會區分兩者（缺少的 page 可能是合法的，例如需要成長的 stack（堆疊））。*W^X* 政策（page 不能同時可寫與可執行）就是建立在這些位元之上。真實的 page table 還有使用者／管理者（user/supervisor）位元，防止使用者程式碼碰到核心的 page；正因如此，核心可以映射在每個位址空間的頂端，system call（系統呼叫）通常不必切換 page table。最後，現代 MMU（memory-management unit，記憶體管理單元）並沒有 PTLR：多層 page table（<LessonLink id="hierarchical-paging">Hierarchical page table</LessonLink>）以上層的「不存在」項目涵蓋未使用的位址空間，所以 PTLR 主要是教科書中針對單層 page table 的設計。

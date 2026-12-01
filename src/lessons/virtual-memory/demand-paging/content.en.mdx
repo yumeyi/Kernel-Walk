@@ -1,0 +1,33 @@
+## Load a page only when it is needed
+
+Most of a program’s pages are rarely or never used: error handlers, unused features, the far end of a large array. **Demand paging** therefore loads a page into memory only when it is first referenced. The address space may be larger than physical memory, and a program starts running after a handful of pages instead of waiting for all of it to load. Starting a process with *no* pages in memory is called **pure demand paging**; its first instruction already faults.
+
+The page table gets one more job. The **valid bit** (v/i) of an entry says whether the page is in a frame. When the bit is 0 the hardware cannot tell *why*: the page may be legal but still on disk, or it may not belong to the process at all. That decision is left to the operating system.
+
+## The page-fault path
+
+When the MMU (memory-management unit) meets an entry with valid bit 0 it raises a <Term id="page-fault" first />, a trap into the kernel. The handler then:
+
+1. **Checks legality** in the process’s own records (not in the hardware page table). An illegal reference terminates the process.
+2. **Finds a frame.** It takes one from the free-frame list; if none is free, it picks a **victim** (<LessonLink id="page-replacement">Page Replacement</LessonLink>), writes the victim to disk first if it is dirty, and marks the victim’s entry invalid.
+3. **Reads the page** from its place on disk into the frame. The process is blocked for the duration of each disk transfer (the victim’s write-back, if any, and the read), and the scheduler runs something else. When the disk interrupt arrives the process becomes ready again and waits for the CPU.
+4. **Updates the page table:** frame number, valid bit 1.
+5. **Restarts the instruction** that faulted. It runs again from the beginning and now succeeds.
+
+Step through the four scenarios and watch the mode, the process state and the counters.
+
+<Note kind="tip" title="Try this">
+Compare *Fault, free frame available* with *Fault, memory full*: the second needs an extra step to find a victim and a disk write of the dirty page, which means two disk transfers instead of one. Then run *Pure demand paging* and count the faults; the last reference hits because page 0 is already in memory.
+</Note>
+
+## Restarting is harder than it sounds
+
+The instruction must be restartable as if nothing had happened. Most instructions touch few pages and fault before they change any state, so restarting is trivial. Two kinds of instruction are the hard case: those that modify several locations (a block move whose source and destination may overlap), and those with side effects before the fault (auto-increment or auto-decrement addressing changes a register). The hardware either checks that all the pages are present before it starts, or keeps enough information to undo the partial work.
+
+## The cost
+
+A fault costs milliseconds of disk time on a hard disk and tens of microseconds even on an SSD (solid-state drive), still hundreds of times a memory access of roughly 100 ns, so even a tiny fault rate slows the program down enormously. <LessonLink id="paging-performance" /> quantifies this. Demand paging works because programs show *locality*: they use a small set of pages at a time, so after the first faults most references hit.
+
+## On real systems
+
+On Linux a fault on a page that is legal but not present is a *major* fault when it needs disk I/O, and a *minor* fault when it is served without it: the page is found in the page cache or swap cache, or a fresh zero-filled page is allocated. An access outside every mapped region, or with the wrong permission, delivers `SIGSEGV`. Executables are not loaded all at once: the kernel maps them and faults the pages in on demand. Dirty pages backed by a file or by swap space are written back before the frame is reused. For swap space in detail see <LessonLink id="swap-space" />.

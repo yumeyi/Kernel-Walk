@@ -1,0 +1,41 @@
+## 算算位元
+
+一個 <Term id="paging" first /> 設計只由幾個數字決定：邏輯（虛擬）位址寬度 *m*、實體位址寬度 *r*、page size 2<sup>*n*</sup> 位元組，以及一個 <Term id="page-table-entry" first /> 的大小 *e*。（符號沿用 <LessonLink id="paging-translation">Paging 位址轉換</LessonLink>：*m* 是邏輯位址寬度、*n* 是位移量位元數；*r* 是本課新增的。）本課的大小一律使用二進位單位：1 KB = 1,024 位元組。其他都由它們推得：
+
+- **位移量**有 *n* 位元（用來選出 <Term id="page" first /> 或 <Term id="frame" first /> 內的一個位元組）；
+- **page number** 有 *m* − *n* 位元，所以共有 2<sup>*m*−*n*</sup> 個 <Term id="virtual-page" first />；
+- **frame number** 有 *r* − *n* 位元，所以實體記憶體（physical memory）有 2<sup>*r*−*n*</sup> 個 frame。實際的例子是啟用大型實體位址擴充（LPAE）的 ARMv7-A：32 位元虛擬位址（virtual address）、40 位元實體位址、4 KB page，會得到 20 + 12 與 28 + 12 位元、2<sup>20</sup> 個 page 與 2<sup>28</sup> 個 frame。
+
+page-table entry 必須同時放得下 frame number *以及*有效位元（valid bit）、保護位元（protection bit）、參照位元（accessed bit）與修改位元（dirty bit），所以 *e* × 8 要比 *r* − *n* 多出十幾個位元。計算器會顯示剩下的位元數：少於 8 位元時變成琥珀色，連 frame number 都放不進去時變紅。可以試試 52 位元實體位址的範例搭配 4 位元組的項目。
+
+## 單層 page table 有多大？
+
+單層 <Term id="page-table" first /> 為每個 virtual page 準備一個項目：2<sup>*m*−*n*</sup> × *e* 位元組，**不管這些 page 有沒有被使用**。當 *m* = 32、4 KB page、4 位元組項目時，就是 2<sup>20</sup> × 4 = **每個行程 4 MB**，光是這張表就占 1,024 個 frame。當 *m* = 48、項目 8 位元組時則是 **512 GB**。把 page size 加倍可以讓表縮小一半，但對 64 位元位址空間（address space），單層表無論用什麼合理的 page size 都不可行。這就是 <LessonLink id="hierarchical-paging">Hierarchical page table</LessonLink> 的動機：只為正在使用的區域配置存放 page table 的 page。
+
+## Page size 的取捨
+
+考慮一個大小為 *s* 位元組的行程。有兩項成本取決於 page size *P*：
+
+- **Page table 空間**。行程大約用 *s* / *P* 個 page，所以項目占 *s* × *e* / *P* 位元組。page 越大，項目越少。
+- **<Term id="internal-fragmentation" first />**。最後一個 page 平均有一半是空的，所以約浪費 *P* / 2 位元組。page 越大，浪費越多。
+
+兩者之和 *s*·*e*/*P* + *P*/2 在 **P = √(2·*s*·*e*)** 時最小。當 *s* = 2 MB、*e* = 4 位元組時，正好是 4 KB。拖曳 page size 滑桿，或直接點圖表，看總 overhead（額外負擔）如何沿著 U 形曲線移動。
+
+這個模型刻意保持簡單。它假設行程橫跨許多 page（*s* ≫ *P*）、單層表中每個使用到的 page 一個項目，且只有最後一個 page 是半空的；它忽略 hierarchical page table（階層式頁表）的 overhead、shared page，也忽略真實程式有好幾個分開的區域（程式碼、heap（堆積）、stack（堆疊）），每一塊都有自己的最後一個 page。當 page 比整個行程還大時，計算器會改用單一 page 的精確數字（一個項目、浪費 *P* − *s* 位元組）。
+
+<Note kind="tip" title="動手試試">
+選擇「*用 1 GB 的 page 放一個 64 KB 的行程*」範例。page table 很小，但行程占了一個 1 GB 的 page，幾乎全部浪費。接著把行程大小調大，看浪費的相對比例如何縮小。
+</Note>
+
+## 其他因素
+
+overhead 公式並不是全部：
+
+- **磁碟與 SSD（solid-state drive，固態硬碟）傳輸**。讀一個較大的 page 只需付一次每次請求的 overhead（硬碟是 seek（尋軌）與旋轉延遲，SSD 是命令延遲）再加上一段長傳輸；把同樣的位元組拆成許多較小的 page 讀，這份 overhead 要付很多次。這對較大的 page 有利。
+- **<Term id="page-fault" first />**。程式的<Term id="locality" first />好時，較大的 page 每次錯誤帶進更多有用的資料；區域性差時，則帶進更多沒用的資料。
+- **TLB 涵蓋範圍**。<Term id="tlb" first also="TLB" />能涵蓋（項目數 × page size）位元組。page 越大，TLB 未命中越少（見<LessonLink id="tlb">TLB 與有效存取時間</LessonLink>）。
+- **記憶體使用**。較小的 page 讓記憶體配置更精細；用較大的 page 時，只要有一個位元組常被用到，整個 page 就得留在記憶體裡。
+
+## 實際系統
+
+x86-64 與大多數 Linux 系統預設使用 **4 KB** page，並可選用 2 MB 與 1 GB 的 <Term id="huge-page" first />，主要用來擴大 TLB 涵蓋範圍；作業系統如何提供它們，見 <LessonLink id="vm-considerations" />。ARM64 支援 4、16 或 64 KB 的粒度（granule）；Apple 的 M 系列系統使用 16 KB page，部分 ARM 伺服器用的 Linux 發行版使用 64 KB。歷史上的系統使用小得多的 page：VAX 的硬體 page 為 512 位元組（BSD 把它們兩兩併成 1 KB 的叢集），這符合公式：當時記憶體小，行程也小。

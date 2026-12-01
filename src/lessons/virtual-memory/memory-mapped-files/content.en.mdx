@@ -1,0 +1,38 @@
+## Treating a file as memory
+
+Normally a program reaches a file through <Term id="system-call" />s: `read()` copies bytes from the kernel into a buffer, `write()` copies them back. **Memory mapping** offers another route. `mmap()` makes a range of the address space *stand for* the file. Afterwards the program uses ordinary loads and stores (`p[i]`), and the kernel moves data in the background with the machinery you saw in <LessonLink id="demand-paging" />.
+
+The call itself does almost nothing: it records a region. No page is read and no page-table entry is filled in. Pages arrive **on demand**:
+
+1. The first access to a page causes a <Term id="page-fault" />. The kernel looks the page up in the **<Term id="page-cache" />**, the single in-memory copy of each file page that the whole system shares.
+2. If it is missing, the kernel reads it from disk, a **major** fault: milliseconds on a hard disk, tens of microseconds on an SSD (solid-state drive). If it is already cached, only the page-table entry must be filled in (a **minor** fault, microseconds).
+3. The access restarts and from then on is a plain memory access: no system call, no copy.
+
+## Shared and private mappings
+
+- **MAP_SHARED**: the entry points straight at the page-cache frame. A store changes the cached page, so every process that maps the file sees it immediately, and the change eventually reaches the file. This is also how two processes can communicate through a mapped file (compare <LessonLink id="shared-memory" />).
+- **MAP_PRIVATE**: reads see the cache frame, but the first store triggers **<Term id="copy-on-write" />** (the same mechanism as in <LessonLink id="copy-on-write" />). The writer gets a private copy; the file and other processes never see it. Loaders use this for the data segment of an executable.
+
+Updates to a shared mapping are written back lazily. The kernel marks a page **dirty** (it learns about the first store by mapping clean pages read-only and handling the write-protection fault) and flushes dirty pages later; `msync()` with `MS_SYNC` forces it and waits, while `MS_ASYNC` only schedules the write (a no-op on Linux since 2.6.19). After a flush the page is protected again so the next store re-marks it. `munmap()` drops the mapping but does not by itself guarantee the data is on disk.
+
+<Note kind="tip" title="Try this">
+Run “Shared mapping” and watch B’s store at the end: after `msync` the page is clean and write-protected, so the store faults again. Then run “Private mapping” and follow what B and A see on page 2. Finally compare “read() twice versus touching a mapped page twice”: count the system calls and buffer copies.
+</Note>
+
+## Compared with read() and write()
+
+| | `read()` / `write()` | `mmap()` |
+|---|---|---|
+| each access | system call + copy through a user buffer | plain memory access once mapped |
+| first touch | one syscall (with possible disk read) | a page fault (with possible disk read) |
+| sharing | through the file | through the same frames, zero copy |
+| good for | sequential streams, small or one-off reads | random access, large files read many times, shared data |
+
+Both paths use the **same page cache**, so they stay consistent: data written with `write()` is visible through a mapping immediately (try “write() is visible through a mapping”). Mapping is not always faster: for a small file read once, the `mmap()` and `munmap()` calls, the page faults and the TLB (translation look-aside buffer) invalidation on unmap can cost more than one `read()`, and I/O errors surface as signals (`SIGBUS`) instead of return codes.
+
+## Details to remember
+
+- The file offset passed to `mmap()` must be a multiple of the page size and the returned address is page-aligned; the file is accessed in whole pages. The part of the last page beyond the end of the file reads as zeros.
+- POSIX leaves it unspecified whether a `MAP_PRIVATE` mapping sees changes made to the file after `mmap()`. Linux shows them for every page the process has not yet written (the entry still points at the shared cache page), which the “Private mapping” example demonstrates; once the process stores to a page, it keeps its own copy.
+- If the file is truncated while mapped, touching the missing part raises `SIGBUS`.
+- In Windows, the same idea is called a *file mapping object* (`CreateFileMapping`, `MapViewOfFile`). Shared libraries and executables are mapped in all common systems, so their pages are shared too.

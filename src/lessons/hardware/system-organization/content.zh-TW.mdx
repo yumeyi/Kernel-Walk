@@ -1,0 +1,23 @@
+## 各個零件
+
+一台通用電腦有一個或多個 **CPU**，以及多個**裝置控制器**（device controller），它們經由共同的**匯流排**（bus）連接到**共用的主記憶體**（main memory）。CPU 旁邊有一塊小而快的**快取**。CPU 與各控制器（controller）可以同時運作、競爭記憶體週期，並由記憶體控制器負責仲裁。
+
+每個**裝置控制器**負責一類裝置（磁碟、網路卡、USB 集線器）。它有幾個驅動程式可以讀寫的**暫存器**（register），以及一個用來收集資料的**區域緩衝區**（buffer）。控制器在裝置與主記憶體之間搬運資料；作業系統的**裝置驅動程式**（device driver）與控制器溝通，並讓作業系統其他部分有一致的看法（見 <LessonLink id="io-hardware">I/O 硬體</LessonLink>）。
+
+## 跟著一次記憶體載入
+
+逐步執行「記憶體載入」。CPU 先查快取；未命中時，位址經匯流排送到記憶體控制器，RAM 經匯流排回應，整條 cache line（快取行）填入快取。這條路徑就是快取如此重要的原因（<LessonLink id="storage-hierarchy">儲存階層</LessonLink>）。
+
+## 跟著一次裝置讀取
+
+接著逐步執行「裝置讀取（CPU 複製）」。驅動程式寫入控制器的暫存器來設定它，這是一般的 store，要歸功於**記憶體映射 I/O**（memory-mapped I/O）。CPU 去做別的事時，控制器自己工作，把資料收集在緩衝區中，再發出**中斷**（<LessonLink id="interrupts">中斷</LessonLink>）。<Term id="isr" first />接著把資料複製進記憶體。對大量傳輸而言，這種複製讓 CPU 很忙，卻只是在搬資料。
+
+**直接記憶體存取**（DMA）解決了這個問題。驅動程式另外給控制器一個 RAM 中的目的位址，控制器自己經匯流排把整個區塊搬過去。CPU 只在最後被中斷**一次**。CPU 與 DMA 只會競爭匯流排與記憶體頻寬。
+
+<Note kind="tip" title="動手試試">
+在「裝置讀取（CPU 複製）」與「裝置讀取（DMA）」兩個情境之間切換，觀察 CPU 方塊：前者「複製」階段 CPU 很忙；後者整個傳輸期間 CPU 都是空閒的。
+</Note>
+
+## 實際系統
+
+現代個人電腦使用點對點的互連（PCIe，即 Peripheral Component Interconnect Express，以及記憶體通道），而不是單一的共用匯流排，記憶體控制器也在 CPU 封裝內。NVMe（Non-Volatile Memory Express）SSD（solid-state drive，固態硬碟）使用 DMA，佇列放在主記憶體中；有 **IOMMU**（I/O memory management unit）的系統會轉換並限制裝置可以 DMA 的位址，保護記憶體不被故障或惡意的裝置破壞。軟體面的做法見 <LessonLink id="io-methods">輪詢、中斷與 DMA</LessonLink>。

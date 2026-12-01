@@ -1,0 +1,37 @@
+## 軟體中斷
+
+**訊號**（signal）是遞送給行程的通知，是硬體中斷（<LessonLink id="interrupts">中斷</LessonLink>）在軟體上的類比，通常只帶一個編號，沒有資料。依來源與產生時機可分為**同步訊號** 與**非同步（asynchronous）訊號**：
+
+- **同步訊號**（由執行中指令本身立即引發，必須遞送給觸發它的該條執行緒）：非法的記憶體存取引發 <Term id="page-fault" first />，核心送出 `SIGSEGV`；除以零得到 `SIGFPE`；對讀取端已全部關閉的 <Term id="pipe" first /> 呼叫 `write()`，寫入的那條執行緒會收到 `SIGPIPE`。
+- **非同步訊號**（由外部事件產生、與目前執行指令無關）：
+  - **終端機**：Ctrl-C 送出 `SIGINT`，Ctrl-Z 送出 `SIGTSTP`；
+  - **事件**：子行程（child process）結束時送 `SIGCHLD` 給父行程（parent process）；計時器（timer）送 `SIGALRM`；
+  - **其他行程**：`kill(pid, sig)`，`kill` 指令預設送 `SIGTERM`，`kill -9` 送 `SIGKILL`。
+
+## 遞送如何運作
+
+核心把每個訊號在目標的 **PCB**（process control block，行程控制區塊）中記為*待處理*（pending；見<LessonLink id="context-switch">PCB 與 context switch</LessonLink>）。對非同步訊號而言，行程並不會在那一刻停下手邊的事；而是在它即將**返回使用者模式**（user mode）時（系統呼叫、中斷或 <Term id="context-switch" first />之後），核心檢查待處理集合，並**遞送**能遞送的。每個訊號都有一個**處置方式**：
+
+- **預設（五種標準預設動作）**：**Term**（終止行程，例如 `SIGTERM`／`SIGINT`）、**Core**（終止並產生 core dump 供除錯，例如 `SIGSEGV`／`SIGFPE`）、**Ign**（忽略，例如 `SIGCHLD`）、**Stop**（暫停執行，例如 `SIGSTOP`／`SIGTSTP`）或 **Cont**（恢復執行，例如 `SIGCONT`），詳見「常見的訊號」頁籤；
+- **忽略**；
+- **處理常式**（handler）：行程用 `sigaction()` 安裝的函式。核心安排處理常式在返回使用者模式的路上執行，之後再讓被打斷的程式碼繼續。
+
+`SIGKILL` 與 `SIGSTOP` 很特別：它們**無法被捕捉、阻擋或忽略**，所以管理員幾乎能停止任何行程（行程編號為 1 的 `init` 受到保護；處於不可中斷睡眠的行程可能要等醒來才處理，除非核心讓它以 killable 方式睡眠，這時 SIGKILL 會立刻喚醒它）。
+
+<Note kind="tip" title="動手試試">
+連續執行「預設動作」與「自訂處理常式」：唯一的差別就是一次 `sigaction()` 呼叫。再試「被阻擋與待處理」，數數處理常式執行了幾次。
+</Note>
+
+## 遮罩與待處理的訊號
+
+行程可以用**訊號遮罩**（signal mask；`sigprocmask`、`pthread_sigmask`）**阻擋**某個訊號，例如在臨界區（critical section）中。訊號不會遺失：它會一直待處理，直到解除阻擋後才遞送。不過待處理集合對每個訊號**只有一個位元**，所以同一個標準訊號在待處理期間被送兩次，只會遞送**一次**；訊號不能用來計數。（即時訊號，即 `SIGRTMIN` 以上，會排隊並能帶一個值。）處理常式執行期間，它自己的訊號是被阻擋的。
+
+## 撰寫處理常式
+
+處理常式會在任意一條指令處打斷程式，可能就在 `malloc` 或 `printf` 裡面。在處理常式中呼叫這種不可重入的函式，可能造成死結（deadlock）或破壞資料。處理常式應該只設一個 `volatile sig_atomic_t` 旗標，或呼叫 `write()` 這類<strong><Term id="async-signal-safe" first /></strong>的函式，再讓主迴圈做真正的工作。<Term id="shell" first />與伺服器用處理常式處理 `SIGTERM`／`SIGINT`（優雅關閉）、`SIGHUP`（重新載入設定）、`SIGCHLD`（回收子行程，見<LessonLink id="process-lifecycle">行程建立與終止</LessonLink>）。
+
+處理常式也會打斷**慢速系統呼叫**，也就是可能無限期阻塞的呼叫，例如從終端機、pipe 或 <Term id="socket" first />`read()`，以及 `wait()`、`pause()`。處理常式返回後，這類呼叫會以 `-1` 失敗、`errno` 為 **`EINTR`**，所以穩健的程式會用迴圈重試。以 `sa_flags = SA_RESTART` 安裝處理常式，核心就會自動重新啟動其中大部分（`read()`、`write()`、`wait()`）。有些呼叫永遠不會重新啟動：`pause()` 與 `sigsuspend()`，因為它們本來就是要等訊號；在 Linux 上還有 `poll()`、`select()`、`epoll_wait()` 與 `nanosleep()`（signal(7)）。在「自訂處理常式」中，`pause()` 回傳 `EINTR`，迴圈接著檢查旗標。
+
+## 實際系統
+
+Linux 有 31 個標準訊號，加上即時訊號；編號因架構而異（SIGCHLD 在 x86-64 上是 17、在 MIPS 上是 18；macOS 則是 20）。在多執行緒（multithreading）的行程中，訊號會遞送給某一個沒有阻擋它的執行緒（<LessonLink id="threading-issues">執行緒的議題</LessonLink>）。現代程式常常完全避免處理常式：`signalfd()` 把訊號變成可讀取的事件，`pidfd` 則提供不會有競爭條件（race condition）的行程 handle。訊號也是最早、最簡單的 IPC（interprocess communication，行程間通訊）機制（<LessonLink id="pipes">pipe</LessonLink> 與 socket 則能傳送資料）。

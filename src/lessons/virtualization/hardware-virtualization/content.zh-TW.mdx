@@ -1,0 +1,34 @@
+## 讓 CPU 來做
+
+前一課說明了 x86 很難用軟體虛擬化（virtualization）。2005 至 2006 年前後，CPU 獲得了明確的支援：**Intel VT-x** 與 **AMD-V**，後來還有針對記憶體的擴充。虛擬機器（virtual machine，VM）的客體（guest）核心在一種特殊模式中執行，可以原生地執行特權指令（privileged instruction），而硬體只在 <Term id="hypervisor" first /> 要求的事件發生時，才把控制權交給它。
+
+## VM entry 與 VM exit
+
+開啟「VM exit 與 entry（CPUID）」。hypervisor 在 *root* 模式中執行，在 Intel 上就是 VMX（Virtual Machine Extensions，虛擬機器延伸指令）的 root 模式。它準備一個 **VMCS**（virtual-machine control structure，虛擬機器控制結構）——每個虛擬 CPU 各一份的結構，存放客體狀態、主機（host）狀態，以及指定什麼事件會造成 VM exit 的控制位元。**VM entry** 載入客體狀態並切換到 *non-root* 模式。當發生必須處理的事（這裡是 `cpuid` 指令，它一定會造成 VM exit）時，CPU 執行 **<Term id="vm-exit" />**：把客體狀態存進 VMCS、載入主機狀態、記錄 *exit 原因*，並在 hypervisor 中繼續執行。處理完之後，hypervisor 以另一次 VM entry 讓客體繼續。
+
+| | Trap-and-emulate（陷入並模擬，舊） | 硬體輔助 |
+|---|---|---|
+| 客體核心執行於 | 使用者模式（已降低特權） | non-root 模式，具備特權 |
+| 什麼會造成切換 | 任何特權指令，透過例外 | VMCS 中選定的事件 |
+| 敏感但非特權的指令 | 有問題 | 沒問題 |
+| 狀態切換 | 軟體 | 硬體，透過 VMCS |
+
+一次 VM exit 至少仍要花數百個週期，所以 hypervisor 會設定 VMCS 來避免不必要的 VM exit，並使用 posted interrupt 與 virtio 這類功能。
+
+## 記憶體這一面：nested paging
+
+虛擬化記憶體更困難：客體的 <Term id="page-table" first /> 把客體虛擬位址（virtual address）映射到*客體實體*位址，但客體實體記憶體（physical memory）並不是真正的記憶體。在硬體有支援之前，hypervisor 維護**影子 page table**（shadow page table，客體虛擬 → 主機實體），並且必須攔截客體對 page table 的每一次修改，這很慢。<strong><Term id="nested-paging" first /></strong>——Intel 的 **EPT**（extended page tables）、AMD 的 **NPT**（nested page tables）——加上第二個由 hypervisor 擁有的表，把客體實體映射到主機實體。
+
+開啟「EPT violation」。客體碰到一個它自己的 page table 映射正確的 <Term id="page" first />，但 EPT 沒有項目：*EPT violation* 造成 VM exit 進入 hypervisor，由後者配置 <Term id="frame" first />、安裝映射並繼續——這是往下一層的 <Term id="demand-paging" first />，見 <LessonLink id="demand-paging" />。客體的 <Term id="page-fault" first /> 則留在客體內。
+
+## Nested paging 的代價
+
+開啟「二維 page-table walk」。TLB（translation look-aside buffer，轉譯後備緩衝區）未命中時，CPU 必須走訪客體的四層表，但其中每個表位址都是客體實體位址，還需要各自的四層 EPT 走訪。這就是 4 × (4 + 1) + 4 = **24** 次記憶體參照，而不是 4 次（<LessonLink id="tlb" />）。TLB 快取整個客體虛擬 → 主機實體的結果，所以在虛擬化下 TLB 涵蓋範圍與命中率（hit ratio）更加重要，<Term id="huge-page" first /> 也有很大的幫助。
+
+<Note kind="tip" title="動手試試">
+逐步執行走訪，看計數器每次跳 5：每個客體層要讀一個項目，外加四次 EPT 參照。拿它與「原生的走訪只需要 4 次」那一行比較。
+</Note>
+
+## 實際系統
+
+KVM 在每一台 x86 伺服器上都使用 VT-x／AMD-V 與 EPT／NPT；Xen、Hyper-V 與 ESXi 也是。Arm 有 EL2（exception level 2，例外層級 2）與 stage-2 轉換這些對應的機制，Apple Silicon 的 Mac 也用它來支援虛擬化框架。較新的 CPU 還加了更多協助：虛擬化的中斷遞送（APICv，advanced programmable interrupt controller virtualization）、讓裝置直接指派的 IOMMU（I/O memory-management unit，I/O 記憶體管理單元；VT-d），以及機密運算用的客體記憶體加密：Intel 的 TDX（Trust Domain Extensions）與 AMD 的 SEV-SNP（Secure Encrypted Virtualization with Secure Nested Paging）。

@@ -1,0 +1,37 @@
+## What an operating system provides
+
+An OS offers a set of **services**. Some make life easier for users and programs; others exist so the system as a whole runs efficiently and safely. Open the two groups in the explorer.
+
+**Services for users and programs**
+
+- a **user interface** — command line, GUI or touch;
+- **program execution** — load a program, run it, end it;
+- **I/O operations** — programs ask the OS to touch files and devices;
+- **file-system manipulation** — create, delete, search and protect files;
+- **communication** — between processes on one machine or across a network;
+- **error detection** — notice and handle faults in hardware, devices and programs.
+
+**Services for the system itself**
+
+- **resource allocation** — divide the CPU, memory, storage and devices among competing programs;
+- **logging and accounting** — record who used what;
+- **protection and security** — control access and keep outsiders out.
+
+Programs reach these services through **system calls** (<LessonLink id="system-call-path">The System-Call Path</LessonLink>); most programmers use them through a library API (<LessonLink id="api-vs-syscall">API vs. System Call</LessonLink>).
+
+## Mechanism and policy
+
+A recurring design principle: separate **mechanism** (how something is done) from **policy** (what should be decided).
+
+> Mechanism: a timer interrupts the CPU every *q* ms and the scheduler switches to another ready task.
+> Policy: the value of *q*, and which task is next.
+
+If both are baked together, changing the behavior means rewriting the kernel. If they are separate, one mechanism serves many policies, and a new policy is a parameter change — or a configuration file, or even a loadable module. The **Mechanism vs. policy** tab shows how far one number can move the system: a tiny *q* wastes CPU on switching, a huge *q* makes interactive tasks wait. The mechanism never changed.
+
+<Note kind="tip" title="Try this">
+On the **Mechanism vs. policy** tab, click the four presets and watch the two metrics move in opposite directions. Then raise the switch cost: why does a slower switch push the best *q* upward?
+</Note>
+
+## On real systems
+
+The idea appears everywhere: Linux lets you choose scheduling policies per task (`sched_setscheduler`) on top of one scheduler framework (<LessonLink id="linux-cfs">Linux CFS</LessonLink>); page-replacement policy is separate from the paging mechanism; **cgroups** provide a mechanism for limiting resources while systemd or Kubernetes decide the policy. Microkernels take it further, moving policy out into user-space servers (<LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>).

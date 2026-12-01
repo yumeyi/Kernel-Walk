@@ -1,0 +1,3 @@
+- 五種架構模擬單一 `read()` 請求的固定元件跳躍序列，未計入真實排程延遲（scheduling latency）或實際磁碟傳輸時間。
+- 單位延遲權重僅為展示數量級差異而設（並非實際基準量測）：函式呼叫 `5 ns`、分層檢查與複製 `20 ns`、IRP（I/O request packet，I/O 請求封包）`30 ns`、模式切換 `100 ns`、IPC（interprocess communication，行程間通訊）訊息 `150 ns`、位址空間切換 `400 ns`。微核心中，驅動程式伺服器對硬體的請求計為 2 次模式切換（進入與離開核心）。勾選「檔案資料已在 page cache 中」會略過所有與磁碟有關的步驟，包括伺服器之間的訊息。
+- 程式碼面板是名稱自訂的 C 示意碼，每一步標出該跳執行的那一行。真實核心的名稱各不相同：Linux 的 `vfs_read()` 透過 `file_operations` 表呼叫檔案系統；Windows NT 的驅動程式以 `IoCallDriver()` 把 IRP 往下傳，再以 `IoCompleteRequest()` 完成它；MINIX 3 的驅動程式則透過 `sys_devio()` 等核心呼叫（kernel call）存取裝置。

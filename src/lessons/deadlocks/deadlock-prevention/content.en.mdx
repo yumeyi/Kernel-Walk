@@ -1,0 +1,35 @@
+## Attack one of the four conditions
+
+A deadlock needs all four conditions at once (<LessonLink id="deadlock-conditions">Deadlock and its Four Conditions</LessonLink>). **Prevention** means designing the system so that at least one of them can never hold. Then no deadlock is possible, whatever the timing. The price is paid up front, in restrictions on how resources are requested. Select each condition in the explorer to see the technique, its cost and where it is used.
+
+## The four techniques
+
+| Condition | Technique | Main drawback |
+| --- | --- | --- |
+| Mutual exclusion | Make the resource shareable: read-only data, read-copy-update (RCU), lock-free structures | Many resources are inherently exclusive |
+| Hold and wait | Request everything at once, or never wait while holding (trylock; release and retry on failure) | Low utilization, possible starvation, livelock |
+| No preemption | Let the system take resources away from their holder | Only for resources whose state can be saved |
+| Circular wait | Number the resources, acquire in increasing order | Must be followed everywhere |
+
+In practice **circular wait** is the condition to break, because the other three change what the resources *are* or waste them. A lock order adds almost no run-time cost (unless a checker such as Linux’s lockdep is enabled).
+
+## Why a global order works
+
+Draw one arrow from lock x to lock y whenever some thread takes y while holding x. A deadlock between threads needs a cycle in this graph: each thread in the cycle holds one lock and wants the next. If every thread acquires locks in increasing order, every arrow goes from a lower to a higher number, and an arrow path can never return to where it started. So there is no cycle, and no deadlock.
+
+Switch to the *Lock order* view. In the *Opposite order* case the arrows a → b and b → a form a cycle. Tick the checkbox to apply one global order: each thread now takes the lower lock first, and the cycle is gone. The *Three-lock ring* case shows why code review of pairs is not enough: no two threads disagree, but the three together form a cycle.
+
+## Following the order in real code
+
+- **Order by address or id.** When a function takes two locks of the same kind (transferring money between two accounts), sort them first: lock the one with the smaller id or address, then the other. Both directions of a transfer now take the same order.
+- **Document the order** next to the lock definitions, and keep related locks in a documented hierarchy (for example, *the file-system lock before the inode lock*).
+- **Use a checker.** Linux’s *lockdep* records the order in which lock *classes* are taken and warns the first time a cycle becomes possible, even if the deadlock never happens in the test run.
+- **When the order cannot be followed** (you only learn the second lock after taking the first): use trylock; on failure release and retry. This breaks hold-and-wait instead (the thread never *waits* while holding a lock), and it needs back-off to avoid a livelock.
+
+<Note kind="tip" title="Try this">
+Select *Deep nesting with one bad path* and look at the arrow d → a: it is the only edge against the order. Remove it by ticking the checkbox, and compare the sequence shown for T2 before and after.
+</Note>
+
+## On real systems
+
+Locking disciplines are an everyday part of operating-system code. The Linux kernel documents lock orders per subsystem, uses address ordering for pairs of similar objects, and runs lockdep in debug builds. Databases mostly *detect and recover* instead of preventing (see <LessonLink id="deadlock-detection">Deadlock Detection and Recovery</LessonLink>). Banker-style avoidance, which grants a request only if the system stays safe, sits between prevention and detection (see <LessonLink id="bankers-algorithm">Banker’s Algorithm</LessonLink>).

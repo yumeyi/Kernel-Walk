@@ -1,0 +1,2 @@
+- Physical memory has 1000 units: `[0, 100)` belongs to the OS and `[900, 1000)` to process `Q`, so process `P` has `base` in `[100, 899]`, `limit` in `[1, 800]`, and both the inputs and `base N` relocations are clamped so that `base + limit <= 900`.
+- Up to 16 operations per run with logical address inputs `0–2000`; the hardware makes the unsigned comparison `addr < limit` before relocating to `base + addr`, and an out-of-range address traps at once without accessing physical memory.

@@ -1,0 +1,38 @@
+## 必須記住什麼
+
+當作業系統把 CPU 從一個行程拿走、交給另一個，前一個行程之後必須能「精確地」從它停下來的地方繼續。所以核心為每個行程保存一個**行程控制區塊（PCB）**，在 Linux 中是 `task_struct`。它包含：
+
+- 行程的**狀態**（<LessonLink id="process-states">行程狀態</LessonLink>）；
+- **CPU context**（CPU 內容）：程式計數器（program counter）、stack pointer（堆疊指標）與暫存器；
+- **記憶體管理資訊**：<Term id="page-table" first />基底或 <Term id="segment-table" first />，參見<LessonLink id="address-spaces">位址空間</LessonLink>；
+- 排程資料（優先權、計量）、I/O 狀態與開啟的檔案、行程 ID 與它的親屬關係。
+
+「程式碼」頁籤顯示的是大幅簡化的版本。
+
+## Context switch（內容切換）
+
+**context switch** 就是把執行中行程的內容存進它的 PCB，再載入另一個行程儲存的內容。逐步執行「計時器搶占」：
+
+1. **中斷或系統呼叫**（system call）進入核心（一次*模式切換*：<LessonLink id="dual-mode">雙模式運作</LessonLink>）。硬體已經存了 PC 與旗標。
+2. 核心把**其餘暫存器**存進舊行程的 PCB。
+3. **排程器**挑選下一個行程（<LessonLink id="cpu-scheduler">CPU 排程</LessonLink>）。
+4. 核心載入新的 page table 基底，**切換位址空間**（address space）。
+5. 核心從新行程的 PCB **載入它的暫存器**，並在它儲存的 PC 處回到使用者模式（user mode）。
+
+每次切換都包含模式切換，但並非每次模式切換都是 context switch：返回同一個行程的系統呼叫，不會改變正在使用的 PCB。
+
+<Note kind="tip" title="動手試試">
+比較「計時器搶占」、「阻塞的 read」與「執行緒之間的切換」，觀察「Page table 基底」與「TLB」這兩行。在阻塞（blocking）的 read 中，舊行程是 *waiting*，而不是 *ready*。
+</Note>
+
+## 成本是多少？
+
+切換本身是**純粹的 overhead**（額外負擔）：它執行時，沒有任何使用者程式在前進。直接的部分（儲存與恢復暫存器、執行排程器、載入 page table 基底）在現代硬體上約是**一到幾微秒**，不是毫秒。**間接**成本可能更大：TLB（translation look-aside buffer，轉譯後備緩衝區）與 CPU 快取裡裝滿舊行程的資料，所以新行程會遇到未命中，直到它的工作集（working set）重新變熱（<LessonLink id="tlb">TLB</LessonLink>）。同一個行程的執行緒之間共用位址空間，TLB 可以保持有效，成本較低（<LessonLink id="thread-concept">執行緒共用什麼</LessonLink>）。
+
+這個 overhead 就是時間配額（time quantum）必須比切換時間長得多的原因（<LessonLink id="quantum-tradeoff">時間配額的取捨</LessonLink>），也是硬體要幫忙的原因：有些 CPU 有多組暫存器（<LessonLink id="hardware-multithreading">硬體多執行緒</LessonLink>），帶標記的 TLB（位址空間 ID）可以避免完整清除。
+
+## 實際系統
+
+在 Linux 中，使用者暫存器在一進入核心時就推入 kernel stack（相當於上面的步驟 2）。`pick_next_task()` 選出下一個任務後，`kernel/sched/core.c` 的 `context_switch()` 先呼叫 `switch_mm_irqs_off()`（切換位址空間），再呼叫 `switch_to()`：它保存舊任務剩下的少數核心暫存器與 stack pointer，並載入新任務的。切換本身通常約 1–5 µs；之後重新填滿快取與 TLB 可能再多花幾到幾十微秒，所以成本隨快取使用量增加，而不是隨暫存器數量增加。
+
+針對推測執行（speculative execution）攻擊的緩解措施讓切換更貴。在受 Meltdown 影響的 CPU 上，Linux 4.15 起的核心 page table 隔離（kernel page-table isolation，KPTI）讓每個行程多一套使用者模式用的 page table；Spectre 的緩解措施則可能在 CPU 切換到另一個行程時清除分支預測器（branch predictor）。

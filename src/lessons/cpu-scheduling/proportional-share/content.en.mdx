@@ -1,0 +1,29 @@
+## Goal: share CPU by weight instead of turnaround
+
+Priority and shortest-job schedulers (<LessonLink id="cpu-scheduler">CPU scheduling simulator</LessonLink>) focus on finishing short jobs quickly or strictly obeying static priorities. <Term id="proportional-share" cap /> asks a different question: how can we guarantee that process `P1` gets twice the CPU time of `P2`, or user A gets half the machine regardless of how many processes user B spawns?
+
+## Lottery scheduling
+
+In <Term id="lottery-scheduling" />, each runnable process holds a number of **tickets**. Every <Term id="time-quantum" />, the scheduler draws one winning ticket uniformly at random from `[0, totalTickets − 1]` and walks the ready list until the cumulative ticket count exceeds the drawn ticket.
+
+Because every ticket has an equal chance, a process holding `Tᵢ` of `T` total tickets receives share `Tᵢ / T` *in expectation*. Over short intervals, however, random sampling has noticeable variance; only over longer runs does the observed share converge smoothly toward the target. Its great advantage is simplicity: no per-process `pass` state is needed when new processes enter.
+
+## Stride scheduling
+
+<Term id="stride-scheduling" cap /> replaces randomness with a deterministic counter. Each process gets a **stride** inversely proportional to its tickets (`STRIDE_NUMERATOR / tickets`, here `10,000 / tickets`) and starts with `pass = 0`. Every tick, the scheduler picks the runnable process with the **smallest `pass`** and adds `stride` to its `pass`. A process that joins later must not start at `pass = 0`: its pass would be far below the others, and it would run alone until it caught up. Implementations start it at the current minimum (or a global) pass instead.
+
+Consider tickets `200`, `80`, and `400`: their strides are `50`, `125`, and `25`. After 17 quanta, their run counts are `5`, `2`, and `10` — matching `5:2:10` **exactly** — and all three passes tie at `250`. Unlike lottery scheduling, stride scheduling tightly bounds allocation drift at every step and hits exact proportions at every full cycle.
+
+## Fair-share scheduling
+
+Per-process tickets have a subtle flaw: if user B forks ten identical threads while user A runs one, per-process proportional sharing would give user B 10× more CPU than user A. **Fair-share scheduling** solves this with a two-level hierarchy: first balance groups (users, containers, or projects) according to group weights, then divide each group’s share among its member processes.
+
+<Note kind="tip" title="Try this">
+Run **Short lottery run (50/50 tickets, high variance)** vs **Longer lottery run (60 ticks)** to see short-run luck fade over time, then load **Stride: 200 / 80 / 400 tickets** and scrub to Step 17 (`t = 16`) to see all three pass values equalize at `250`. Finally, check **Fair-share groups** to watch Group A’s single task hold 50% against Group B’s three tasks.
+</Note>
+
+## On real systems
+
+- **Linux CFS (Completely Fair Scheduler) and EEVDF (Earliest Eligible Virtual Deadline First)**: assign each task a weight derived from its `nice` value and track virtual runtime (`vruntime`), closely related to stride/weighted fair queueing (<LessonLink id="linux-cfs">Linux CFS & EEVDF</LessonLink>).
+- **Linux cgroups (`cpu.weight`)**: implements hierarchical fair-share across containers and services (<LessonLink id="containers">containers</LessonLink>).
+- **Hypervisors & enterprise kernels**: VMware ESXi CPU shares and Solaris Fair Share Scheduler (FSS) distribute CPU across virtual machines and projects using the same ticket/share principle.

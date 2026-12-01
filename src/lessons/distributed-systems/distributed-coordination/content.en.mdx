@@ -1,0 +1,35 @@
+## Mutual exclusion without shared memory
+
+On one computer, processes protect a critical section with a lock or a semaphore (<LessonLink id="critical-section" />), built on atomic instructions on shared memory. Distributed processes have no shared memory and no shared clock; they can only send messages. To get mutual exclusion they must **agree through messages** about who goes in. Three classic designs trade messages against fault tolerance. Choose one in the simulator and step through it; two processes want the section.
+
+## Centralized coordinator
+
+One process is the coordinator. To enter, a process sends **REQUEST**; if the section is free the coordinator answers **GRANT**, otherwise it queues the request and sends nothing. On leaving, the process sends **RELEASE**. That is **3 messages per entry**, independent of *n*, with FIFO (first in, first out) fairness. The coordinator is a bottleneck and a single point of failure, and a crashed coordinator also loses the queue and the knowledge of who is inside.
+
+## Ricart–Agrawala
+
+No coordinator. A process that wants in broadcasts **REQUEST** with a Lamport timestamp (<LessonLink id="logical-clocks" />). A receiver replies **OK** at once if it is not interested or its own request has a larger timestamp (ties are broken by process id); otherwise, including while it is in the section, it **defers** the reply until it leaves. A request that arrives during the section always ranks after the holder’s (larger timestamp, or the same timestamp and a larger process id): either the sender had already seen the holder’s REQUEST, which pushed its Lamport clock past the holder’s timestamp, or its request was concurrent with the holder’s and ranked after it, which is why the sender had replied OK. This rank is not the order in real time: a request that ranks later may have been sent first. A process enters when it has OKs from all others. The timestamps give every process the same total order, so conflicting requests are always resolved the same way. Cost: **2(*n* − 1) messages per entry**. Weakness: one crashed process never replies, which blocks everyone — *n* points of failure.
+
+## Token ring
+
+Processes form a logical ring and a single **token** circulates; only the holder may enter. When it is done, or if it does not want the section, a holder passes the token on. In the classic version the token keeps circulating even when nobody wants it, so an entry costs **1 to ∞ messages**. This lesson uses a variant in which the token stays with its holder until someone asks for it: an entry then waits **0 to *n* − 1 token passes**, plus the messages that carry the request to the holder. Either way there is no starvation, and a lost token must be regenerated safely (without ever creating two).
+
+| | Messages per entry | Delay before entry | Problem |
+|---|---|---|---|
+| Centralized | 3 | 2 message delays | coordinator failure |
+| Ricart–Agrawala | 2(*n* − 1) | 2 message delays (requests go out in parallel) | any failure blocks |
+| Token ring | ≤ *n* − 1 token passes + the request | 0 … *n* − 1 hops | token loss |
+
+The token-ring row assumes the variant used in this lesson, where the token moves only when someone needs it. Many textbook tables give “1 to ∞” messages instead, because they let the token circulate continuously.
+
+## Election: the bully algorithm
+
+When the coordinator fails, the survivors must **elect** a new one. In the **bully algorithm** every process has a priority (its id). A process that notices the failure sends **ELECTION** to all higher processes. Any live higher process answers **OK** (“I take over”) and starts its own election. A process that gets no answer wins and tells everybody with **COORDINATOR**. Open **Election: the coordinator crashed**: the highest live process always wins, and the message count grows quickly with *n*. A **ring election** algorithm is an alternative that sends the election message around the ring.
+
+<Note kind="tip" title="Try this">
+Use the **Inputs** tab to change *n* and read the “messages per entry” list: the central scheme stays at 3 while Ricart–Agrawala grows. Then run the bully election for *n* = 3, 4, 5 and compare the totals (2, 6, 12).
+</Note>
+
+## On real systems
+
+Production systems rarely use these textbook forms directly. Distributed locks are provided by coordination services — Chubby at Google, ZooKeeper, etcd — which are themselves replicated using consensus protocols (Paxos in Chubby, Zab in ZooKeeper, Raft in etcd). Those protocols solve leader election and lock agreement *and* tolerate failures and lost messages, which these simple algorithms do not; just as local file systems rely on write-ahead logging for crash recovery (<LessonLink id="journaling">Consistency and Recovery</LessonLink>), replicated coordination services persist decisions to an append-only log before acting on them. A lock with a lease (a timeout) protects against a crashed holder. Database systems and cluster managers use leader election every day to pick the primary of a replicated group.

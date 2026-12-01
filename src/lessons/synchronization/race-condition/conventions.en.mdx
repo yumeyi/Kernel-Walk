@@ -1,0 +1,3 @@
+- Each thread runs one `counter` update (3 steps without a lock, 5 with the mutex); `counter` starts at `7`: `T1` executes `counter++` (+1) and `T2` executes `counter--` (-1), so the serial expected final value is `7`.
+- Each update lowers into atomic register steps: 3 steps in the *Without lock* version (load, add or sub, store) and 5 steps in the *With mutex* version (lock, load, add or sub, store, unlock) using private registers `r1` and `r2`.
+- Assumes sequential consistency (no compiler or store-buffer reordering); stepping a thread that is already finished or blocked at `lock` leaves the state unchanged.

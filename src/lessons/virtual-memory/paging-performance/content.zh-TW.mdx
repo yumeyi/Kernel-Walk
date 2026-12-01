@@ -1,0 +1,39 @@
+## 為什麼罕見的事件會主導效能
+
+在 <Term id="demand-paging" first /> 下（見 <LessonLink id="demand-paging">Demand paging 與 page fault</LessonLink>），大多數記憶體存取都會碰到已經在 RAM 裡的 <Term id="page" first />，花費一般的記憶體存取時間 **ma**。少數存取會碰到不在記憶體中的 page：CPU 陷入（trap）核心，核心從儲存裝置讀入該 page、更新 <Term id="page-table" first />，再重新執行那道指令。這段時間稱為 <strong><Term id="page-fault" first />處理時間</strong> pft（page-fault service time）。
+
+若 *p* 是一次存取發生 page fault 的機率，平均每次存取的時間就是**有效存取時間**（effective access time，EAT）：
+
+```
+EAT = (1 − p) · ma + p · pft
+```
+
+兩個時間相差數萬倍（硬碟上是奈秒對毫秒），所以即使 *p* 很小，第二項仍然占主導。當 ma = 100 ns、pft = 5 ms 時，每 2,000 次存取只要有 1 次 page fault，EAT 就約為 2.6 µs：記憶體看起來比實際慢了約 26 倍。
+
+## 設定預算
+
+把公式反過來，就能問 page fault 要多罕見才行。若最多允許變慢 *d*（10% → *d* = 0.1）：
+
+```
+(1 − p) · ma + p · pft ≤ ma · (1 + d)   ⇔   p ≤ ma · d / (pft − ma)
+```
+
+以硬碟的數字來算，p < 2 × 10⁻⁶，也就是每 499,990 次存取少於 1 次。程式之所以做得到，是因為<strong><Term id="locality" /></strong>（locality of reference）：程式會在很長一段時間內反覆使用同一小群 page。
+
+## pft 包含哪些時間
+
+處理一次 page fault 主要分成三部分：
+
+1. 處理陷入（儲存狀態、找出 page 在儲存裝置上的位置、挑選空的 <Term id="frame" first />）；
+2. 從儲存裝置讀入 page——在硬碟上這是最主要的部分，包括 seek（尋軌）、旋轉與傳輸；
+3. 讓發生錯誤的行程重新執行。
+
+第 1、3 步約是數微秒的 CPU 工作。在 SSD（solid-state drive，固態硬碟）或 NVMe（Non-Volatile Memory Express）裝置上，讀取時間降到數十微秒，這就是 **SSD** 範例能容忍更高 page fault 率的原因。如果被置換的 page 已被修改（dirty），必須先寫回（write-back），pft 大約會加倍。
+
+<Note kind="tip" title="動手試試">
+從硬碟範例開始，拖動 page fault 率直到預算變成綠色。接著切換到 SSD 範例：在同樣 10% 的目標下，page fault 可以多頻繁？
+</Note>
+
+## 這個模型沒有考慮的部分
+
+這是對所有存取取平均。它忽略了 <LessonLink id="tlb">TLB（translation look-aside buffer，轉譯後備緩衝區）未命中</LessonLink>、處理 page fault 期間其他行程可以使用 CPU，以及儲存裝置的排隊時間。即便如此，它仍是正確的初步估算，也說明了作業系統為何要努力讓 page fault 保持罕見：好的 <LessonLink id="page-replacement">page replacement 演算法</LessonLink>、每個行程足夠的 frame，以及避免 <Term id="thrashing" first />，見 <LessonLink id="thrashing">Thrashing 與工作集</LessonLink>。

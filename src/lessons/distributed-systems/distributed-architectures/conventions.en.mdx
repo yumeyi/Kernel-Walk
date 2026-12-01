@@ -1,0 +1,4 @@
+- Only server-side nodes can fail; clients are not shown. Users are served as long as the architecture can provide the service.
+- Peer-to-peer: five items, item *i* stored on peer *i* and a replica on the next peer.
+- Asymmetric cluster: the standby takes over after 2 missed heartbeats, which only a live standby counts. If the original active node returns before the standby has taken over, it simply resumes its role; if it returns afterwards, it becomes the new standby and does not take the role back (no automatic failback). A repaired node starts the service if nobody can.
+- Symmetric cluster: six users, two per node; each node handles at most three. Failures are noticed at the next heartbeat.

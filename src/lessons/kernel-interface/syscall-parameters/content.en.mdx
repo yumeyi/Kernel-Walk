@@ -1,0 +1,30 @@
+## Getting the arguments across
+
+A system call is more than a number: `write` needs a descriptor, a buffer and a count; `open` needs a path and flags. Kernel code cannot just read the caller’s variables — it runs on a different stack, in a different mode. The **calling convention** says where the arguments are. Three methods are in use (open **Passing parameters** in the explorer):
+
+1. **In registers.** Fast and simple. On x86-64 Linux the number goes in `rax` and up to six arguments in `rdi`, `rsi`, `rdx`, `r10`, `r8`, `r9` (<LessonLink id="system-call-path">The System-Call Path</LessonLink>).
+2. **In a memory block.** If there are more parameters than registers or they are bigger than a word, the program builds a structure in its memory and passes **its address**. `execve(path, argv, envp)` and `ioctl` work like this.
+3. **On the stack.** The program pushes the arguments and the kernel reads them back; some systems use this (for example FreeBSD on 32-bit x86; on amd64 it passes arguments in registers like Linux).
+
+The block and stack methods place no limit on the number of parameters but require **extra care**: the kernel must check that the pointer is valid, belongs to the caller, and is the length claimed, and copy the data once (`copy_from_user`) so that the program cannot change it after validation: while one thread is in the system call, another thread of the same process can still rewrite the buffer between the check and the use (a time-of-check-to-time-of-use race). A bad pointer must produce an error (`EFAULT`), never a kernel crash or a leak of kernel memory.
+
+## Six kinds of system calls
+
+Textbooks group the hundreds of calls into six categories; the **Six kinds of calls** tab lists each with POSIX and Win32 examples:
+
+| Category | Typical POSIX / Linux calls |
+|---|---|
+| Process control | `fork`, `execve`, `exit_group` (behind libc’s `exit()`), `wait4` |
+| File management | `open`, `read`, `write`, `close` |
+| Device management | `ioctl`, `read`/`write` on device files |
+| Information maintenance | `getpid`, `clock_gettime`, `nanosleep` |
+| Communications | `pipe`, `socket`, `send`, `mmap` for shared memory |
+| Protection | `chmod`, `umask`, `chown` |
+
+<Note kind="tip" title="Try this">
+Open the **Questions** tab and work through them, then pick any call you know (say `mmap`) and decide which category fits best. Some fit two: UNIX deliberately uses the file interface for devices and for communication.
+</Note>
+
+## On real systems
+
+Linux 6.x has about 370 system calls on x86-64 (the count grows with each release); the number is architecture-specific and part of a stable ABI (application binary interface). Windows has even more native calls, but they are officially unsupported — applications use the documented Win32 API, which calls into `ntdll`. `ioctl` is the escape hatch for “everything else” a device driver offers, which is why it has been called a poorly typed junk drawer. How a library API relates to the call underneath is the next lesson (<LessonLink id="api-vs-syscall">API vs. System Call</LessonLink>).

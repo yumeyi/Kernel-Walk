@@ -1,0 +1,4 @@
+- Two clients, A and B, share one file; each write creates a new version number. The server holds the latest closed version.
+- NFS-style: the client trusts its cache for 3 time units, revalidates on open, and writes back on close; the last close wins.
+- AFS-style: fetch is of the whole file; closing a modified file stores it and breaks all other callbacks; an open file does not change.
+- A “message” is one round trip to the server. Open-time attribute checks count as one message, a fetch as another.

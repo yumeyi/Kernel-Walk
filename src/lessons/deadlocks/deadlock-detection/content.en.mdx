@@ -1,0 +1,42 @@
+## Let it happen, then look for it
+
+Prevention restricts how resources may be requested, and avoidance needs every process to declare its maximum in advance. Many systems do neither. They let deadlocks happen and **detect** them afterwards, then **recover**. This pays off when deadlocks are rare and the restrictions of prevention are expensive.
+
+## The detection algorithm
+
+For several instances of each resource type, keep three pieces of information: the **Allocation** matrix (what each process holds), the **Request** matrix (what each process is waiting for now) and the **Available** vector.
+
+1. Set Work = Available. Mark a process as finished if it holds nothing: it cannot be part of a cycle.
+2. Find an unfinished process whose Request ≤ Work. If there is none, go to step 4.
+3. Assume that process gets what it wants, finishes and releases its Allocation: Work += Allocation, and mark it finished. Go to step 2.
+4. Every process still unfinished is **deadlocked**.
+
+The assumption in step 3 is optimistic: a process that could be satisfied now is expected to finish and not ask for more. If it does ask again later, the next detection run will find it.
+
+The algorithm looks like the safety algorithm of the Banker’s algorithm (<LessonLink id="bankers-algorithm">Banker’s Algorithm</LessonLink>), but it uses the *current Request* instead of the *maximum possible need*, so it reports a deadlock that exists now rather than an unsafe state that might lead to one.
+
+With a single instance per resource the same question is a cycle search in a wait-for graph (see <LessonLink id="resource-allocation-graph">Resource-Allocation Graphs</LessonLink>).
+
+## Recovery
+
+Once a deadlock is found, break it by taking resources away from someone:
+
+| Approach | What it does | Cost |
+| --- | --- | --- |
+| Abort all deadlocked processes | Release everything they hold | Simple, but destroys all their work |
+| Abort one at a time | Pick a victim, release its resources, run detection again | Fewer losses, but detection runs after every abort |
+| Preempt resources | Take resources from some process and give them to others, rolling the victim back to a safe point | Needs checkpoints; risk of starving the same victim |
+
+Victim selection can weigh priority, how long the process has run, how many resources it holds, how many more it needs and how many processes would need to be rolled back. To avoid starvation, a real system should also count how often a process has been chosen before.
+
+## When to run detection
+
+Running it on every request that cannot be granted finds a deadlock immediately but costs CPU time. Running it at fixed intervals, or when CPU utilization drops, costs less but leaves deadlocked processes idle longer, and with many cycles in the graph it becomes hard to say which request “caused” the deadlock.
+
+<Note kind="tip" title="Try this">
+Load *P1 asks for one more A*. Watch P3 finish and release only (1, 1, 2): that is not enough for anyone else. Then switch to *Abort one at a time*: one abort is enough. Compare with *Abort all*.
+</Note>
+
+## On real systems
+
+General-purpose operating systems rarely run a global detector for user processes: they leave it to applications and to timeouts. Databases do run detectors, usually on a wait-for graph of transactions, and abort one transaction in the cycle (InnoDB picks a small one), which the application then retries. The Linux kernel relies on lock ordering plus the lockdep checker during development (see <LessonLink id="deadlock-prevention">Deadlock Prevention</LessonLink>), and on watchdogs that report tasks stuck in uninterruptible sleep.

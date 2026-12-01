@@ -1,0 +1,32 @@
+## When a process has several threads
+
+Most operating-system calls were designed for single-threaded processes. Once a process has several threads that share one address space (<LessonLink id="thread-concept">what threads share</LessonLink>), some of them get awkward. Pick an issue above the stage and step through it; each one has a short C program that was compiled and run to check the result.
+
+## `fork()` and `exec()`
+
+If one thread of a multithreaded process calls `fork()`, should the child have all the threads or only the caller? Systems have chosen both; **POSIX `fork()` duplicates only the calling thread**. The child gets a complete copy of the memory, though — including a mutex that another thread was holding. That thread no longer exists in the child, so the lock can never be released, and calling `malloc()` or `printf()` (which take internal locks) can hang. POSIX therefore says that a child of a multithreaded process may only call *async-signal-safe* functions until it calls `exec`. And `exec()` replaces the entire program image — every thread in the process is discarded — so *fork followed immediately by exec* is the safe pattern. (If you never exec, using `fork()` in a multithreaded program is a source of subtle bugs.)
+
+## Thread cancellation
+
+`pthread_cancel(t)` asks to terminate thread *t* (the **target**) before it is done. There are two ways it can take effect:
+
+- **Asynchronous cancellation** can terminate the target at any instruction, usually immediately. Open the **Asynchronous cancel** scenario: the thread dies between a debit and a credit, the invariant is broken and the mutex stays locked forever. Resources the target held (memory, locks, files) are not released. POSIX therefore allows an asynchronously cancelable thread to call only `pthread_cancel()`, `pthread_setcancelstate()` and `pthread_setcanceltype()`; it is meant for pure computation loops. The example breaks this rule on purpose by taking a mutex.
+- **Deferred cancellation** (the default) only records a *request*. The target checks it at **cancellation points** — `pthread_testcancel()` and blocking calls such as `read()` and `sleep()` — where it can be in a consistent state and run **cleanup handlers** (`pthread_cleanup_push`) that release resources. See the **Deferred cancel** scenario.
+
+Treat cancellation as a last resort: a cooperative flag or a message that tells the worker to stop is usually simpler and safer.
+
+<Note kind="tip" title="Try this">
+Step through **Asynchronous cancel** and **Deferred cancel** side by side and compare the values of `a`, `b` and the lock at the end of each.
+</Note>
+
+## Signals
+
+A <LessonLink id="signals">signal</LessonLink> is delivered to a **process**, but a thread has to run the handler. The rules for choosing the thread follow what the signal means: a synchronous signal (such as `SIGSEGV` from a bad access) goes to the thread that caused it; a signal sent to the process with `kill()` goes to *one* thread that does not block it; `pthread_kill()` targets a particular thread. The **signal mask** is per thread and inherited by new threads. A common design blocks the signal in all threads and dedicates one thread to receiving them with `sigwait()`.
+
+## Thread-local storage
+
+Threads share global variables, but sometimes each thread needs its own copy of a value that *looks* global: the best-known case is `errno`. **Thread-local storage (TLS)** gives each thread a private instance of a variable (`_Thread_local` in C11, `__thread` in GCC, `pthread_key_create` in POSIX). Unlike local variables, TLS survives across function calls, and unlike a shared global, another thread writing to the same name changes only its own copy. See the **Thread-local storage** scenario: after T2 writes, T1’s `shared_err` has changed behind its back, but its `tls_err` has not.
+
+## Scheduler activations
+
+The many-to-many and two-level models (<LessonLink id="threading-models">threading models</LessonLink>) have a communication problem: the user-level library and the kernel schedule independently, so neither knows what the other is doing — for instance when a thread blocks in a system call. **Scheduler activations** fix this with *upcalls*: the kernel gives a process a set of virtual processors called **LWPs** (lightweight processes), and when a thread is about to block it makes an upcall to the library, which can then run another user thread on a fresh activation. When the blocking event ends, another upcall tells the library. The idea influenced the design of thread libraries in several kernels, although today most systems simply use one-to-one threads.

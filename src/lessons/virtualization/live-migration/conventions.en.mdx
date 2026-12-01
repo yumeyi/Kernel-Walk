@@ -1,0 +1,5 @@
+- The dirty rate is in MB/s and counts only *distinct* pages (rewriting a page already dirty adds nothing); a round cannot dirty more than the whole memory.
+- Downtime = the stop-and-copy transfer + a fixed 30 ms for CPU/device state and redirecting the network.
+- A migration stops pre-copy when the dirty set is at or under the threshold, when a round did not shrink the set, or after the maximum number of rounds.
+- Auto-converge is modeled as scaling the dirty rate by (1 − throttle).
+- Storage is assumed shared between the hosts; real migrations without shared storage must copy the disk too.

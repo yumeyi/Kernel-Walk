@@ -1,0 +1,21 @@
+## 交換空間是做什麼的
+
+交換空間（swap space）是延伸實體記憶體（physical memory）的磁碟（或快閃記憶體）空間。RAM 吃緊時，核心會把沒在使用的記憶體 <Term id="page" first />搬到交換空間，讓 <Term id="frame" first />可以重用，之後發生 <Term id="page-fault" first />時再把它們讀回來（見 <LessonLink id="demand-paging" /> 與<LessonLink id="swapping">交換</LessonLink>）。在 Linux 上，筆記型電腦休眠（hibernation）時的記憶體映像也存放在這裡（Windows 另外使用 `hiberfil.sys`）。在圖的上方選一個主題並點選方塊；「問題」頁籤提供逐題導覽。
+
+## 分割區或檔案
+
+交換空間可以放在 **交換分割區**（swap partition；沒有檔案系統的 raw partition（原始分割區），見<LessonLink id="storage-management">儲存裝置管理</LessonLink>），也可以放在檔案系統（file system）內的<strong><Term id="swap-file" first /></strong>。分割區由一個重視速度的簡單管理程式切成與 page 等大的**槽**（slot）：交換空間在使用時存取頻繁、資料壽命短（開機時會重新初始化），所以空間效率不如速度重要。它的大小在建立時就固定了。交換檔則可以在執行時建立、加大或移除，這也是桌上型系統常偏好它的原因；Linux 會把該檔案的區塊映射一次，讓交換 I/O 繞過檔案系統，而且這個檔案不可以有洞。Windows 使用 page file（分頁檔，`pagefile.sys`），需要時可以成長。系統可以同時使用多個交換區，各有優先權，最好放在不同的裝置上。
+
+## 交換映射表
+
+核心為每個槽在**交換映射表**（swap map）中維護一個計數器：0 表示槽是空閒的，正數表示有幾個 <Term id="page-table-entry" first />指向它。被換出（swap out）的 page，其 page-table entry 會被標為不存在，並存放交換區與槽的位置，所以 page fault 知道要從哪裡讀。需要計數，是因為一個槽可以有**不只一個使用者**：`fork()` 之後，被換出的 page 以寫入時複製共用（見<LessonLink id="copy-on-write">寫入時複製</LessonLink>），所以計數是 2；每次換入（swap in）或行程結束就減一，降到 0 時槽就可重用。page 被換回來之後，核心可以把這個槽保留在**交換快取**（swap cache，它持有自己的一份參照）中，讓沒被修改的 page 再次被逐出時不必重寫；等計數降到 0 且快取副本被放掉（例如 page 被修改，或交換空間快用完）時，槽才會被釋放。
+
+<Note kind="tip" title="動手試試">
+先看「fork() 之後，被換出的 page 是共享的。它的槽什麼時候可以重用？」，沿著 fork 方塊的箭頭看。這與共享 frame 的參照計數（reference count）有什麼相似之處？
+</Note>
+
+## 哪些真的會被換出
+
+不是每個 page 都需要交換空間。與檔案內容相同的 page 很便宜：**乾淨的檔案 page**（clean file-backed page，例如程式碼、映射檔案與 <Term id="page-cache" first />）直接丟棄，需要時再從檔案讀回來。**髒的檔案 page**（dirty file-backed page）則寫回（write-back）自己的檔案（見<LessonLink id="memory-mapped-files">記憶體映射檔案</LessonLink>）。只有**匿名 page**（anonymous page，heap（堆積）、stack（堆疊）與私有的被修改 page）沒有別的歸宿，必須進交換空間。共享記憶體（shared memory）與 tmpfs 的 page 也算在內：它們在 page cache 中，但沒有磁碟檔案。完全沒有交換空間時，匿名 page 永遠無法被逐出；核心只能丟棄檔案 page，等那些用完，OOM killer（out-of-memory killer，記憶體不足殺手）就必須結束某個行程。
+
+各系統預留交換空間的*時機*也不同。較舊的系統在建立虛擬記憶體（virtual memory）時就配置交換空間；Solaris 只在 page 真的被迫離開記憶體時才配置一個槽，這在 RAM 充裕、很少發生 paging 的機器上效能較好。在以 SSD（solid-state drive，固態硬碟）為主的系統上，大量交換會磨損快閃記憶體（見 <LessonLink id="nvm-ssd">SSD</LessonLink>），許多系統因此先壓縮記憶體（見 <LessonLink id="vm-case-studies">Linux 與 Windows 實例</LessonLink>）。大量使用交換空間，通常表示記憶體太少，而不是該去加大交換分割區。

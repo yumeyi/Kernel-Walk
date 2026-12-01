@@ -1,0 +1,23 @@
+## Where a fault spends its time
+
+A hard page fault (<LessonLink id="demand-paging" />) waits for the disk, and sometimes for two disk operations: if every frame is in use, the victim may be dirty and must be written out *before* its frame can be reused. Two families of tricks shorten the wait: keep frames ready in advance (**page buffering**), and read pages before they are asked for (**prepaging**).
+
+## The free-frame pool
+
+Instead of looking for a victim at the moment of a fault, the kernel keeps a **pool of free frames**. A fault takes a frame from the pool at once, reads the page into it, and the process continues. A **page daemon** refills the pool in the background: it picks LRU (least recently used) victims, **writes the dirty ones to disk while nobody is waiting**, and puts their frames on the free list.
+
+The refinement from VAX/VMS, which used per-process FIFO (first in, first out) replacement, so rescuing pages mattered: a frame on the free list **still holds its old page**, until it is reused for another one. If that page is referenced again soon, the OS takes the frame back. This is a **soft fault**: a page fault (the OS runs), but with no disk read and no wait. Pages on the free list are in effect still in memory; they are just the first candidates for reuse. VMS also kept a **modified list** of dirty pages and wrote them out later in clusters; both lists could be soft-faulted back.
+
+Note what the pool does *not* do: with LRU replacement and no prepaging, it does not change the number of hard faults or disk reads. The daemon evicts in LRU order and the free list is reused oldest first, so the resident pages plus the pages on the free list are always exactly the most recently used pages that plain <LessonLink id="page-replacement">LRU</LessonLink> would hold. What changes is when the work is done and who waits for it.
+
+<Note kind="tip" title="Try this">
+Load *Write-heavy loop*. Run it with *Free-frame pool* and with *Plain demand paging*: in plain mode every fault after warm-up waits for a write-back first; in pool mode the daemon writes in the background and the waiting time drops from 200 to 120. Then load *Soft faults* and look at the frames that are free but still hold a page.
+</Note>
+
+## Prepaging
+
+Pure demand paging faults on the first touch of every page; a program that starts, or that scans an array, takes a burst of faults. **Prepaging** reads extra pages together with the faulting one. Pages that are neighbors in a file or in swap space are often stored next to each other on disk, so one request brings several. Here the extra pages cost only the transfer; on an SSD (solid-state drive) the gain is fewer, larger requests rather than fewer seeks. The gamble: the extra pages are useful if the access pattern is sequential, and wasted if it is not, because each wasted page costs I/O and a frame that something useful could have used. Compare the *Sequential scan* and *Random access* examples in the comparison tab.
+
+## On real systems
+
+Linux and Windows both refill the free pool in the background and keep reclaimed pages around so that a wrong guess costs only a cheap fault; how each one does it (kswapd and its watermarks, the active and inactive lists, Windows’ standby and modified lists) is the subject of <LessonLink id="vm-case-studies" />. Faults on pages that are still in the page cache or swap cache are *minor* faults (<LessonLink id="demand-paging" />). File reads use adaptive **read-ahead** (the window grows while access stays sequential and stops or resets when it does not), faults on file mappings read around the faulting address, and swap-in reads neighboring swap slots together: `vm.page-cluster` is the base-2 logarithm of the maximum number of pages, and since 4.14 anonymous swap-in can instead use read-ahead per VMA (virtual memory area).

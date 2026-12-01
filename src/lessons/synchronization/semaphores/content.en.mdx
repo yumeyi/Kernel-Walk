@@ -1,0 +1,47 @@
+## What a semaphore is
+
+A **<Term id="semaphore" />** is an integer variable that can be changed only through two atomic operations, introduced by Dijkstra as P and V:
+
+- **wait(S)** (P, `sem_wait`): decrement; if the resource is not available, wait.
+- **signal(S)** (V, `sem_post`): increment; wake a waiter if there is one.
+
+Unlike a plain flag, a semaphore *remembers* signals: a signal sent before anyone waits is not lost. The initial value decides how it is used:
+
+| Initial value | Name | Typical use |
+|---|---|---|
+| 1 | **binary** semaphore | mutual exclusion around a <Term id="critical-section" /> |
+| *n* > 1 | **counting** semaphore | a pool of *n* identical resources (buffers, connections) |
+| 0 | event / signaling | make one thread wait until another has done something |
+
+## Avoiding busy waiting
+
+The simplest `wait` loops until the value is positive (`while (S <= 0) ;`). Such a **spinlock**-style wait wastes CPU time, which is acceptable only if the wait is short (see <LessonLink id="mutex-spinlock">Mutex and Spinlock</LessonLink>). The usual implementation instead puts the caller to sleep:
+
+- `wait`: decrement the value; if the result is negative, add the thread to the semaphore’s queue and **block** it.
+- `signal`: increment; if the result is ≤ 0, someone is sleeping: remove the first thread from the queue and make it **ready**.
+
+In this definition a negative value counts the sleeping threads. Toggle **Implementation of wait()** to compare: with *Busy waiting* the blocked thread keeps spinning and the *wasted spin iterations* counter grows. Both implementations need `wait` and `signal` themselves to be atomic; the kernel ensures this by disabling interrupts briefly on one CPU, or with spinlocks or atomic instructions on several (<LessonLink id="atomic-instructions">Atomic Instructions</LessonLink>).
+
+## Patterns to try
+
+- **Mutual exclusion**: initial value 1, `wait` before and `signal` after the critical section. The second thread sleeps until the first signals.
+- **Resource pool**: initial value 2 with three threads: two get in, the third sleeps until one leaves.
+- **Ordering**: initial value 0. Thread 2 waits for a signal that thread 1 sends after statement A, so B always comes after A, regardless of scheduling.
+- **Deadlock**: two semaphores acquired in opposite orders. Each thread holds one and waits for the other forever. Semaphores do not prevent this; a fixed global acquisition order does (see <LessonLink id="deadlock-prevention">Deadlock Prevention</LessonLink>).
+
+Use the **Verifier** tab to check the rule over *all* interleavings and to get a schedule that deadlocks.
+
+## Pitfalls
+
+- A forgotten `signal` leaves the resource locked forever; an extra `signal` lets two threads into a critical section.
+- Swapping `wait` and `signal`, or waiting twice, breaks the protocol without any compiler warning. Higher-level tools such as <LessonLink id="monitors">monitors</LessonLink> and RAII lock guards (resource acquisition is initialization: an object that unlocks when it goes out of scope) avoid these mistakes.
+- **A binary semaphore is not a mutex.** A mutex has an *owner*: only the thread that locked it may unlock it, which enables priority inheritance and error checking. A semaphore has no owner, so any thread can signal it.
+- **Priority inversion**: a low-priority thread holding a semaphore can block a high-priority one (<LessonLink id="liveness">Liveness</LessonLink>).
+
+<Note kind="tip" title="Try this">
+Run the *mutual exclusion* preset. Then pick *Binary semaphore (mutual exclusion)* with *Busy waiting* and let T2 try to enter several times while T1 is inside. Compare the wasted iterations with the sleeping version.
+</Note>
+
+## On real systems
+
+Linux implements POSIX semaphores in user space with **futexes**: `sem_wait` first tries an atomic decrement without entering the kernel and only sleeps (in the kernel’s futex queue) if the value is zero. System V semaphores (`semget`, `semop`) are kernel objects that work on arrays of semaphores. Windows has semaphore objects (`CreateSemaphore`), and Java offers `java.util.concurrent.Semaphore`.

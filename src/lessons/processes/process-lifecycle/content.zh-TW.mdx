@@ -1,0 +1,32 @@
+## 建立行程：fork()
+
+在 UNIX 上，除了第一個行程之外，每個行程都是由另一個行程用 **`fork()`** 建立的。核心製作呼叫者幾乎一模一樣的**副本**：相同的程式碼、資料、stack（堆疊）與 heap（堆積）的副本（以<Term id="copy-on-write" first />的方式便宜地完成，見<LessonLink id="copy-on-write">寫入時複製</LessonLink>）、相同的開啟檔案。兩者都從呼叫之後繼續。程式靠 fork 的回傳值分辨兩者：**子行程（child process）得到 0**，**父行程（parent process）得到子行程的 PID**（process ID，行程編號）。（子行程另有自己的 PID 與父行程 ID，也不繼承待處理的訊號、`fcntl` 記錄鎖與計時器。）新行程加入**行程樹**：父行程、子行程、孫行程；根是 `init`（PID 1，現在通常是 systemd）。
+
+因為每次 fork 都會讓執行它的行程數加倍，`for (i = 0; i < n; i++) fork();` 會建立 2ⁿ − 1 個新行程，迴圈之後的程式碼會執行 2ⁿ 次。在第一個情境中拖動 *n* 並算算看。
+
+<Note kind="tip" title="動手試試">
+把 n 設為 3 並逐步執行迴圈：第一輪 fork 一次，第二輪兩次，第三輪四次。在到達最後之前，先預測輸出有幾行。
+</Note>
+
+## 執行另一個程式：exec()
+
+單靠 `fork()` 只是複製。要執行**不同的程式**，子行程要呼叫 **`exec()`** 家族之一，它會用新程式的程式碼與資料**取代**行程的位址空間（address space）。PID 不變，而且 exec **不會返回**（除非失敗）。<Term id="shell" first />執行指令的方式是 `fork()`，然後在子行程中 `exec()`、在父行程中 `wait()`（第二個情境）。為什麼要分開？因為子行程可以在 fork 與 exec 之間做調整，例如重導檔案、改變環境，`ls > out.txt` 就是這樣運作的。
+
+## 結束行程：exit() 與 wait()
+
+行程結束的方式是呼叫 `exit(status)`（或從 `main` 返回），或被殺掉（<LessonLink id="signals">訊號</LessonLink>）。核心會釋放它的記憶體與開啟的檔案，但**父行程可能還想要結束狀態**，所以行程表中會留下一個小項目，直到父行程呼叫 **`wait()`**。父行程在子行程還在執行時呼叫 `wait()` 會**阻塞**（block）；子行程的 `exit` 會喚醒它。
+
+程式碼面板中的子行程呼叫的是 `_exit()` 而不是 `exit()`：它立刻結束行程，不執行 `atexit` 註冊的函式，也不清空從父行程繼承來的 stdio 緩衝區，所以 `fork()` 之前緩衝的輸出不會被寫出兩次（fork 之後才印東西的子行程，要在 `_exit` 之前先 `fflush(stdout)`）。
+
+- 已終止、但父行程還沒呼叫 `wait()` 的行程是<Term id="zombie-process" first />，在 `ps` 中顯示為 `Z`。它的位址空間已經釋放，只剩行程表的一個項目（核心的任務結構，保存結束狀態）；從不 wait 的父行程會洩漏它們。
+- **父行程先結束**的行程是**孤兒行程**（orphan process）。核心把它改隸屬於 `init`（或某個 *subreaper*），而它會永遠呼叫 `wait()`，所以孤兒行程結束時會被回收。
+
+UNIX 在父行程結束時**不會**殺掉子行程（沒有「連鎖終止」）；不過終端機關閉時可能會送給它們掛斷訊號（`SIGHUP`）。
+
+## 父行程與子行程是分開的
+
+fork 之後，父子行程有**各自獨立的位址空間**：在其中一個修改的變數，在另一個中不會改變。它們共用開啟的檔案（也就共用檔案位移量，見<LessonLink id="open-file-tables">開啟檔案表</LessonLink>），以及父行程在 fork 之前明確映射為共享的記憶體；其餘都是私有的。要交換資料，必須使用 IPC（interprocess communication，行程間通訊；見<LessonLink id="pipes">pipe</LessonLink>、<LessonLink id="shared-memory">共享記憶體</LessonLink>）。好幾個行程印出的輸出會不可預測地交錯，因為誰何時執行是由排程器決定的（<LessonLink id="cpu-scheduler">CPU 排程</LessonLink>）。
+
+## 實際系統
+
+Linux 用 `clone()` 同時實作 fork 與執行緒的建立（<LessonLink id="linux-clone">Linux 的 task 與 clone()</LessonLink>）；現代程式常偏好 `posix_spawn` 或 `vfork` 之類的呼叫，避免只為了 exec 而複製龐大的位址空間。Windows 沒有 fork：`CreateProcess()` 直接用指定的程式建立新行程。孤兒行程的處理與 subreaper 在容器中很重要，因為容器內的 PID 1 必須負責回收殭屍行程（<LessonLink id="containers">容器</LessonLink>）。

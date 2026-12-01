@@ -1,0 +1,4 @@
+- page size 固定為 256 位元組；每個行程最多 8 個 <Term id="page" first />，整台機器有 8 個 <Term id="frame" first />。允許的位址最大到 4095，好讓 PTLR（page-table length register，頁表長度暫存器）檢查能被觸發。
+- 本模型中三個權限位元彼此獨立，項目可以是只可執行，甚至只可寫入。真實硬體並非如此：x86-64 上每個存在的 page 都可讀，x86-64 與 RISC-V 也沒有只可寫入的編碼；只有少數 MMU（memory-management unit，記憶體管理單元）做得到，例如具備 RI（read inhibit，禁止讀取）與 XI（execute inhibit，禁止執行）位元的 MIPS。
+- 檢查順序是 PTLR、有效位元、權限。所以只有有效的 page 才會回報權限錯誤。
+- 寫入 shared page 時才複製出私有副本的做法（寫入時複製，copy-on-write）是<LessonLink id="copy-on-write">寫入時複製</LessonLink>的主題；這裡寫入唯讀 page 一律直接陷入。

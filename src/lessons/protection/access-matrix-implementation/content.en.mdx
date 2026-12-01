@@ -1,0 +1,29 @@
+## The matrix is too big to store
+
+A system with thousands of users and millions of objects would have a matrix with billions of cells, almost all of them empty. Real systems store it in pieces. The four designs below keep exactly the same information; they differ in *which questions are cheap*. Choose an implementation and a question in the explorer — it counts how many entries the design has to read.
+
+## Global table
+
+The simplest idea is one list of ⟨domain, object, rights⟩ triples. A check scans it for the pair. It is big, and it cannot say “every user may read this” in one entry. It is mainly a teaching model.
+
+## Access-control lists
+
+Cut the matrix by **columns**: every object keeps a list of the domains that may use it and with what rights. Checking an access means searching the object’s list for the caller. “Who can access F2?” and “remove all access to F2” both touch one list, so access-control lists (ACLs) fit systems where *objects* are managed — file systems. Groups, wildcards and default entries keep lists short. UNIX permission bits are a three-entry ACL (owner, group, others); POSIX ACLs and Windows DACLs (discretionary access-control lists) allow longer ones. The weakness: “what can D2 access?” must scan every object’s list.
+
+## Capability lists
+
+Cut by **rows**: every domain keeps a list of the objects it may use. An entry is a **capability** — a protected reference that names the object and the rights. Using it needs no search: the holder presents it. “What can D2 do?” is just reading D2’s list. The price is that capabilities can be copied and passed around, so the system must make them **unforgeable** (kept in kernel memory, in tagged hardware, or signed). A UNIX file descriptor is a capability: a small integer pointing into a kernel table, which can be inherited across `fork()` and sent to another process over a UNIX-domain socket (`SCM_RIGHTS`). Revoking is the hard part (<LessonLink id="revocation" />).
+
+Capabilities also avoid the **confused deputy** problem. A deputy is a program that works for a client with more authority than the client has — say, a compiler service that may also write its own billing log. With ACLs the deputy opens files with its *ambient authority*, everything its user ID allows, so a client that names the billing log as its output file gets the log overwritten: the deputy cannot tell on whose behalf it is using its rights. With capabilities the client hands over the output file as a capability it holds itself, so the deputy can write only where the client could.
+
+## Lock and key
+
+A compromise: objects carry **locks** (a pattern plus rights), domains carry **keys**. A key opens a lock when they match. Changing or removing a lock revokes everyone who held its key at once, while the keys stay with their domains. Keys can be cryptographic, which is the idea behind many tokens and tickets.
+
+## Most systems combine them
+
+Windows stores a DACL (an ACL) on each object, but once a file is open the handle is a capability the kernel checks cheaply. Linux checks permission bits at `open()` time and then relies on the descriptor. The expensive check is done once, the cheap one on every access.
+
+<Note kind="tip" title="Try this">
+Select **Capability lists** and ask **Revoke all access to F2**: every list is highlighted, because any domain may hold a copy. Switch to **Access-control lists** and only one is.
+</Note>

@@ -1,0 +1,33 @@
+## Moving a machine that is running
+
+A VM (virtual machine) is just state (<LessonLink id="vm-concepts" />), so it can be moved to another physical host — for maintenance, load balancing or consolidation. Moving it while it is **running**, with no visible interruption to its users, is **live migration**. The hard part is memory: a VM may hold tens of gigabytes that the guest keeps changing while we copy.
+
+## Pre-copy
+
+The standard method is **pre-copy**. Open the **Typical** scenario and step through:
+
+1. **Round 1** copies *all* memory to the destination while the guest keeps running. The hypervisor logs which pages the guest writes meanwhile (dirty-page tracking with the hypervisor’s own dirty bits or write protection, similar in spirit to the dirty bit page replacement uses, <LessonLink id="page-replacement" />).
+2. **Round 2** copies only the pages that became dirty during round 1; **round 3** the ones dirtied during round 2; and so on.
+3. When the remaining dirty set is small enough (the *threshold*), the VM is **paused**: the last pages and the CPU and device state are sent (**stop-and-copy**).
+4. The VM **resumes on the destination** and the network is redirected. Only steps 3 and 4 count as **downtime** — typically tens to hundreds of milliseconds.
+
+If the guest dirties memory at rate *d* and the network moves *b*, every round is smaller than the previous one by a factor *r* = *d* / *b*, so the data volume is a geometric series: total ≈ *M* / (1 − *r*) when *r* < 1. In the typical scenario *r* = 0.2: 4096, 819, 164, 33 MB.
+
+## When it does not converge
+
+Open **Dirties memory faster than the network**: with *r* ≥ 1 every round finds as much new dirty memory as it just sent. The migration must give up and pause the guest for a long copy — downtime of seconds. **Busy guest** converges so slowly (*r* = 0.9) that it hits the round limit. Remedies, shown in **Auto-converge**: throttle the guest’s CPU so it dirties less, compress pages, use a faster link, or switch to **post-copy**: move the CPU state first, run the guest on the destination, and fetch each missing page over the network on demand. Post-copy moves every page exactly once and completes unless a host fails, but page faults wait for the network, and a failure of either host mid-way loses the VM, because neither holds a complete copy (QEMU pauses both sides on a network failure so the migration can resume).
+
+| | Pre-copy | Post-copy | Stop-and-copy |
+|---|---|---|---|
+| Downtime | short if converging | very short | whole copy |
+| Total time | longer than the data size | about the data size | the data size |
+| Failure of the destination | source still has the VM | VM lost | source still has the VM |
+| Problem | non-convergence | slow page faults after the switch | long pause |
+
+<Note kind="tip" title="Try this">
+Drag the dirty rate from 0 up to 1200 MB/s on the **Inputs** tab and watch the number of rounds and the downtime: the closer the dirty rate gets to the bandwidth, the less each round shrinks and the more rounds are needed; once the round limit is hit, the downtime grows quickly as the dirty rate approaches the bandwidth (about 80 ms at 864 MB/s, about 0.9 s at 950 MB/s), and at the bandwidth pre-copy cannot converge at all.
+</Note>
+
+## On real systems
+
+VMware vMotion, KVM/QEMU (`migrate`, with `auto-converge` and `postcopy-ram`), Hyper-V live migration and Xen all use pre-copy variants. Clouds use live migration to patch hosts without rebooting customers’ VMs. Requirements: compatible CPUs (a feature-masked baseline), shared or migrated storage, and a network fast enough for the dirty rate. A related but different technique — checkpoint/restore of containers (CRIU) — moves a process tree, which depends on kernel state of the old host.

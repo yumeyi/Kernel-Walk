@@ -1,0 +1,23 @@
+## Reaching the data inside a file
+
+The <LessonLink id="file-concept">file concept</LessonLink> gives us a named container of bytes. **Access methods** describe how a program gets to a particular piece of it. The simulator fetches record *k* from a file of fixed-size records and counts block reads — the real cost, because the disk transfers whole blocks.
+
+## Sequential access
+
+The oldest and simplest method: records are processed in order, one after another. The file keeps a **current position**, `read` returns the next record and advances it, and `rewind` goes back to the start. This matches tape and is what pipes, logs and text processing do. To reach record *k* you must pass every record before it, so the cost grows linearly with *k*.
+
+## Direct (relative) access
+
+Treat the file as a numbered sequence of fixed-size records that can be read in **any order**. Record *k* starts at byte (*k* − 1) × *record size*, so the system can compute the block and jump straight to it: one block read, wherever *k* is. In UNIX this is just `lseek()` (or `pread()`) with a computed offset. `read()` and `lseek()` work on the same file position, so a sequential read is simply a direct read at the current position. Databases and large tables depend on it.
+
+## Indexed access
+
+When you want a record by **key** rather than by number — or records vary in length — a separate **index** maps keys to locations, like the index of a book. The index is sorted, so a lookup can binary-search it; a huge index can itself be indexed (ISAM, the indexed sequential access method, and B-trees). A lookup costs a few index reads plus one data read, which is far fewer than scanning, but the index takes space and must be updated whenever records are added or removed.
+
+<Note kind="tip" title="Try this">
+Switch the method, then open the **Cost comparison** tab and slide *k* from 1 to the last record. Sequential grows with *k*; direct stays at 1; indexed stays at a few reads, at most ⌊log₂ (index blocks)⌋ + 2 whichever *k* you pick (fewer when the search happens to land on the right index block early). What grows logarithmically is the indexed cost as the file size *n* grows: set 1 record per block and raise *n* to 512.
+</Note>
+
+## On real systems
+
+UNIX, Linux and Windows expose files as **byte streams** and leave record structure to applications; both sequential and direct access come from the same `read`/`write`/`lseek` calls. Indexed organizations are built in user space — SQLite and other databases use B-trees on top of ordinary files — and some mainframe file systems, such as IBM’s VSAM (Virtual Storage Access Method), provide indexed files in the operating system. Block size also matters: the demo counts blocks, and the kernel’s buffer cache and read-ahead (see <LessonLink id="fs-performance">File-System Performance</LessonLink>) turn sequential reads into large transfers.

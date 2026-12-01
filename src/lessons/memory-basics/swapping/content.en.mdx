@@ -1,0 +1,27 @@
+## More processes than memory
+
+Physical memory is limited, but the system may want to keep more processes alive than fit. **Swapping** makes room by moving a process out of memory to a **backing store** and bringing it back when it is scheduled again; the backing store is swap space on a disk or an SSD (solid-state drive). The CPU scheduler and the memory manager cooperate: a process that has been moved out is simply not runnable until it is **swapped in**.
+
+In the classic scheme the **whole process** moves. Swapping out writes the process’s memory to the backing store (only what is modified needs writing); swapping in reads it back, possibly to a **different** place in memory. That last part is only possible with execution-time binding (see <LessonLink id="address-binding">address binding</LessonLink> and <LessonLink id="address-spaces">the MMU</LessonLink>).
+
+## The cost is transfer time
+
+A process that is swapped in and out costs transfer time. In this model the dispatcher simply waits for the transfer (as it must when no other resident process is ready to run). If a 100 MB process moves over a 50 MB/s link, each direction takes 2 s. Therefore a time quantum must be long compared with the transfer time, or the system spends most of its time moving data. Pick the “Three big processes take turns” example above and compare the useful CPU time with the time spent swapping data in the metrics under the memory bar: CPU efficiency collapses. Some practical rules follow:
+
+- **Swap out what is idle.** Good candidates are processes that are idle or waiting (for I/O or a long sleep), not runnable ones.
+- **Do not swap out a process with I/O pending** into a buffer in its own memory, unless the I/O goes through kernel buffers (double buffering); otherwise the device would write into memory that now belongs to another process (see <LessonLink id="vm-considerations">I/O interlock</LessonLink>).
+- **Swap only what changed**: pages that are unmodified and backed by a file need not be written.
+
+<Note kind="tip" title="Try this">
+Run “Three big processes take turns in 100 MB” with *Whole processes*, then switch to *Pages in use* (the working set is assumed to be 25% of a process). How much data moves now? Then run “One process larger than memory”: what changes?
+</Note>
+
+## Swapping pages instead of processes
+
+Standard swapping of whole processes is rare today. Modern systems swap **pages**: only the pages a process is not using are written out, and a swapped-out process is brought back **on demand**, page by page, when it touches them (see <LessonLink id="demand-paging">demand paging</LessonLink>). The word “swapping” survives, as in *swap space*, but the unit is the page, which removes the “must fit entirely” limit. The simulator models this with a working set (a fraction of each process) that must be resident.
+
+Linux, for example, writes anonymous pages to a swap partition or file, but never swaps code that can be re-read from its executable. See also <LessonLink id="swap-space">swap-space management</LessonLink>.
+
+## Why phones usually do not swap
+
+Mobile operating systems generally do not swap anonymous memory the way desktops do. Flash storage has a limited number of write cycles, storage is small, and writes cost energy. Instead the system asks applications to release memory, kills background applications when memory is tight (their state may be saved so the app can restart), and discards clean pages that can be re-read from files. Some platforms add memory compression instead of swapping to flash.

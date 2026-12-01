@@ -1,0 +1,7 @@
+- Requests are rounded up to a multiple of the allocation unit (1, 4, 8 or 16 KB). The rounded size is what is reserved; if it would exceed the whole memory, only the whole memory is reserved (so it may not be a multiple of the unit).
+- A free merges the new hole with neighboring holes, so two holes are never adjacent.
+- Best fit and worst fit break ties by the lowest address.
+- Next fit keeps a pointer (the rover) at the end address of the previous allocation, drawn under the memory map. The search starts at the hole that contains that address (or the first hole after it), goes up in address order and wraps around to address 0. The pointer starts at 0, and a compaction that moves blocks resets it to 0.
+- A request fails if no single hole is large enough. The narration tells apart “not enough free memory” from “free memory, but fragmented”.
+- Compaction keeps the order of the blocks. Its cost is shown as the number of KB that are copied.
+- The “external fragmentation” card counts free total minus the largest hole: the largest hole is still usable, only the rest is wasted. With 50 KB free in two 25 KB holes it shows 25 KB.

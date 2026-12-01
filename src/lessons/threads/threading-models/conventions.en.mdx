@@ -1,0 +1,4 @@
+- Supports up to 6 user threads (each with up to 6 `C`/`I` bursts of length 1–9), 1 to 4 CPU cores, and 1 to 4 pooled kernel threads, capped at 400 ticks.
+- Models **non-preemptive bursts and zero-cost user switches**: the user-level library never yields: a user thread that gets a kernel thread keeps it, through its compute and I/O bursts, until the thread exits (`thread_exit`); user-level context switches take 0 ticks.
+- Ready threads that hold a kernel thread are dispatched to free cores strictly in first-in, first-out order.
+- Each step covers one tick [a, b), narrated as “t = a–b”; an event named in it (a thread blocking or exiting) happens at the end of that tick.

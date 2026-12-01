@@ -1,0 +1,43 @@
+## Three steps from source to process
+
+A program does not run as you wrote it. Three tools turn it into a process, and each one makes decisions that matter for memory:
+
+- The **compiler** translates each source file into an **object file**. A call to a function defined elsewhere, such as `printf`, is left as an *undefined symbol*.
+- The **linker** combines object files and libraries into one **executable** and matches every undefined symbol with a definition. It also assigns addresses (see <LessonLink id="address-binding">address binding</LessonLink>).
+- The **loader** (part of `exec()` in the kernel, and the <Term id="dynamic-linker" /> `ld.so` in user mode) maps the executable into a new address space and starts it.
+
+The interesting choice is *when* the library code is attached to the program. Pick a scenario and step through it; the diagram shows the files, the memory of the processes and, for dynamic linking, the GOT (<Term id="got" />) entry.
+
+## Static linking
+
+With **static linking** the linker copies the needed parts of a **static library** (`libc.a`, an archive of object files) into the executable. The result is self-contained: it runs on any machine of the right architecture and operating system, and everything is bound before the program starts. One exception: with glibc, a few functions, such as user and host-name lookups through NSS (Name Service Switch), still load shared libraries at run time; musl, for example, has no such dynamic loading. But every statically linked program carries its own copy of `printf`, on disk and in memory, and a bug fix in the library means relinking every program.
+
+## Dynamic linking and shared libraries
+
+With **dynamic linking** the executable only records which **shared libraries** it needs. The dynamic linker maps them at startup, and their code pages are **shared**: all processes that use `libc.so` map the same physical frames (the library is compiled as *position-independent code*, so its code pages need no patching at load time and can sit at a different virtual address in each process; code that had to be patched would become a private copy). That saves memory and disk space, and updating the library updates every program (without rebuilding them; programs that are already running must be restarted to see it). Sharing code pages between processes needs help from the operating system, for protection and for mapping the same frames (see <LessonLink id="page-protection-sharing">page sharing</LessonLink>).
+
+Calls into a shared library cannot be fixed by the linker, so they go through two small tables. Each call goes to a **PLT** stub (<Term id="plt" />) that jumps through a **GOT** slot. At first the slot points back at the stub, which calls the resolver. The resolver looks the name up, writes the real address into the slot, and from then on every call jumps straight into the library. This is **lazy binding**: only functions that are actually called get resolved, and only once. (Ubuntu’s compiler links with `-z now` by default, Fedora builds its packages that way, and hardened builds do so everywhere; together with `-z relro` this is “full RELRO”, RELRO being short for relocation read-only: everything is resolved at startup, and the dynamic linker then makes the whole GOT read-only.) To see lazy binding with `readelf -d`, link with `-Wl,-z,lazy`.
+
+<Note kind="tip" title="Try this">
+Step through *Static linking*, then *Dynamic linking*. Compare the executable size and the number of physical copies of printf’s code after the second process starts. In the dynamic scenario, watch the GOT line change at the first call.
+</Note>
+
+## What is inside an executable
+
+On Linux and most Unix systems, object files and executables use the **ELF** (<Term id="elf" />) format. A *section* view serves the linker: `.text` (code), `.rodata` (constants), `.data` (initialized globals), `.bss` (zero-initialized globals, not stored in the file), the symbol table `.symtab`, and relocation entries that say which fields still need an address. A *segment* view (the program headers) serves the loader: which byte ranges to map, with which permissions. An executable that uses shared libraries also names its dynamic linker (`PT_INTERP`) and lists the libraries it needs (`DT_NEEDED`). Try `readelf -S`, `-l` and `-d` on any program. The lesson on <LessonLink id="process-memory-layout">process memory layout</LessonLink> shows where these sections end up in the address space.
+
+## Dynamic loading
+
+Dynamic linking is set up by the system at startup (individual symbols may be bound later, as above). **Dynamic loading** lets the program decide itself: `dlopen()` loads a library by name, `dlsym()` finds a symbol in it, and `dlclose()` releases it (the library may then be unloaded). A routine that is never needed is never loaded. This is how plugins, language runtimes and optional features work. In the classic textbook sense — a program reading its own routines into memory when first called, much like the old *overlays* that swapped parts of a program in and out by hand — dynamic loading needs no special support from the operating system: it is the program’s own responsibility. Today’s `dlopen()` is that idea built on the shared-library machinery: the dynamic linker (`ld.so`, in user space) maps the library with ordinary `mmap()` and relocates it, so the kernel still adds nothing new. The cost is that the program must cope with a missing library or symbol at run time.
+
+## Which one when?
+
+| | Static | Dynamic (shared) | Dynamic loading |
+|---|---|---|---|
+| copies of library code in memory | one per program | one for all | only while loaded |
+| executable size | large | small | small |
+| library update | relink every program | replace one file | replace one file |
+| startup | fast, nothing to resolve | resolve libraries (and lazily, symbols) | on demand |
+| risk | stale code | missing or wrong library version | missing library at run time |
+
+Static linking is common for small container images and rescue tools; shared libraries are the default on desktop and server systems.

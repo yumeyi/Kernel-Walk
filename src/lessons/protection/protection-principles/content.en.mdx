@@ -1,0 +1,28 @@
+## Why protection?
+
+The simplest statement of protection is this: *the operating system must control the access of programs, processes and users to the resources it manages.* Earlier chapters met the hardware that makes it possible — the mode bit and privileged instructions (<LessonLink id="dual-mode" />), the timer (<LessonLink id="timer-protection" />), page permissions (<LessonLink id="page-protection-sharing" />) and file permissions (<LessonLink id="file-permissions" />). This chapter asks the next questions: how do we describe *who may do what*, and how do we implement and change those rules?
+
+Protection is about **internal** control — one process against another, a user against the kernel. Defending against attackers from outside the system, or against stolen credentials, is **security**, covered in the next chapter.
+
+## Mechanism and policy
+
+The split between mechanism and policy is taught in <LessonLink id="os-services" />; here is how it looks in protection. Open **Mechanism vs policy** in the explorer: the permission check is the <Term id="mechanism" />, and the rules it consults — `chmod` modes, SELinux policy — are the <Term id="policy" />. One check, many policies: that is how one kernel can serve a university lab, a bank and a phone.
+
+## Principles
+
+Open **Design principles**. The <Term id="least-privilege" first /> says each subject gets only the rights its task needs; *need-to-know* narrows that to the objects it needs right now; *compartmentalization* confines the damage of a failure to one part; *separation of duties* stops one account from completing a sensitive action alone.
+
+| Principle | Question it answers | Typical tool |
+|---|---|---|
+| Least privilege | What kind of rights? | dropping root, capabilities |
+| Need-to-know | Which objects, when? | domains, per-file permissions |
+| Compartmentalization | How far can a failure spread? | processes, sandboxes, VMs (virtual machines) |
+| Separation of duties | Who must cooperate? | roles, approvals |
+
+<Note kind="tip" title="Try this">
+Use the **Questions** tab: the web-server question shows least privilege in one familiar move, the browser question shows compartmentalization.
+</Note>
+
+## On real systems
+
+Unix-like kernels combine these ideas: user IDs and permission bits (mechanism) with administrator-chosen modes (policy), `setuid` programs and Linux capabilities for fine-grained privilege, and namespaces and seccomp for compartments. The following lessons build the formal model — domains, the access matrix and its implementations — and then return to these real mechanisms.

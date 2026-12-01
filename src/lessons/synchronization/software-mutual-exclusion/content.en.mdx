@@ -1,0 +1,43 @@
+## The problem and the rules of the game
+
+The setting is the one from <LessonLink id="critical-section">The Critical-Section Problem</LessonLink>: each process loops through entry, critical, exit and remainder sections, and a correct solution must provide <Term id="mutual-exclusion" />, <Term id="progress" /> and <Term id="bounded-waiting" />. In the attempts below, “progress” mostly means that an idle process must not block the others.
+
+The algorithms here use nothing but ordinary reads and writes of shared variables. The textbook assumption is that each read or write is atomic, and nothing larger is. Each step in the simulator runs one line; a `while` test reads its variables in that one step (splitting the reads does not change the results here).
+
+## Three attempts that fail
+
+| Attempt | Idea | What goes wrong |
+|---|---|---|
+| **Strict alternation** | a `turn` variable says whose turn it is | Safe, but a slow or idle process makes the other wait: **progress** is violated |
+| **Flag, then wait** | raise my flag, then wait while the other’s flag is up | Safe, but if both raise their flags at once, both wait forever: **deadlock** |
+| **Wait, then flag** | wait until the other’s flag is down, then raise mine | Both can see the other’s flag down before either raises its own: **mutual exclusion** is violated |
+
+Use the **Verifier** tab to confirm each row. It explores every interleaving and offers a counterexample schedule that you can load and replay step by step.
+
+## Peterson’s algorithm
+
+Peterson’s solution (two processes) combines the two ideas:
+
+```
+flag[i] = true;                    // I want to enter
+turn = j;                          // ... but you may go first
+while (flag[j] && turn == j) ;     // wait only if you want in AND it is your turn
+```
+
+If only one process wants to enter, the other’s flag is false and the first walks straight in. If both want to enter, both write `turn`; the *last* write wins, so exactly one of them sees `turn == j` and waits, and the other goes first. When the winner leaves, it lowers its flag and the waiting process continues. Mutual exclusion, progress and bounded waiting (a waiting process is overtaken at most once) all hold; the verifier confirms the first two.
+
+## The bakery algorithm
+
+Lamport’s bakery algorithm generalizes to *n* processes and mimics a bakery: take a numbered ticket, and the lowest ticket is served first. Two processes may take the same number, because choosing a ticket (`1 + max of the others`) is not atomic; ties are broken by process id. The `choosing` flag is essential: without it, a process can compare tickets while the other is still picking one, and both can enter. Try **Bakery without choosing** to see the equal-ticket schedule that breaks it. The simulator uses two processes, so the maximum is just the other’s ticket, and its search ignores tickets above 4 because they can grow without bound.
+
+## Why this is not what real programs use
+
+- **Busy waiting.** A waiting process burns CPU time spinning (see <LessonLink id="mutex-spinlock">Mutex and Spinlock</LessonLink>).
+- **Memory reordering.** The proofs assume *sequential consistency*: all CPUs see all accesses in one global order. Real CPUs delay stores in store buffers, so `flag[i] = true` can become visible *after* the later read of `flag[j]`. Both processes can then read the other’s old flag and enter. Peterson’s algorithm needs memory barriers or atomic variables on real hardware (<LessonLink id="memory-barriers">Memory Models and Barriers</LessonLink>); compilers may also reorder plain accesses.
+- **Scalability.** The number of processes must be known, and the cost grows with it.
+
+Modern systems therefore rely on atomic hardware instructions (<LessonLink id="atomic-instructions">Atomic Instructions</LessonLink>) and the locks built on them. The software algorithms remain the best way to see *why* mutual exclusion is subtle.
+
+<Note kind="tip" title="Try this">
+Load **Flag-then-wait** and play it: as soon as both flags are up (step 2) the banner reports a deadlock, and every further step just spins. Then switch to Peterson and try the same alternating schedule for six steps (P0, P1, P0, P1, P0, P1): both flags are up after step 2, both processes have written `turn` after step 4, and the last two steps show what that extra variable changes.
+</Note>

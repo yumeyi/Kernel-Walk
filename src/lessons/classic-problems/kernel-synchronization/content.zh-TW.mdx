@@ -1,0 +1,64 @@
+## 一樣的工具，更嚴格的規則
+
+前幾課用原子（atomic）指令、號誌（semaphore）與 monitor（監視器）建構鎖。核心用的是同樣的想法，但條件更嚴苛：它必須能用在 <Term id="isr" first />這類**不能睡眠**的程式碼裡、同時在許多 CPU 上運作、幾乎任何地方都可能被搶占，而且熱路徑上的鎖還不能變成瓶頸。所以核心提供一整份機制清單，並要求程式設計師依*執行情境*而不是個人喜好來挑選。
+
+用「**機制**」按鈕在四種真實設計之間切換，點選每個階段閱讀它做了什麼；「*該用哪個？*」頁籤則讓你看執行情境如何決定選擇。
+
+## Linux 的自旋鎖與搶占
+
+核心的<Term id="spinlock" first />以原子指令取得鎖，若別的 CPU 持有，就**忙碌等待**（busy waiting）。兩個細節讓它安全：
+
+- `spin_lock()` 先呼叫 `preempt_disable()`（未啟用 PREEMPT_RT 的核心；在 PREEMPT_RT 下 `spinlock_t` 會睡眠，只有 `raw_spinlock_t` 自旋）。若持有者被搶占（preemption），其他 CPU 可能要自旋整個時間配額（time quantum），去等一個根本沒在執行的執行緒。
+- 如果 ISR 也會用同一把鎖，行程情境的程式碼也必須遮蔽本機中斷（`spin_lock_irqsave()`）；否則 ISR 會打斷同一個 CPU 上的持鎖者，然後永遠等下去。
+
+臨界區（critical section）必須短，而且**絕不睡眠**：睡眠者會讓別的工作在這個 CPU 上執行，鎖卻仍被持有。需要睡眠或執行很久時，改用會睡眠的 `mutex_lock()`，它在持有者正於 CPU 上執行時也會先樂觀地自旋（見<LessonLink id="mutex-spinlock">互斥鎖與自旋鎖</LessonLink>）。Linux 的自旋鎖自 x86 的 4.2 起是公平的排隊鎖。
+
+## futex：只有必要時才進核心的互斥鎖（mutex）
+
+<Term id="futex" />把鎖拆成兩半：狀態是**使用者**記憶體中的一個整數，核心只負責*睡眠*與*喚醒*。在經典的三狀態設計（0 空閒、1 已鎖、2 已鎖且有人在等）中，沒有競爭時的 `lock` 與 `unlock` 各只要一個原子指令，完全不需要系統呼叫（system call）。
+
+發生競爭時，等待者把值改成 2 並呼叫 `futex(addr, FUTEX_WAIT, 2)`。核心把位址雜湊（hash）到某個佇列，**在佇列鎖內重新檢查數值**，仍是 2 才睡眠。這個檢查封住了「CAS 失敗」到「已經睡著」之間的空窗，所以在空窗裡發生的解鎖不會造成<Term id="lost-wakeup" first />。`unlock` 把值換成 0，只有舊值是 2 時才呼叫 `FUTEX_WAKE`。glibc 的 `pthread_mutex_t`、條件變數（condition variable）、POSIX 號誌與 Java 的 parker 都是這樣建構的。
+
+<Note kind="tip" title="動手試試">
+選擇「*競爭：標記並等待*」再選「*核心等待佇列*」。注意核心從不知道那個數字的意義，它只負責比較與排隊；所有鎖的語意都在使用者空間。
+</Note>
+
+## RCU：讀者不付任何代價
+
+對於一直被讀取、很少被修改的資料（路由表、目錄項目快取、已載入模組的串列），連讀寫鎖（reader-writer lock）都嫌貴，因為每個讀者仍要寫入鎖的計數器，讓它的 cache line（快取行）在 CPU 之間來回彈跳。<Term id="rcu" first />完全拿掉讀者的成本：
+
+1. 讀者在 `rcu_read_lock()` … `rcu_read_unlock()` 之間執行，用 `rcu_dereference()` 跟隨指標。不取鎖、也不等待。
+2. 寫者**複製**物件、修改副本，再用一次指標寫入**發布**它（`rcu_assign_pointer`）。讀者看到的是完整的舊版本或完整的新版本。
+3. 寫者等待一個**寬限期**（grace period，`synchronize_rcu()`）：每個 CPU 都必須經過一次靜止狀態（quiescent state；在不可搶占的核心中指 <Term id="context-switch" first />、閒置或使用者模式），證明交換之前就開始的讀者都結束了。
+4. 到這時才釋放舊副本。
+
+寫者付出的是延遲（可用 `call_rcu()` 把釋放延後，而不必阻塞），而且寫者之間仍用一般的鎖互斥（mutual exclusion）。換來的是讀取效能隨 CPU 數量完美擴展。這種延遲釋放，也是避免無鎖結構中 ABA 與 use-after-free 問題的標準做法之一（另有 hazard pointer 與 epoch）（見<LessonLink id="lock-free">無鎖程式設計</LessonLink>）。
+
+## Windows 派送器物件
+
+Windows 走的是另一條更一致的路。事件、互斥鎖、號誌、計時器（timer）、執行緒與行程都是**派送器物件**（dispatcher object），每個要不是*已發訊號*（signaled），就是*未發訊號*（nonsignaled）。等待未發訊號物件的執行緒會被阻塞（blocked）並排在該物件上；物件變成已發訊號時，核心依類型釋放等待者：
+
+| 物件 | 何時發訊號 | 釋放的等待者 |
+|---|---|---|
+| 互斥鎖 | 擁有者呼叫 `ReleaseMutex` | 一個（它成為新擁有者）；物件再度變成未發訊號 |
+| 號誌 | 計數 > 0 | 最多計數個；每次等待成功就把計數減一 |
+| 自動重設事件 | `SetEvent` | 一個，之後自動重設 |
+| 手動重設事件 | `SetEvent` | 全部；保持已發訊號直到 `ResetEvent` |
+| 執行緒、行程 | 結束 | 全部 |
+| 通知計時器 | 到期 | 全部 |
+| 同步計時器 | 到期 | 一個，之後自動重設 |
+
+在核心內部，派送器資料庫與許多驅動程式使用**自旋鎖**，它把處理器提升到 `DISPATCH_LEVEL`，排程器（scheduler）在此無法搶占該執行緒，規則與 Linux 相同：自旋時絕不等待。在使用者模式（user mode），`CRITICAL_SECTION` 可以設定成先短暫自旋，再進入核心阻塞，就像適應式互斥鎖。
+
+## 實務上怎麼選
+
+| 程式碼在哪裡執行 | 常用工具 |
+|---|---|
+| 硬體 ISR | ISR 內用 `spin_lock()`；行程端用 `spin_lock_irqsave()` |
+| 軟中斷（softirq）、tasklet | `spin_lock()`／`spin_lock_bh()` |
+| 行程情境（process context），臨界區短且不睡眠 | `spin_lock()` |
+| 行程情境，可能睡眠或很久 | `mutex_lock()` |
+| 以讀為主的共享資料 | RCU |
+| 使用者空間程式 | `pthread_mutex_t`（底層是 futex） |
+
+共通的原則是：**不能被重新排程的地方絕不睡眠、沒有別人能執行的地方絕不自旋，並且只讓真正需要同步的那一邊付出成本。**

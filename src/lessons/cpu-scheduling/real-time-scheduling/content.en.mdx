@@ -1,0 +1,42 @@
+## Soft vs. hard real time and event latency
+
+Real-time systems care about **meeting deadlines**, not maximizing average throughput:
+
+- **Soft real-time** (e.g., audio playback, video conferencing): missing an occasional deadline degrades quality but is tolerated; the system still gives critical tasks priority over background work.
+- **Hard real-time** (e.g., airbag controllers, avionics): missing a single deadline is a system failure; every task must be guaranteed to finish on time.
+
+When an external event triggers a real-time handler, total **event latency** equals **interrupt latency** (time from interrupt arrival to entering the <Term id="isr" />) plus **dispatch latency** (time for the scheduler and dispatcher to stop the running task and start the real-time thread, <LessonLink id="interrupts">interrupts & exceptions</LessonLink>). Minimizing both requires a preemptible kernel and bounded lock-hold times.
+
+## Rate-monotonic (RM) scheduling
+
+<Term id="rate-monotonic" cap /> (RM) assigns **static** priorities to periodic tasks based purely on period `pᵢ` (rate `1 / pᵢ`): **shorter period = higher priority**. Whenever a higher-rate task becomes ready, it immediately preempts any lower-rate task.
+
+## Earliest-deadline-first (EDF) scheduling
+
+<Term id="edf" cap /> (EDF) assigns **dynamic** priorities according to each job’s **current absolute deadline** `dᵢ`: whichever ready job has the earliest deadline runs first. Notice how priorities can swap at runtime as periodic instances release and deadlines advance.
+
+## Schedulability tests
+
+For `n` independent periodic tasks with execution time `cᵢ` and period `pᵢ`, total CPU utilization is `U = Σ (cᵢ / pᵢ)`:
+
+| Algorithm | Condition | Meaning |
+|---|---|---|
+| Necessary (any 1-CPU scheduler) | `U ≤ 1` | If `U > 1`, CPU demand exceeds 100% and deadlines must miss |
+| RM (Liu–Layland sufficient bound) | `U ≤ n(2^(1/n) − 1)` | Guaranteed schedulable (`0.828` for `n=2`, `0.780` for `n=3`, `→ ln 2 ≈ 0.693`) |
+| EDF (necessary & sufficient, 1 CPU) | `U ≤ 1` | Schedulable if and only if `U ≤ 1` (assuming `deadline = period`, zero overhead) |
+
+Crucially, the RM Liu–Layland bound is **sufficient, not necessary**: task sets with `n(2^(1/n) − 1) < U ≤ 1` lie in a gray zone where RM *might* still succeed — simulating over the hyperperiod settles the question.
+
+When `U > 1`, some deadlines must miss, and the two algorithms fail differently. RM keeps its fixed priorities, so the short-period tasks still meet their deadlines and the misses fall on the lowest-priority tasks — predictable, as long as the important tasks have the short periods. Under EDF a late job has the earliest deadline, so it keeps running and pushes later jobs past their deadlines as well; misses can cascade through every task (the *domino effect*). In the *Overloaded* preset only `T2` misses under RM, while under EDF both tasks do. (This simulator drops a job at its deadline, so a late job never keeps running here; the misses still reach both tasks because EDF keeps serving the nearest deadline: `T1` misses at 16 and `T2` at 20.)
+
+## POSIX real-time classes (`SCHED_FIFO`, `SCHED_RR`)
+
+POSIX defines fixed-priority real-time policies alongside standard time-sharing:
+- **`SCHED_FIFO`**: first-in, first-out within each priority level; a thread runs until it blocks, yields, exits, or is preempted by a strictly higher-priority thread.
+- **`SCHED_RR`**: identical to `SCHED_FIFO`, except threads at the **same** priority share the CPU in round-robin time slices.
+
+Linux also offers **`SCHED_DEADLINE`** (since kernel 3.14), implementing EDF combined with Constant Bandwidth Server (CBS) reservation. It guards against overload: it admits a task only if the total reserved bandwidth fits, and throttles a task that overruns its reserved runtime, so one misbehaving task cannot start a domino effect.
+
+<Note kind="tip" title="Try this">
+Start with **RM succeeds despite U ≈ 0.92 > 0.780 bound** to verify that `T1=(3,1), T2=(4,1), T3=(12,4)` completes its 12-tick hyperperiod with zero misses. Then compare **RM misses deadline: (10, 5) + (16, 7)** against **EDF rescues (10, 5) + (16, 7)** to watch RM fail at `t = 16` while EDF runs `T2` first at `t = 10` (its deadline, 16, is earlier than the new `T1`’s, 20) and finishes it at `t = 12`.
+</Note>

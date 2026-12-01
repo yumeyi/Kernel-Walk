@@ -1,0 +1,31 @@
+## 四個系統，同一套想法
+
+Linux、Windows、macOS 與 Android 表面上看起來很不一樣，卻是用同樣的材料建成的：特權模式下的核心、系統呼叫（system call）介面、其上的函式庫（library），以及（通常）其下的驅動程式模型（<LessonLink id="kernel-architectures">核心架構</LessonLink>）。在探索器中選擇每個系統，從應用程式往下點選到核心；縮排且呈琥珀色的層在核心模式（kernel mode）下執行，藍色的層則在使用者模式下執行。
+
+## Linux
+
+**單體式、模組化**的核心：排程器（scheduler）、記憶體管理員、VFS（virtual file system，虛擬檔案系統）與檔案系統（file system）、網路與驅動程式共用同一個位址空間（address space）；大部分驅動程式與檔案系統是可載入模組（<LessonLink id="kernel-modules">可載入核心模組</LessonLink>）。**系統呼叫介面**是一項不會被破壞的承諾。核心之上的一切（libc、<Term id="shell" first />、init、桌面環境）都來自其他專案，並被打包成一個**發行版**。它的排程器見 <LessonLink id="linux-cfs">Linux CFS</LessonLink>（Completely Fair Scheduler，完全公平排程器）。
+
+## Windows
+
+Windows NT 是**混合式**設計。應用程式使用 Win32 API（或 .NET）；各個 DLL（dynamic-link library，動態連結函式庫）最後匯集到 `ntdll.dll`，由它執行系統呼叫指令（GUI 相關的呼叫則經由 `win32u.dll`）。在核心模式下，**執行體**（executive，物件、行程、記憶體與 I/O 管理員，以及安全參考監視器）位於**核心**與**硬體抽象層**之上。I/O 管理員把 **I/O 請求封包**傳過一**疊驅動程式**。許多服務以一般的使用者模式（user mode）行程執行。Windows Subsystem for Linux 2 則在輕量虛擬機器（virtual machine）中執行真正的 Linux 核心。
+
+## macOS（以及 iOS）
+
+macOS 的 **Darwin** 核心是 **XNU**：**Mach** 微核心（microkernel）的任務、執行緒、port 與虛擬記憶體（virtual memory），加上 **BSD** 層（POSIX API、檔案系統、網路）與 **I/O Kit** 驅動框架，全都在同一個核心位址空間中，也就是混合式。再往上是源自 BSD 的使用者空間、`launchd`，以及 Apple 的 Cocoa／SwiftUI 框架。iOS 與其他 Apple 作業系統共用這個核心。Apple 在 2006 年之前使用 PowerPC，2006 年起改用 Intel x86；2020 年起改用自家 ARM 架構的 Apple silicon（2023 年完成轉換）。
+
+## Android
+
+Android 執行在修改過的 **Linux 核心**上；所有特別的東西都在它之上。每個 app 是一個自己的 Linux 行程，有自己的使用者 ID（沙箱）；app 與系統服務透過 **Binder** 溝通；Java 與 Kotlin 程式碼執行在 **Android Runtime**（ART）上；**HAL**（hardware abstraction layer，硬體抽象層）讓廠商能在穩定的介面後面提供驅動程式。
+
+<Note kind="tip" title="動手試試">
+使用「問題」頁籤，再開啟「並排比較」，比較四者的核心設計、驅動程式與主要的 IPC（interprocess communication，行程間通訊）機制（mechanism）。注意「Linux 還是 Android」並不是在兩種核心之間做選擇：Android 底下*就是* Linux。
+</Note>
+
+## 為什麼要比較？
+
+同樣的問題（保護、系統呼叫、驅動程式、IPC）用不同的取捨來解決：Windows 與 Apple 偏好穩定的應用程式框架與受控的驅動程式模型；Linux 偏好穩定的系統呼叫 ABI（application binary interface，應用程式二進位介面）與開放原始碼；Android 在 Linux 之上加了有沙箱（sandbox）的 app 模型。後面的章節（行程、記憶體、檔案）以 Linux 作為預設的例子，在其他系統不同時才加以說明。
+
+## 實際系統
+
+這些描述是簡化過的，而且會隨版本改變；細節請查閱各專案的文件。Linux、FreeBSD 與 Fuchsia 是開放原始碼的核心，原始碼可以直接閱讀；QNX 與 seL4 展示了微核心在實務與研究上的應用（<LessonLink id="kernel-architectures">核心架構</LessonLink>）。

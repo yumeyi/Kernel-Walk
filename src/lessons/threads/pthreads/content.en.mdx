@@ -1,0 +1,33 @@
+## The Pthreads API
+
+**Pthreads** is the POSIX thread API: a specification, implemented on Linux (NPTL, the Native POSIX Thread Library in glibc), macOS and the BSDs as a one-to-one mapping (<LessonLink id="threading-models">threading models</LessonLink>). Compile with `gcc -pthread`. Three calls cover the life cycle:
+
+- `pthread_create(&tid, attr, start_routine, arg)` starts a new thread that runs `start_routine(arg)`. It returns at once — the new thread is merely *ready*. The routine takes and returns a `void *`, which is how data gets in and out.
+- `pthread_join(tid, &result)` blocks the caller until `tid` ends, stores its return value, and releases the thread’s resources. If the thread already finished, it returns immediately.
+- `pthread_detach(tid)` says nobody will join; the thread cleans up after itself when it ends.
+
+A thread also ends by calling `pthread_exit(value)` or when its start routine returns. All threads of a process share the address space, so they can read each other’s data — which is what makes the next section necessary.
+
+## Passing arguments safely
+
+Pick **Bug: passing &i**. The call `pthread_create(…, &i)` copies the *pointer*; every thread points at the same variable, so each prints whatever `i` holds at the moment it reads it — often 1 2 3, sometimes 2 2 3 or 3 3 3. The result depends on scheduling and differs from run to run; the simulation shows the extreme case. This is a <LessonLink id="race-condition">race condition</LessonLink>: the outcome depends on who gets to run first. Each thread needs its own copy of the data, which must stay valid until the thread has read it:
+
+- an element of an array that outlives the threads (**Fix: one argument each**),
+- a `malloc`ed struct per thread (the thread frees it),
+- a small integer passed by value, cast through `intptr_t`.
+
+Never pass the address of a local variable of a function that may return before the thread has read it.
+
+<Note kind="tip" title="Try this">
+In **Create & join**, watch main block on the first join until the first thread has finished. The second thread finishes before main reaches its second join, so that join returns immediately.
+</Note>
+
+## Joining, detaching and exiting
+
+Every thread should be either joined or detached; a joinable thread that nobody joins keeps its stack and bookkeeping (a “zombie thread”) until the process ends. Detach fire-and-forget workers; join threads whose result you need or whose completion you must wait for.
+
+Watch the **Detach** example: `return` from `main` is equivalent to `exit()`, which ends the whole process — including detached threads that are still running. To let other threads finish, end `main` with `pthread_exit(NULL)` (only the main thread ends), or join them.
+
+## Beyond the basics
+
+Pthreads also provides cancellation (<LessonLink id="threading-issues">see Threading Issues</LessonLink>), attributes (stack size, detach state), and the synchronization primitives — mutexes, condition variables, read-write locks — covered in the <LessonLink id="mutex-spinlock">synchronization chapters</LessonLink>. Windows has `CreateThread`, and Java has `Thread`/`ExecutorService`; the ideas are the same, while libraries that hide thread management are the subject of <LessonLink id="implicit-threading">implicit threading</LessonLink>.

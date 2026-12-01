@@ -1,0 +1,30 @@
+## 為什麼在旋轉式磁碟上順序很重要
+
+服務一個磁碟請求需要三件事：把磁臂移到正確的磁柱（<Term id="seek-time" first />）、等正確的磁區（sector）轉到磁頭（read-write head）下方（**旋轉延遲**，rotational latency），以及傳輸資料。硬碟上 seek 通常是最大的一部分，而且大致與磁臂移動的*距離*成正比。佇列中有多個請求時，服務順序會改變總移動距離，也就改變了吞吐量（throughput）。本模擬器以磁頭移動的磁柱數作為成本。
+
+只有在請求排隊時，排程決定才有意義。磁碟幾乎閒置時，順序無關緊要；負載越高，能改善的空間越大。
+
+## 演算法
+
+| 演算法 | 規則 | 優點 | 缺點 |
+|---|---|---|---|
+| **FCFS**（first-come, first-served，先到先服務）| 最舊的先 | 公平、簡單 | 路徑來回鋸齒，很長 |
+| **SSTF**（shortest seek time first） | 最近的磁柱先 | 大幅節省 | 遠處的請求可能<Term id="starvation" />（starvation） |
+| **SCAN**（電梯） | 往一個方向掃到磁碟盡頭，再掃回來 | 等待有上限、高負載下表現好 | 剛好落在磁頭後方的請求最多要等將近兩趟掃描；即使盡頭沒有請求也會掃到盡頭 |
+| **C-SCAN** | 只往一個方向服務，掃到盡頭後跳回起點 | 等待時間（waiting time）較平均 | 回程純屬 overhead（額外負擔） |
+| **LOOK** | 像 SCAN，但在最後一個請求處就掉頭 | 不會白跑到盡頭 | 剛好落在磁頭後方的請求最多仍要等將近兩趟掃描 |
+| **C-LOOK** | 像 C-SCAN，但在最後一個請求處就跳回另一側最遠的剩餘請求（往上掃時是最低的那一個） | 等待時間較平均，也不會白跑到盡頭 | 跳回的那一段仍純屬 overhead |
+
+SCAN 與 C-SCAN 即使盡頭已沒有請求，仍會把這一趟掃完。SCAN 與 C-SCAN 這兩個名稱指的是會走到實體盡頭的嚴格版本；實務上說的 SCAN、C-SCAN 幾乎都是指 LOOK、C-LOOK，有些書也混用這些名稱。本課程採用嚴格定義：SCAN 與 C-SCAN 一定走到磁碟盡頭，LOOK 與 C-LOOK 則不會。
+
+<Note kind="tip" title="動手試試">
+載入混合佇列（130, 41, 176, 62, 104, 19, 151, 90；磁頭 85），把每個演算法都跑一遍，再開啟「**比較**」頁籤：FCFS 703、SSTF 248、SCAN（先往下）261、LOOK（先往下）223。SSTF 是貪婪法，不是最佳解：它先往上追附近的請求直到 176，之後必須一路折返到 19，所以 LOOK 比它好。接著載入「請求都集中在磁頭附近」：SCAN 白跑到磁柱 199，LOOK 則不會。
+</Note>
+
+## 公平性與飢餓
+
+SSTF 的行為像 SJF（shortest job first，最短工作優先）：貪婪地最小化 seek time，當新的請求不斷出現在磁頭附近時，遠處的請求可能飢餓。只要新請求不是一直落在目前的磁柱上，掃描類演算法就能把等待限制在少數幾趟掃描之內（有些變形會在掃描期間凍結佇列來避免這種情況）。實際的排程器還會加上明確的截止時間（deadline），讓任何請求都不會等太久。
+
+## 實際系統
+
+對快速的磁碟而言，重新排序的不只作業系統：現代磁碟機有自己的命令佇列，並且知道真實的幾何結構，所以也能最佳化旋轉延遲：SATA（Serial Advanced Technology Attachment）磁碟用 NCQ（native command queuing），SCSI（Small Computer System Interface）磁碟用 TCQ（tagged command queuing）。Linux 的區塊層提供 **mq-deadline**（依磁區排序，並有逾時時間讓請求不致飢餓）、**BFQ**（行程之間的公平性，常用於使用硬碟的桌面系統）與 **Kyber**。核心依硬體佇列數、而不是依儲存媒體決定預設值：只有一個硬體佇列的裝置，例如硬碟或 SATA 介面的 SSD（solid-state drive，固態硬碟），預設用 mq-deadline；NVMe（Non-Volatile Memory Express）SSD 這類多佇列裝置則預設 **none**。反正快閃記憶體（flash memory）沒有 seek time，依位置重排序也沒有好處。較舊的 CFQ（Completely Fair Queuing，完全公平佇列）與單佇列排程器已在 Linux 5.0 移除。

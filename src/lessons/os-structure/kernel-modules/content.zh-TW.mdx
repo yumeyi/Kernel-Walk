@@ -1,0 +1,30 @@
+## 可以在執行中擴充的核心
+
+單體式核心（monolithic kernel）可以很龐大，但任何一台機器只需要少數幾個驅動程式。把每個驅動程式都編進核心會浪費記憶體；要新增一個，就得重新編譯並重新開機。**可載入核心模組**（LKM）解決了這個問題：模組是單獨編譯的一段核心程式碼（Linux 上是 `.ko` 檔），依需要連結進**執行中**的核心。這就是<LessonLink id="kernel-architectures">核心架構</LessonLink>中的「模組化」設計：有單體式核心的結構，又有執行時期的彈性，而且一樣快，因為模組的程式碼在核心模式（kernel mode）下執行，叫用方式和任何其他核心函式一樣。
+
+## 模組的一生
+
+1. **insmod** 讀取 `.ko` 檔，也就是一個 ELF（Executable and Linkable Format，可執行與可連結格式）目的檔，並呼叫 `init_module()`／`finit_module()` **系統呼叫**（system call）。只有特權使用者能這麼做，因為模組擁有完整的核心權力（<LessonLink id="dual-mode">雙模式運作</LessonLink>）。
+2. **載入。** 核心先檢查版本資訊，以及（若有要求）模組的**簽章**；通過之後才配置記憶體、把模組的各區段複製進去。
+3. **連結。** 模組引用了 `printk` 這類核心函式。核心依它的**匯出符號表**（symbol table）解析每個名稱，並把真正的位址修補進去。沒有匯出的符號無法使用：載入會以「Unknown symbol」失敗。
+4. **初始化。** 核心呼叫模組的 `module_init` 函式。典型的驅動程式會**註冊**自己：交給核心一張**函式指標**表（裝置的話是 `file_operations`），說明 open、read、write 時要呼叫什麼。
+5. **使用。** 當程式讀取 `/dev/hello`，核心查那張表，透過指標呼叫 `hello_read`，與 <LessonLink id="vfs">VFS</LessonLink>（virtual file system，虛擬檔案系統）中相同的分派方式。模組的程式碼在核心模式下執行。
+6. **rmmod。** 只要模組的**使用計數**大於零（有開啟的檔案、或有另一個模組依賴它），核心就會拒絕。降到零時，核心呼叫 `module_exit`，它必須撤銷 init 做過的一切，之後才釋放記憶體。
+
+<Note kind="tip" title="動手試試">
+執行三個情境。在「模組使用中」中，觀察使用計數；在「未知的符號」中，注意失敗不會改變核心。
+</Note>
+
+## 一個最小的模組
+
+「程式碼」頁籤是一個完整的「hello」字元裝置（character device）模組。它無法當一般程式執行；要對照核心的標頭檔來編譯，並用 `insmod` 載入。`modprobe` 是比較友善的工具：它也會載入模組所依賴的其他模組，而且裝置出現時核心可以自動載入模組（`udev`）。
+
+## 風險
+
+因為模組在核心模式下執行、沒有任何隔離，有錯誤或惡意的模組可能破壞記憶體，甚至接管整台機器。這就是載入受到限制、發行版會替自己的模組簽章、啟用安全開機（Secure Boot）的設定會拒絕沒有簽章的模組的原因。授權與 GPL 不相容（專有）的模組會**污染**（taint）核心（在當機報告中會顯示），也不能使用僅限 GPL 的符號。載入像本課 `hello.ko` 這樣在核心原始碼之外建置（out-of-tree）的模組，或在支援模組簽章的核心上載入未簽章的模組，也會污染核心；第一次這樣載入時會記錄 `loading out-of-tree module taints kernel` 之類的警告，模擬的 `dmesg` 省略了這一行。
+
+## 實際系統
+
+Linux 發行版的核心大部分是模組，數量上千個（`lsmod` 列出已載入的，`modinfo` 描述單一模組）。Windows 也動態載入驅動程式（`.sys`），macOS 使用系統擴充功能（把許多驅動程式移到使用者空間），FreeBSD 使用 `kld` 模組。像 FUSE 這樣的使用者空間替代方案，讓檔案系統（file system）在核心之外執行以避開風險，代價是速度（<LessonLink id="os-case-studies">實例</LessonLink>）。
+
+介於兩者之間還有第三種做法。**eBPF**（原名 extended Berkeley Packet Filter）把小程式載入執行中的 Linux 核心，但驗證器（verifier）會先證明每個程式一定會結束、只存取它可以用的記憶體，再由 JIT（just-in-time，即時）編譯器轉成機器碼。eBPF 不能取代驅動程式，但可以追蹤核心、過濾封包，自 Linux 6.12 起（`sched_ext`）還能實作 CPU 排程器，而且不像模組那樣有能力讓整個系統當機。

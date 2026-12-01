@@ -1,0 +1,21 @@
+## What swap space is for
+
+Swap space is disk (or flash) space that extends physical memory. When RAM is short, the kernel moves memory pages that are not in use out to swap space so that the frames can be reused, and brings them back on a page fault (see <LessonLink id="demand-paging">demand paging</LessonLink> and <LessonLink id="swapping">swapping</LessonLink>). On Linux it also holds the memory image when a laptop hibernates (Windows uses a separate `hiberfil.sys`). Select a topic above the diagram and click the boxes; the Questions tab gives a guided tour.
+
+## Partition or file
+
+Swap space can live in a **swap partition**, a raw partition with no file system (see <LessonLink id="storage-management">storage device management</LessonLink>), or in a **swap file** inside a file system. A partition is divided into page-sized **slots** by a simple manager that favors speed: swap space is accessed often while it is in use and its data is short-lived (it is reinitialized at boot), so space efficiency matters less than speed. Its size is fixed when it is created. A swap file can be created, grown or removed at run time, which is why desktop systems often prefer it; Linux maps the file’s blocks once so that swap I/O bypasses the file system, and the file must not have holes. Windows uses a page file (`pagefile.sys`) that can grow when needed. A system may use several swap areas, each with a priority, ideally on separate devices.
+
+## The swap map
+
+For each slot the kernel keeps a counter in the **swap map**: 0 means the slot is free, and a positive number says how many page table entries refer to it. A swapped-out page’s page table entry is marked not-present and holds the swap area and slot, so a page fault knows where to read from. The counter is needed because a slot can have **more than one user**: after `fork()` a swapped-out page is shared copy-on-write (see <LessonLink id="copy-on-write">copy-on-write</LessonLink>), so the count is 2; each swap-in or exit decrements it, and at 0 the slot is reused. Once a page is swapped back in, the kernel may keep the slot in the **swap cache**, which holds its own reference, so that an unmodified page can be evicted again without being rewritten; the slot is freed once the counter is 0 and the cached copy is dropped (for example when the page is modified, or swap runs low).
+
+<Note kind="tip" title="Try this">
+Start with “A swapped-out page is shared after fork(). When can its slot be reused?” and follow the arrows from the fork box. How does this resemble the reference counts of shared frames?
+</Note>
+
+## What actually goes to swap
+
+Not every page needs swap space. Pages that mirror a file are cheap: a **clean file-backed page** (program code, a mapped file, the page cache) is simply dropped and read again from the file if needed. A **dirty file-backed page** is written back to its own file (see <LessonLink id="memory-mapped-files">memory-mapped files</LessonLink>). Only **anonymous pages**, the heap, stacks and private modified pages, have no other home and must go to swap space. Shared memory and tmpfs pages also count here: they sit in the page cache but have no disk file. Without any swap, anonymous pages can never be evicted; the kernel can only drop file pages, and once those run out the OOM (out of memory) killer must end a process.
+
+Systems also differ in *when* they reserve swap space. Older systems allocate swap space when virtual memory is created; Solaris allocates a slot only when a page is actually forced out of memory, which performs better on machines with plenty of RAM that rarely page. On systems built on SSDs (solid-state drives), heavy swapping wears the flash (see <LessonLink id="nvm-ssd">SSDs</LessonLink>), and many systems compress memory first (see <LessonLink id="vm-case-studies">the Linux and Windows case studies</LessonLink>). Heavy swap use is usually a sign of too little memory, not a reason to enlarge the swap partition.

@@ -1,0 +1,33 @@
+## 需要時才載入 page
+
+程式的大部分 <Term id="page" first /> 很少用到，甚至從不使用：錯誤處理、沒用到的功能、大型陣列的遠端。因此 <Term id="demand-paging" first />只在 page 第一次被參照時才把它載入記憶體。位址空間（address space）可以比實體記憶體（physical memory）大，程式也只要載入少數 page 就能開始執行，不必等整個程式載入完。行程開始時記憶體中*一個* page 也沒有，稱為**純 demand paging**（pure demand paging）；它的第一道指令就會發生錯誤。
+
+<Term id="page-table" first />因此多了一項工作。項目中的**有效位元**（valid bit，v/i）說明該 page 是否在 <Term id="frame" first /> 中。位元為 0 時，硬體無法判斷*原因*：該 page 可能合法但還在磁碟上，也可能根本不屬於這個行程。這個判斷交給作業系統。
+
+## Page fault 的路徑
+
+MMU（memory-management unit，記憶體管理單元）遇到有效位元為 0 的項目時，會發出 <Term id="page-fault" first />，也就是陷入（trap）核心。處理常式接著：
+
+1. 在行程自己的記錄（不是硬體的 page table）中**檢查合法性**。非法參照會終止行程。
+2. **找一個 frame。** 從 free-frame list 取一個；若沒有，就挑一個**犧牲者**（victim，<LessonLink id="page-replacement">page replacement</LessonLink>），如果它被修改過，先寫入磁碟，再把犧牲者的項目標為無效。
+3. **讀入 page**：把 page 從磁碟上的位置讀進 frame。每次磁碟傳輸期間（犧牲者的寫回，若有的話，以及讀入）行程都被阻塞（blocked），排程器（scheduler）去執行別的行程。磁碟中斷抵達時，行程再度就緒，等待 CPU。
+4. **更新 page table：** 填入 frame number，有效位元設為 1。
+5. **重新執行**導致錯誤的指令。它從頭再跑一次，這次會成功。
+
+逐步執行四個情境，觀察模式、行程狀態與計數器。
+
+<Note kind="tip" title="動手試試">
+比較「Page fault，有 free frame」與「Page fault，記憶體已滿」：後者多了挑選犧牲者的步驟，以及把已修改 page 寫入磁碟，也就是兩次磁碟傳輸，而不是一次。再執行「純 demand paging」並數一數錯誤次數；最後一次參照命中，因為 page 0 已在記憶體中。
+</Note>
+
+## 重新執行比想像中困難
+
+指令必須能像什麼都沒發生一樣重新執行。大多數指令只碰到少數 page，而且在改變任何狀態之前就發生錯誤，所以重新執行很簡單。困難的有兩類：會修改多個位置的指令（來源與目的可能重疊的區塊搬移），以及在錯誤發生前就有副作用的指令（自動遞增或遞減定址會先改暫存器）。硬體要嘛在開始前先檢查所有 page 都在，要嘛保存足夠的資訊來復原已完成的部分。
+
+## 成本
+
+一次錯誤在硬碟上需要數毫秒的磁碟時間，即使在 SSD（solid-state drive，固態硬碟）上也要數十微秒，仍是約 100 奈秒的記憶體存取的數百倍，所以即使錯誤率很低，程式也會慢上許多。<LessonLink id="paging-performance" />會量化這一點。demand paging 之所以可行，是因為程式具有*區域性*（locality）：每次只使用一小群 page，所以在最初幾次錯誤之後，大部分參照都會命中。
+
+## 實際系統
+
+在 Linux 上，對合法但不存在的 page 發生的錯誤，需要磁碟 I/O 時稱為*主要*（major）錯誤，不需要 I/O 就能處理時稱為*次要*（minor）錯誤：page 可以在 <Term id="page-cache" first /> 或交換快取中找到，或是配置一個填零的新 page。存取任何已映射區域之外的位址，或權限不符，會對行程傳送 `SIGSEGV`。執行檔不會一次全部載入：核心把它映射進位址空間，再按需求引入 page。以檔案或交換空間為後備的已修改 page，會在 frame 被重用之前寫回。交換空間（swap space）的細節見<LessonLink id="swap-space" />。

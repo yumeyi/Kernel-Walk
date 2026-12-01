@@ -1,0 +1,8 @@
+- 選擇一個行程、一個檔案與一項權限（或載入情境），逐步檢視檢查：先 DAC（discretionary access control，自由選定存取控制），再 RBAC（role-based access control，以角色為基礎的存取控制），最後型別強制。
+- **三層都必須允許。** 各層只會拿走存取權利；沒有任何一層能授予另一層所拒絕的。真實系統的順序有所不同——Linux 先做 DAC 檢查再交給安全模組——但最終結果相同。
+- DAC 經過簡化：擁有者看擁有者位元、其他人看「其他人」位元（省略群組位元），uid 0 繞過檢查。
+- 「Bob 試圖進入管理員角色」這個行程（使用者 `user_u` 搭配角色 `sysadm_r`）是簡化：在真實的 SELinux 中，這種無效的使用者—角色組合在建立 context 時就會被拒絕，根本無法存在；這裡改成讓它在 RBAC 這一層被拒絕。
+- 政策是以 SELinux 風格自行編寫的一小段節錄，不是任何發行版的真實政策；真實的政策有數十萬條規則。
+- 「多層級安全」模式每個模型有四個等級，不模擬類別（compartment）：Bell–LaPadula 用公開 < 密 < 機密 < 極機密，Biba 用完整性等級低 < 中 < 高 < 系統。主體只有一個等級（不是範圍），也沒有可以繞過規則的受信任主體（trusted subject）。
+- Bell–LaPadula 採原始的星號性質（star property，`*-property`），所以允許往*上*寫（「盲目」寫入）。許多實作只允許在主體自己的等級寫入（強星號性質，strong star property），SELinux 的 MLS（multilevel security，多層級安全）政策也是如此。Biba 則正好是鏡像：不下讀、不上寫。
+- MLS 模式只比較等級。真實的 MLS 系統還會同時套用 DAC 與其他規則。

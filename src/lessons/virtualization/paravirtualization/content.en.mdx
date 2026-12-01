@@ -1,0 +1,36 @@
+## If the guest knows
+
+Full virtualization (<LessonLink id="trap-and-emulate" />) goes to great lengths to hide the hypervisor from the guest. **Paravirtualization** takes the opposite route: change the guest operating system so that it *knows* it is virtualized and cooperates. Instead of executing a privileged instruction and letting the hypervisor catch it, the guest makes an explicit **hypercall** — a system call to the hypervisor. It does not need the hardware tricks that old x86 lacked, and it can be told things that no instruction stream reveals, such as “this page will not be needed”.
+
+The best-known example is **Xen** (introduced in 2003): its guests were ported to run on a hypervisor-defined interface instead of the raw CPU, which let Xen virtualize x86 efficiently long before VT-x existed.
+
+## Four approaches
+
+Open **Four approaches** in the explorer.
+
+| Approach | Guest modified? | Privileged work | Weakness |
+|---|---|---|---|
+| Full (binary translation) | no | rewritten by the hypervisor | complexity, overhead |
+| Paravirtualization | yes | hypercalls | OS must be ported |
+| Hardware-assisted | no | CPU exits | slow emulated devices |
+| Hybrid: paravirtual (PV) drivers in a hardware virtual machine (HVM) guest | only drivers | CPU exits + paravirtual I/O | install guest drivers |
+
+Hardware assistance removed the need to modify the kernel for the CPU and for memory, but *devices* remained a problem: emulating an old disk controller register by register causes a trap for every access. The answer was to bring paravirtualization back, for I/O only.
+
+## How a PV guest cooperates
+
+Open **How a PV guest cooperates**. A **hypercall** replaces a privileged instruction; an **event channel** replaces a hardware interrupt; a **shared ring** replaces device registers: the guest posts requests into memory it shares with the backend, and the **grant table** says exactly which pages the other side may touch. The guest’s *frontend* driver and the host’s *backend* form a **split driver**, which **virtio** standardizes across hypervisors.
+
+## Rules of thumb
+
+- Paravirtualization is about *who cooperates*, not about speed alone: it can give better performance than full virtualization, but the guest becomes tied to an interface.
+- Paravirtual drivers are the practical result: unmodified OS, fast I/O.
+- Do not confuse it with containers (<LessonLink id="containers" />): paravirtualized guests still run their own kernel.
+
+<Note kind="tip" title="Try this">
+Select **Hybrid: paravirtual drivers in an HVM guest** and then **Shared rings and grant tables**: together they describe how a typical cloud VM (virtual machine) reaches its virtual disk and network card today.
+</Note>
+
+## On real systems
+
+Almost every public-cloud VM uses paravirtual devices: virtio on KVM-based clouds, Xen’s netfront/blkfront, Hyper-V’s VMBus. AWS’s Nitro system goes a step further: its Elastic Network Adapter (ENA) and its NVMe (Non-Volatile Memory Express) storage are implemented by dedicated Nitro cards and appear to the guest as PCIe (Peripheral Component Interconnect Express) hardware, so no software device model runs on the host. The memory balloon driver (<LessonLink id="vm-memory" />) and paravirtual clocks are paravirtual too. Xen’s pure PV mode (guest kernel in a deprivileged ring) has been largely replaced by PVH (paravirtualized guest run with hardware virtualization), which uses hardware virtualization for the CPU and memory and paravirtual interfaces for the rest.

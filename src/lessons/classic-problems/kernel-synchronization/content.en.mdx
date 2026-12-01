@@ -1,0 +1,64 @@
+## Same tools, harder rules
+
+The previous lessons built locks from atomic instructions, semaphores and monitors. A kernel uses the same ideas, but under stricter conditions: it must work in code that **cannot sleep** (interrupt handlers), on many CPUs at once, with preemption possible almost anywhere, and it must be fast enough that a lock on a hot path does not become the bottleneck. So kernels offer a menu of mechanisms and expect the programmer to choose by *context*, not taste.
+
+Use the **mechanism** buttons to switch between four real designs, click each stage to read what happens, and the *Which tool?* tab to see how the execution context decides.
+
+## Spinlocks and preemption in Linux
+
+A kernel <Term id="spinlock" /> acquires the lock word with an atomic instruction and **busy-waits** if another CPU holds it. Two details make it safe:
+
+- `spin_lock()` calls `preempt_disable()` first (on kernels without PREEMPT_RT; there `spinlock_t` sleeps and only `raw_spinlock_t` spins). If the holder were preempted, other CPUs could spin for a whole time slice waiting for a thread that is not even running.
+- If an interrupt handler uses the same lock, process-context code must also mask local interrupts (`spin_lock_irqsave()`); otherwise the handler can interrupt the holder on the same CPU and wait forever.
+
+The critical section must be short and **never sleep**: a sleeper would let other work run on the CPU while the lock stays held. For anything that may sleep or run long, use a sleeping `mutex_lock()`, which also spins optimistically while the owner is on a CPU (see <LessonLink id="mutex-spinlock">Mutex Locks and Spinlocks</LessonLink>). Linux’s spinlocks have been fair queued locks since 4.2 on x86.
+
+## futex: a mutex that only visits the kernel when it must
+
+A <Term id="futex" /> splits the lock in two. The state is an integer in **user** memory; the kernel is involved only to *sleep* and *wake*. In the classic three-state design (0 free, 1 locked, 2 locked with waiters) an uncontended `lock` and `unlock` are a single atomic instruction each and make no system call.
+
+On contention the waiter sets the word to 2 and calls `futex(addr, FUTEX_WAIT, 2)`. The kernel hashes the address to a queue, **re-checks the value under the queue’s lock**, and sleeps only if it is still 2. That check closes the window between “the CAS failed” and “I am asleep”, so an unlock in that window cannot lose its wakeup. `unlock` swaps the word to 0 and calls `FUTEX_WAKE` only if the old value was 2. glibc’s `pthread_mutex_t`, condition variables, POSIX semaphores and Java’s parkers are all built this way.
+
+<Note kind="tip" title="Try this">
+Select *Contended: mark & wait* and then *Kernel wait queue*. Notice that the kernel never learns what the number means — it compares and queues. All lock semantics live in user space.
+</Note>
+
+## RCU: readers that pay nothing
+
+For data that is read constantly and changed rarely — routing tables, the directory-entry cache, lists of loaded modules — even a reader–writer lock is costly, because every reader still writes the lock’s counter and bounces its cache line between CPUs. <Term id="rcu" /> (read-copy-update) removes the reader’s cost entirely:
+
+1. Readers run inside `rcu_read_lock()` … `rcu_read_unlock()` and follow pointers with `rcu_dereference()`. They take no lock and never wait.
+2. A writer **copies** the object, modifies the copy and **publishes** it with a single pointer store (`rcu_assign_pointer`). A reader sees the whole old version or the whole new one.
+3. The writer waits for a **grace period** (`synchronize_rcu()`): every CPU must pass a quiescent state (in a non-preemptible kernel: a context switch, idle or user mode), which proves that all readers that began before the swap are done.
+4. Only then is the old copy freed.
+
+The writer pays in latency (use `call_rcu()` to defer the free instead of blocking), and writers still exclude each other with an ordinary lock. In exchange, reads scale perfectly with the number of CPUs. The deferred free is also one standard way (with hazard pointers and epochs) to avoid the ABA and use-after-free problems of lock-free structures (see <LessonLink id="lock-free">Lock-Free Programming</LessonLink>).
+
+## Windows dispatcher objects
+
+Windows takes a different, more uniform route. Events, mutexes, semaphores, timers, threads and processes are all **dispatcher objects**, each either *signaled* or *nonsignaled*. A thread that waits on a nonsignaled object is blocked and queued on it; when the object becomes signaled, the kernel releases waiters according to the type:
+
+| Object | When signaled | Waiters released |
+|---|---|---|
+| Mutex | owner calls `ReleaseMutex` | one (it becomes the new owner); the object turns nonsignaled again |
+| Semaphore | count > 0 | up to count of them; each wait decrements the count |
+| Auto-reset event | `SetEvent` | one, then it resets automatically |
+| Manual-reset event | `SetEvent` | all; it stays signaled until `ResetEvent` |
+| Thread, process | terminates | all |
+| Notification timer | expires | all |
+| Synchronization timer | expires | one, then it resets |
+
+Inside the kernel, the dispatcher database and many drivers use **spin locks** that raise the processor to `DISPATCH_LEVEL`, where the scheduler cannot preempt the thread — the same rule as in Linux: never wait while spinning. In user mode, a `CRITICAL_SECTION` can be set to spin briefly before it blocks in the kernel, like an adaptive mutex.
+
+## Choosing in practice
+
+| Where your code runs | Typical tool |
+|---|---|
+| Hard interrupt handler | `spin_lock()` in the handler; `spin_lock_irqsave()` on the process side |
+| Softirq, tasklet | `spin_lock()` / `spin_lock_bh()` |
+| Process context, short and non-sleeping | `spin_lock()` |
+| Process context, may sleep or long | `mutex_lock()` |
+| Read-mostly shared data | RCU |
+| User-space program | `pthread_mutex_t` (futex underneath) |
+
+The common thread: **never sleep where you cannot be rescheduled, never spin where nobody else can run, and pay synchronization costs only on the side that needs them.**

@@ -1,0 +1,35 @@
+## 進入核心的三種方式
+
+CPU 平常執行使用者程式碼。控制權只能經由少數幾道門進入核心，而它們的運作方式都相同：
+
+| | 原因 | 時機 | 例子 |
+|---|---|---|---|
+| **<Term id="interrupt" />**（interrupt） | 裝置 | 非同步（asynchronous），隨時可能發生 | 按鍵、磁碟完成、計時器（timer） |
+| **<Term id="trap" />**（陷阱） | 主動要求進入核心的指令 | 同步 | <Term id="system-call" />（`int 0x80`、`syscall`） |
+| **<Term id="exception" />**（exception）或錯誤（fault） | 執行失敗的指令 | 同步 | 除以零、<Term id="page-fault" first /> |
+
+現代作業系統是*中斷驅動*（interrupt-driven）的：沒有事情要做時，CPU 就閒置，直到上述事件發生。
+
+## 共同的處理流程
+
+1. **發出訊號**：裝置送出中斷請求（<Term id="irq" />），或目前的指令產生 trap 或錯誤（fault）。CPU 只會在指令之間檢查中斷。
+2. **儲存（硬體）**：CPU 切換到核心模式（kernel mode）與 kernel stack（核心堆疊），推入舊的 PC 與旗標。這必須由硬體完成，因為一旦跳躍，舊的 PC 就不見了。中斷與 trap 儲存的是下一道指令的 PC；錯誤（fault）儲存的則是出錯的那道指令本身，所以處理常式排除原因之後（例如載入缺少的 page，見 <LessonLink id="demand-paging" />），那道指令會重新執行。
+3. **查表**：事件的編號在**中斷向量表**（在 x86 上是<Term id="idt" />，interrupt descriptor table，簡稱 IDT）中選出一項，裡面存放處理常式的位址。
+4. **儲存（軟體）並處理**：進入點程式碼儲存其餘暫存器，再呼叫處理常式。裝置的處理常式會和控制器溝通，並回報中斷結束。
+5. **還原並返回**：還原暫存器，`iret` 彈出儲存的 PC 與旗標，回到被中斷的程式碼；如果原本在使用者模式（user mode），就回到使用者模式。
+
+對系統呼叫而言，處理常式用暫存器（這裡是 `eax`）中的編號查**系統呼叫表**（system call table），並把回傳值放回儲存的暫存器。若核心無法排除使用者模式的例外（例如除以零、無效位址），就會送出訊號（signal，如 SIGFPE、SIGSEGV），預設動作是終止行程。
+
+## 優先權、遮罩與巢狀
+
+中斷有優先權。處理常式執行期間，CPU 的**中斷優先等級**（IPL）會遮罩優先權相同或較低的請求。被遮罩的請求並不會遺失，控制器會讓它保持*待處理*（pending），直到 IPL 降下來。更高優先權的中斷仍然可以打斷處理常式，所以處理常式可以**巢狀**執行：每多一層就在 kernel stack 上多推入一份狀態。
+
+因為處理常式執行時較低優先權的裝置都在等待，處理常式會盡量少做事，把其餘工作延後處理。Linux 把工作分成快速的「上半部」與延後執行的「下半部」：<Term id="softirq" />、workqueue，以及在核心執行緒中執行處理常式的 threaded IRQ。較舊的 tasklet 正逐步由 Linux 6.9 加入的 BH（bottom half）workqueue 取代。
+
+<Note kind="tip" title="動手試試">
+播放「**巢狀中斷與遮罩**」情境，觀察 kernel stack：計時器到來時儲存了幾層狀態？鍵盤的請求又是如何一直保持待處理，直到磁碟處理常式返回？
+</Note>
+
+## 實際系統
+
+在 x86-64 上，向量表就是有 256 項的 IDT。向量 0–31 保留給例外——除以零是 0、一般保護錯誤是 13、page fault 是 14——其餘留給裝置與處理器間中斷（inter-processor interrupt）。Linux 在 `/proc/interrupts` 列出每顆 CPU 處理過多少次中斷。現代 PCIe（Peripheral Component Interconnect Express）裝置用訊息式中斷（MSI-X）通知，常常每個佇列、每顆 CPU 各一個向量，讓工作分散到各個 CPU 核心。x86-64 的系統呼叫則用 `syscall` 指令，直接跳到固定的進入點，不經過 IDT。

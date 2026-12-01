@@ -1,0 +1,2 @@
+- The simulator’s descriptor tables list only fds 0 and 1; fd 2 (stderr) is open too, which is why the pipe ends are 3 and 4.
+- **Non-blocking writes** follows Linux: a pipe holds 16 page-sized buffers (65536 bytes) and frees space a whole page at a time. The scenario’s sizes are chosen so that counting free bytes, as POSIX describes it, gives the same results the program prints on Linux: the first 2048-byte read frees no whole page, but the 4096-byte write that follows fails either way.

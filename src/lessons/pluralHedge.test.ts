@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import en from '@/i18n/en.json';
+import { ONE_SUFFIX, PLURAL_HEDGE_RE } from '@/i18n/locales';
+
+const stringModules = import.meta.glob<{ strings?: { en?: Record<string, string> } }>(
+  ['./*/*/strings.ts', '!./_templates/**'],
+  { eager: true },
+);
+
+/**
+ * Lessons whose English strings still hedge a count with `(s)` (“{n} block(s)”). Write the plural
+ * and add a `<key>.one` singular variant instead (CONTENT_GUIDE §2); `t` picks it when `n === 1`.
+ * Remove a lesson from this list once it is converted — the test fails while a listed lesson no
+ * longer offends, so the list can only shrink.
+ */
+const ALLOWED = new Set<string>([]);
+
+/** Inline code (`strlen(s)`) is not prose. */
+const prose = (s: string) => s.replace(/`[^`]*`/g, '');
+
+const offenders = (en: Record<string, string>) =>
+  Object.entries(en)
+    .filter(([, v]) => PLURAL_HEDGE_RE.test(prose(v)))
+    .map(([k]) => k);
+
+describe('English lesson strings do not hedge counts with (s)', () => {
+  const lessons = Object.entries(stringModules).map(([path, mod]) => ({
+    id: path.slice(2, -'/strings.ts'.length),
+    en: mod.strings?.en ?? {},
+  }));
+
+  it('only allow-listed lessons still use (s)', () => {
+    const bad = lessons
+      .filter((l) => !ALLOWED.has(l.id))
+      .flatMap((l) => offenders(l.en).map((k) => `${l.id}: ${k}`));
+    expect(bad).toEqual([]);
+  });
+
+  it('every allow-listed lesson still offends (remove it from ALLOWED once fixed)', () => {
+    const stale = [...ALLOWED].filter(
+      (id) => offenders(lessons.find((l) => l.id === id)?.en ?? {}).length === 0,
+    );
+    expect(stale).toEqual([]);
+  });
+});
+
+/**
+ * A count written as `{n}` before a plural noun (“{n} frames”, “{n} free blocks”) needs a `<key>.one`
+ * variant, because `t` switches to it only for `n === 1` (Fix9: page-replacement “1 frames”). A
+ * placeholder glued to a name (`P{n}`, `#{n}`) is not a count. A hand-made sibling key `<key>1` that
+ * the view picks for one also counts. Where `n` can never be 1, list the key with the reason; stale
+ * entries fail. Other placeholders (`{k} frames`) are not checked here: `.one` cannot follow them, so
+ * write those sentences so that one still reads correctly.
+ */
+const N_NEVER_ONE: Record<string, string> = {
+  'deadlocks/livelock banner.truncated': 'n is LIMITS.maxTicks',
+  'deadlocks/livelock banner.truncatedOne': 'n is LIMITS.maxTicks',
+  'fs-implementation/allocation-methods disk.label': 'n is DISK.blocks',
+  'fs-implementation/cow-log-structured-fs cow.maxSnap': 'n is LIMITS.maxSnapshots (4)',
+  'fs-implementation/cow-log-structured-fs cow.write':
+    'n is the copied leaf-to-root path, at least 3 blocks in the fixed two-level tree',
+  'fs-implementation/cow-log-structured-fs seg.totalSlots': 'n is LIMITS.segments × perSegment',
+  'fs-implementation/fs-open-read-path step.copy': 'n is READ_SIZE',
+  'fs-implementation/inode svg.levels': 'n is 2 or 3 (double and triple indirect)',
+  'fs-interface/open-file-tables step.maxproc': 'n is LIMITS.maxProcs',
+  'mass-storage/error-detection flips.full': 'shown only when MAX_FLIPS (4) bits are flipped',
+  'mass-storage/raid step.start': 'every DISK_RANGE starts at 2 or more',
+  'memory-basics/linking-loading static.done': 'n is always 2 (two statically linked programs)',
+  'paging/hierarchical-paging split': 'every scenario has at least two levels',
+  'paging/hierarchical-paging split.huge': 'a huge page still leaves at least two levels',
+  'paging/paging-translation in.pageSize': 'n is 2^offsetBits and minOffsetBits is at least 1',
+  'processes/scheduling-queues no.jobsFull': 'n is LIMITS.maxJobs (8)',
+  'processes/scheduling-queues no.memoryFull': 'n is LIMITS.memory (3)',
+  'protection/protection-domains step.depth': 'n is LIMITS.maxDepth',
+  'security/authentication step.init': 'n is ACCOUNTS.length',
+  'security/authentication step.plain': 'n is ACCOUNTS.length',
+  'security/authentication step.tableBuild': 'n is DICTIONARY.length',
+};
+
+/** `{n}` (not glued to a name) followed by an optional word and a plural noun. */
+const N_COUNT_RE = /(?<![\w#$.])\{n\}[ \u00a0]+(?:[a-z-]+ )?([a-z-]*[a-z]s)\b/g;
+/** Words ending in s that are not plural nouns. */
+const NOT_PLURAL = /^(is|was|has|does|as|its|this|plus|less|ms|ns|us|yes)$|(ss|us|is)$/;
+
+export function countsWithoutOne(id: string, table: Record<string, string>): string[] {
+  return Object.entries(table)
+    .filter(([k]) => !k.endsWith(ONE_SUFFIX) && !(k + ONE_SUFFIX in table) && !(k + '1' in table))
+    .filter(([, v]) => [...prose(v).matchAll(N_COUNT_RE)].some((m) => !NOT_PLURAL.test(m[1]!)))
+    .map(([k]) => `${id} ${k}`);
+}
+
+describe('English counts in {n} have a singular variant', () => {
+  const found = [
+    ...countsWithoutOne('ui', en as Record<string, string>),
+    ...Object.entries(stringModules).flatMap(([path, mod]) =>
+      countsWithoutOne(path.slice(2, -'/strings.ts'.length), mod.strings?.en ?? {}),
+    ),
+  ];
+
+  it('every “{n} <plural>” string has `<key>.one`, or a reason why n is never 1', () => {
+    expect(found.filter((k) => !(k in N_NEVER_ONE))).toEqual([]);
+  });
+
+  it('the exception list has no stale entries', () => {
+    expect(Object.keys(N_NEVER_ONE).filter((k) => !found.includes(k))).toEqual([]);
+  });
+
+  it('the check reads counts, not names or verbs', () => {
+    const t = {
+      a: 'Memory has {n} empty frames.',
+      b: 'P{n} waits for #{n}',
+      c: '{n} is free; {n} ms',
+      d: '{n} blocks',
+      'd.one': '1 block',
+      e: '{n} hits',
+      e1: '1 hit',
+    };
+    expect(countsWithoutOne('t', t)).toEqual(['t a']);
+  });
+});

@@ -1,0 +1,23 @@
+## 為什麼系統會演進
+
+早期的電腦一次只執行一個程式，由操作員載入。CPU 很昂貴，而大多數程式有很多時間在等待：等讀卡機、磁帶或磁碟。每一代作業系統都嘗試浪費更少的機器時間，後來也嘗試浪費更少的*使用者*時間。
+
+## 批次系統
+
+需求相似的工作被收集成**批次**，由一個簡單的**常駐監督程式**一個接一個執行，前一個結束就載入下一個。沒有任何互動。如果執行中的工作在等待 I/O，**CPU 就閒置了**，也就是模擬器中 CPU 那一列的空隙。CPU 使用率（CPU utilization）低，而任何一個工作的周轉時間（turnaround time），都包含前面所有工作的等待。
+
+## Multiprogramming（多元程式）
+
+讓好幾個工作**同時留在記憶體中**。執行中的工作因 I/O 而阻塞（block）時，作業系統就**切換**到另一個就緒的工作，使 CPU 保持忙碌，不同工作的裝置 I/O 也能重疊。這需要記憶體保護、**工作排程器**（決定載入哪些工作）與 **CPU 排程器**（決定已載入的哪個工作執行）。工作仍然握著 CPU 直到阻塞，所以一個以 CPU 為主的工作可能拖慢所有人。
+
+## 分時（多工）
+
+加上**計時器**：經過很短的**時間配額**（time quantum）之後，作業系統把 CPU 收回來，交給下一個就緒的工作（<LessonLink id="timer-protection">計時器保護</LessonLink>）。切換頻繁到許多互動使用者都覺得自己獨占一台機器，而**回應時間**（一個要求多久才得到處理）大幅下降。代價是 <Term id="context-switch" first />的 overhead（<LessonLink id="context-switch">PCB 與 context switch</LessonLink>），以及載入的工作多到 RAM 放不下時需要虛擬記憶體（<LessonLink id="demand-paging">demand paging（需求分頁）</LessonLink>）。時間配額怎麼選，本身又是一個取捨（<LessonLink id="quantum-tradeoff">時間配額的取捨</LessonLink>）。
+
+<Note kind="tip" title="動手試試">
+用「三個會等待 I/O 的工作」比較三種模式，並看「三種並排」頁籤。再切到「一個長工作與兩個短的互動工作」：multiprogramming 讓 B 與 C 等 A 的 12 個單位，分時則讓它們幾乎馬上就能執行。
+</Note>
+
+## 實際系統
+
+今天所有通用作業系統（Linux、Windows、macOS、Android）都是分時、也是 multiprogramming 的系統；純批次則以叢集（cluster）上的**批次處理**形式留存（Slurm 等排程器），長工作在佇列中等待。即時系統（<LessonLink id="computing-environments">計算環境</LessonLink>）則以趕上截止時間（deadline）為目標來排程，通常用固定優先權（例如速率單調排程）或最早截止時間優先排程。

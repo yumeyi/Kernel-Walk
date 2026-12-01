@@ -1,0 +1,3 @@
+- Capped at 40 actions across two cores sharing one write-back snooping cache line initialized to `Invalid (I)` and main memory `0`.
+- Read hits on a valid line (`Shared (S)`, `Exclusive (E)` or `Modified (M)`) and write hits on `E` or `M` add 0 bus transactions (a write hit on `S` needs a `BusUpgr`); each `BusRd`, `BusRdX`, `BusUpgr`, or triggered `WriteBack` counts 1 bus transaction (so reading another core’s `M` line or writing on a miss against an `M` copy costs 2 transactions).
+- The UMA (uniform memory access) vs. NUMA (non-uniform memory access) tab models illustrative weighted access averages rather than full directory coherence protocols.

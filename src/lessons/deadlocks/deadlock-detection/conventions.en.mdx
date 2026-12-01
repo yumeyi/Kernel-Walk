@@ -1,0 +1,4 @@
+- Scanning always starts at P0 after each release, so the finish order is the lowest-index one. Any order that lets everyone finish proves there is no deadlock, so an order you find by hand may differ.
+- A process that holds nothing counts as finished at the start.
+- “Abort one at a time” picks the deadlocked process holding the most units; ties go to the lowest number. After an abort its Allocation and Request become zero.
+- A Request entry larger than the system could ever grant (all units of that type, Available plus every Allocation, minus what the process already holds) is cut down to that amount: such a wait could never be met, so it is not treated as a deadlock.

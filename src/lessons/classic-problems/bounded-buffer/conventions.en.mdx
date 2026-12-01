@@ -1,0 +1,3 @@
+- One producer and one consumer, 8 items each, buffer of 1–6 slots.
+- Semaphores follow the blocking textbook definition (a negative value counts sleeping threads, see <LessonLink id="semaphores">Semaphores</LessonLink>).
+- With a single producer and a single consumer, `in` and `out` are touched by different threads, so `mutex` is not strictly required for correctness; it becomes essential as soon as there are several producers or consumers, so it is kept here.

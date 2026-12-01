@@ -1,0 +1,30 @@
+## 為什麼 CPU 需要模式
+
+如果每個程式都能使用每一條指令，一個有錯誤或惡意的程式就能讓 CPU 停機、改寫其他程式的記憶體，或重新設定磁碟。要扮演*控制程式*（<LessonLink id="what-is-an-os">什麼是作業系統</LessonLink>），作業系統需要硬體的協助。最簡單的協助就是一個**模式位元**（mode bit）：CPU 在**使用者模式**（user mode）或**核心模式**（也叫監督者模式或特權模式）下執行。
+
+- 在**核心模式**（kernel mode）下，每條指令都允許。只有作業系統核心在這裡執行。
+- 在**使用者模式**下，某些**特權指令**（privileged instruction）是禁止的。嘗試執行會引發**錯誤**（fault）：CPU 切換到核心模式，並執行核心安裝的處理常式。
+
+特權指令就是那些可能破壞隔離的指令：I/O 指令、讓 CPU 停機、遮蔽中斷、改變 <Term id="page-table" first />基底或中斷表，以及設定計時器（下一課）。一般的算術、跳躍與存取程式自己的記憶體都不是特權指令。請開啟「是特權指令嗎？」頁籤。
+
+## 安全地切換模式
+
+使用者程式仍然必須能向作業系統要求服務。硬體提供**受控的進入點**：
+
+- **系統呼叫**（`syscall`、`int 0x80`、`svc`）：刻意的 <Term id="trap" first />，見<LessonLink id="system-call-path">系統呼叫的路徑</LessonLink>；
+- 裝置或計時器（timer）的**中斷**（<LessonLink id="interrupts">中斷</LessonLink>）；
+- **例外**（exception），例如除以零、<Term id="page-fault" first />或特權指令錯誤。
+
+這三種情況中，硬體都會在同一個步驟中切換到核心模式，**並且**跳到核心事先設定好的位址：中斷與例外經由中斷描述子表（interrupt descriptor table，IDT），x86-64 的 `syscall` 指令則跳到存在 `IA32_LSTAR` 暫存器（register）中的唯一進入點。使用者程式無法選擇要跳到哪裡。返回（`sysret`／`iret`）會恢復使用者模式。這就是為什麼模式位元在每次系統呼叫前後恰好翻轉兩次。
+
+<Note kind="tip" title="動手試試">
+逐步執行「特權指令」情境：CPU 從未執行 `hlt`；它陷入核心，而核心把程式終止。比較三個情境中的模式位元。
+</Note>
+
+## Ring 與其他 CPU
+
+x86 有四個 **protection ring**（保護環），從 0（最高特權）到 3（最低）。作業系統把 ring 0 給核心、ring 3 給程式；ring 1–2 實際上沒有人用（<Term id="hypervisor" first />使用額外的、有硬體輔助的模式，見 <LessonLink id="hardware-virtualization">硬體虛擬化</LessonLink>）。ARM 有例外層級 EL0–EL3，但編號方向相反（EL0 特權最低，給應用程式；EL1 是核心、EL2 是 hypervisor、EL3 是 secure monitor）；RISC-V 有使用者、監督者與機器模式，想法相同。沒有模式位元的系統（非常小的微控制器、早期個人電腦上的 MS-DOS）就無法保護自己不受程式影響。
+
+## 實際系統
+
+模式位元是作業系統保護的根源：記憶體保護（<LessonLink id="address-spaces">位址空間</LessonLink>）之所以能強制執行，是因為只有核心模式能改變 page table；CPU 保護則是因為只有核心模式能改變計時器。核心程式碼的錯誤遠比一般程式的錯誤危險，正是因為它們在核心模式下執行，這也是讓核心保持精簡的動機之一（<LessonLink id="kernel-architectures">核心架構</LessonLink>）。

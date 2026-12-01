@@ -1,0 +1,36 @@
+## The problem
+
+A **producer** creates items and a **consumer** uses them. They communicate through a buffer of fixed size *N* shared in memory: the **bounded buffer**. This pattern is everywhere: a pipe between two programs, a network card queue, a print spooler, a logging thread. The two sides run at different speeds, so the buffer smooths the difference, but it also creates three rules that must always hold:
+
+1. The producer must **not** write into a full buffer (it would overwrite unread items).
+2. The consumer must **not** read from an empty buffer (it would consume garbage).
+3. Only one thread at a time may change the buffer’s bookkeeping (`in`, `out`, the slots) — otherwise we have a <Term id="race-condition" />.
+
+## The semaphore solution
+
+Three semaphores (see <LessonLink id="semaphores">Semaphores</LessonLink>) enforce the rules:
+
+| Semaphore | Initial value | Meaning |
+|---|---|---|
+| `empty` | *N* | number of free slots; the producer waits on it |
+| `full` | 0 | number of filled slots; the consumer waits on it |
+| `mutex` | 1 | protects the buffer itself |
+
+The producer runs `wait(empty)`, `wait(mutex)`, inserts, `signal(mutex)`, `signal(full)`. The consumer is the mirror image: `wait(full)`, `wait(mutex)`, removes, `signal(mutex)`, `signal(empty)`. Notice the symmetry: each side waits for what the other side produces and signals what it frees. When the buffer is full, `empty` is 0 and the producer sleeps; the consumer’s `signal(empty)` wakes it. When the buffer is empty, `full` is 0 and the consumer sleeps.
+
+The buffer is **circular**: `in` and `out` wrap around with `% N`, so slots are reused without moving data.
+
+## Two classic mistakes
+
+- **Swapped waits.** If the producer does `wait(mutex)` *before* `wait(empty)`, a full buffer makes it sleep on `empty` while it still holds the mutex. The consumer cannot get the mutex to take an item out and free a slot. Both sleep forever: a deadlock. The order of the `signal`s does not matter, but the order of the `wait`s does: wait for the *resource* first, take the mutex last.
+- **Missing `empty`.** Without a counting semaphore for free slots, nothing stops the producer from overwriting unread data when the consumer is slow.
+
+Open the **Verifier** tab: for a given buffer size it explores *every* interleaving and shows whether a deadlock or an overflow is reachable, with a schedule you can replay.
+
+<Note kind="tip" title="Try this">
+Run the first preset and watch `empty` become −1 when the producer sleeps. Then try *Waits swapped*, then use the Verifier to find a deadlocking schedule for a buffer of 1 slot. Is a bigger buffer safer? (Check with the Verifier.)
+</Note>
+
+## On real systems
+
+The same structure is used by the Linux `pipe` (a ring buffer of pages; writers sleep when it is full, readers sleep when it is empty), by `kfifo`, and by lock-free ring buffers such as the network drivers' descriptor rings. In user programs the usual tool is a **condition variable** plus a mutex (<LessonLink id="monitors">Monitors</LessonLink>) or a thread-safe blocking queue (`java.util.concurrent.BlockingQueue`, Python’s `queue.Queue`).

@@ -1,0 +1,5 @@
+- 2ᵐ 位元組的邏輯位址空間、2ⁿ 位元組的 <Term id="page" first />，共有 2ᵐ⁻ⁿ 個 page。為了讓 <Term id="page-table" first /> 方便編輯，模擬器最多允許 16 個 page 與 16 個 <Term id="frame" first />。
+- page 與 frame 都從 0 開始編號。frame number 的位元數是 ⌈log₂(frame 數)⌉，畫面上至少顯示 1 位元。
+- 超過 2ᵐ − 1 的位址是*位址錯誤*。真實硬體用 page table 長度暫存器（page-table length register）偵測，或因為高位元根本不存在。page table 內的無效項目則是 <Term id="page-fault" first />。
+- 這裡只顯示單層 page table。真實的 64 位元系統使用多層（<LessonLink id="hierarchical-paging">Hierarchical page table</LessonLink>），而 TLB（translation look-aside buffer，轉譯後備緩衝區）會隱藏大部分額外的記憶體存取（<LessonLink id="tlb">TLB</LessonLink>）。
+- <Term id="page-table-entry" first /> 只保留轉換需要的有效位元（valid bit）與 frame number，省略權限、修改與參照位元。

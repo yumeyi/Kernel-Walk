@@ -1,0 +1,30 @@
+## Flash is not a faster disk
+
+An **SSD** (solid-state drive) stores data in **NAND flash** (NAND: named after the not-AND logic gate): no moving parts, so no seek and no rotational delay (see <LessonLink id="hdd">hard disks</LessonLink>). Random reads cost tens of microseconds, which is why SSDs feel so much faster. But flash has three rules that a disk does not:
+
+1. A **page** (typically 4–16 KB) is the unit of reading and **programming** (writing).
+2. A page can only be programmed when it is **erased**, and a page can never be overwritten in place.
+3. **Erasing** works on a whole **block** of many pages (tens to thousands), takes milliseconds, and wears the cells out: each block survives only a limited number of program/erase cycles.
+
+## The flash translation layer
+
+The operating system still sees an array of logical blocks that it can overwrite freely. A piece of firmware in the drive, the **flash translation layer (FTL)**, hides the rules. It keeps a **mapping table** from logical pages to physical pages. An overwrite never touches the old page: the data goes to a free page, the table is updated, and the old page is marked **invalid**. Writes are therefore *log-structured*: they fill the current write block page by page.
+
+Sooner or later no erased block is left. **Garbage collection** (GC) picks a block (the *victim*), copies its **valid** pages elsewhere, and erases it. Every copy is an extra flash write that the host did not request, so the drive writes more than the host does: **write amplification** = flash page writes ÷ host page writes. The fewer valid pages the victim has, the cheaper the collection, which is why drives keep spare capacity (**over-provisioning**) and prefer the block with the most garbage (a *greedy* policy).
+
+<Note kind="tip" title="Try this">
+Run “Fill the drive, then overwrite hot pages” step by step and watch the first garbage collection. Then run “The same, but the host TRIMs unused pages” and compare the write amplification in the metrics.
+</Note>
+
+## TRIM and wear leveling
+
+When a file system deletes a file, the drive normally does not know: the blocks just stop being referenced. The **<Term id="trim" />** command tells the SSD which logical blocks are unused, so GC need not copy them. TRIM reduces write amplification and keeps write performance steady.
+
+Because blocks wear out, the FTL also does **wear leveling**: it spreads erases evenly. *Dynamic* wear leveling chooses the least-worn erased block for new writes. *Static* wear leveling also moves **cold** data (data that is never overwritten) off lightly worn blocks so they can take part in the rotation. Compare the “Hot pages without wear leveling” example: two blocks absorb all the erases while the others are never erased. Leveling costs extra copying, so it is a trade-off between lifetime and write amplification.
+
+## What this means for the operating system
+
+- SSDs need **no seek-optimizing disk scheduling**. Linux’s default scheduler depends on the number of hardware queues, not on the medium: `none` for multi-queue NVMe (Non-Volatile Memory Express) drives, mq-deadline for single-queue devices such as SSDs attached through SATA (Serial Advanced Technology Attachment) (see <LessonLink id="disk-scheduling">disk scheduling</LessonLink>).
+- **Do not defragment** an SSD for speed: it only adds writes. File systems issue TRIM (periodically or on delete) and aim for large, aligned writes.
+- **Random writes** are cheap at first but costly when the drive is full, because garbage collection runs more often. Keeping some free space helps.
+- **NVMe** drives attach through PCIe (Peripheral Component Interconnect Express) instead of SATA and offer many parallel queues, so software overheads matter more.

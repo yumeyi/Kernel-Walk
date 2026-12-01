@@ -1,0 +1,38 @@
+## Who may do what to a file
+
+The system needs a cheap way to decide, on every `open()`, whether *this user* may do *this thing* to *this file*. UNIX answers with a compact **access-control list of three entries** stored in the inode (see <LessonLink id="file-concept">The File Concept</LessonLink>): the **owner**, the file’s **group** and **everyone else**, each with three bits — **r**ead, **w**rite, e**x**ecute.
+
+Written in octal, each class is one digit (4 for r, 2 for w, 1 for x), so `rwxr-x---` is `750`. The calculator shows the sum behind each digit.
+
+## How the kernel decides
+
+1. If the user is **root**, reading and writing are always allowed, and so is searching a directory (`x`); executing a *regular file* still needs at least one execute bit.
+2. Otherwise pick **one** class: the *owner* bits if the user owns the file, else the *group* bits if they belong to its group, else the *others* bits.
+3. Allow the operation only if that class has the bit.
+
+The classes are **not** cumulative: an owner is not checked against the group bits, so a mode like `070` locks the owner out (they can still `chmod` it back).
+
+For **directories** the same bits mean different things: `r` lists names, `w` allows creating or deleting entries (together with `x`, since the entry must be reached), and `x` allows passing *through* the directory when resolving a path. To open `/a/b/c` you need `x` on `/`, `/a` and `/a/b`.
+
+<Note kind="tip" title="Try this">
+Load **Owner is stricter than group: 0070**, then check each user’s row. Then load **Shared directory with sticky bit: 1777** and compare who can delete bob’s file with and without the sticky bit.
+</Note>
+
+## Special bits
+
+- **setuid / setgid** on an executable make the process run with the file’s **owner / group** identity instead of the caller’s — how `passwd` can edit `/etc/shadow`. They are powerful and a classic attack target, so they are kept to a minimum and the kernel clears them when a process without the `CAP_FSETID` capability (in practice, any non-root process) writes to the file. On a directory, setgid makes new files inherit the directory’s group. On Linux, setgid on a file takes effect only together with group execute: `ls -l` shows a capital `S` when group execute is off, and the group then does not change.
+- **sticky** on a directory restricts deleting and renaming entries to the entry’s owner, the directory’s owner or root — which is what makes `/tmp` safe to share.
+
+## umask
+
+New files are created with a requested mode (usually 0666 for files, 0777 for directories) with the process’s **umask** bits cleared: mode = requested & ~umask. A umask of `022` gives `644` files and `755` directories; `077` keeps everything private. A umask can only remove permissions.
+
+## Beyond three entries: ACLs
+
+Three classes are too coarse when “alice, plus bob, but not the rest of her group” is needed. **POSIX ACLs** (access-control lists) attach extra entries for named users and groups. Because old programs only know the three mode digits, the group digit then shows the **mask**, which caps every entry except the owner’s and the others’. The calculator’s ACL tab lets you change the mask and see bob’s effective permission shrink. (If the parent directory has a default ACL, the umask is ignored: the new file inherits that ACL, still limited by the requested mode.)
+
+## On real systems
+
+Linux evaluates exactly the rules above (plus capabilities, security modules such as SELinux and AppArmor, mount options such as `noexec` or `ro`, and the immutable attribute set by `chattr +i`, which can deny even when the mode allows). The related topic of <LessonLink id="access-matrix">access matrices</LessonLink> generalizes this to protection domains; Windows uses a richer ACL on every object with explicit allow/deny entries. Role-based and mandatory schemes are discussed in <LessonLink id="rbac-mac">RBAC (role-based access control) and MAC</LessonLink> (mandatory access control).
+
+All of these checks are enforced only by the running operating system. If the disk is moved to another machine, or the computer boots a different OS, the bits are just data and every file can be read; only encryption protects it then, such as full-disk encryption (`dm-crypt/LUKS` on Linux, BitLocker, FileVault; see <LessonLink id="cryptography-basics">Cryptography Basics</LessonLink>).

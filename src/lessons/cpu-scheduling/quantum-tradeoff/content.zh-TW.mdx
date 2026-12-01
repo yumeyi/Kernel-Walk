@@ -1,0 +1,34 @@
+## FCFS 中的護航效應
+
+FCFS（first-come, first-served，先到先服務）的<Term id="convoy-effect" first />以及循環排程（RR）如何打破它，已在<LessonLink id="cpu-scheduler">CPU 排程模擬器</LessonLink>說明（執行時間 `[24, 3, 3]`：FCFS 平均<Term id="waiting-time" />為 17，`q = 4` 時為 5.67）。本課接著問下一個問題：決定搶占之後，時間配額該設多長？
+
+## 時間配額 `q` 如何影響效能
+
+RR 在兩個極端之間權衡：
+
+- **過小（`q → 0`）**：雖然縮短了<Term id="response-time" first />，但 <Term id="context-switch" first />次數暴增。當 `q` 接近切換耗時 `cs` 時，CPU 大量時間都消耗在儲存與載入狀態，而非執行程式本身。
+- **過大（`q ≥ 最大 burst`）**：沒有行程會用完一個配額，搶占不再發生，RR 退化成 FCFS，護航效應再次出現。
+
+觀察上方的兩張圖表：上圖中，平均回應時間隨 `q` 遞增至 FCFS 水準；下圖中，context switch 次數則隨 `q` 放大迅速下降。
+
+## 非單調變化的周轉時間
+
+與回應時間不同，平均<Term id="turnaround-time" first />並**不會**隨 `q` 單調遞增或遞減。只要行程差一點就能在一個配額內完成卻被搶占，它就得在佇列後方再多等一整輪。
+
+以 burst（爆發） `[5, 2, 8, 3]`（`cs = 0`）為例：平均周轉時間在 `q = 1` 與 `q = 2` 時為 `12.25`，`q = 3` 降到 `11.75`。到了 `q = 4` 卻升至 `12.75`，因為 `P1` 剩下 1 單位，必須再等一整輪。`q = 5` 時 `P1` 一個配額就能完成，降到最低的 `11.25`。之後在 `q = 7` 又升回 `11.75`（這次是 `P3` 差 1 單位），直到 `q ≥ 8` 讓 RR 變成 FCFS，才回到 `11.25`。
+
+## 80% 經驗法則與切換成本
+
+每當 CPU 在兩個不同行程之間切換，都會付出切換耗時 `cs`。在總有效 CPU 工作量為 `Σburst` 的情況下，CPU 使用率（CPU utilization）為：
+
+`U = Σburst / (Σburst + switches × cs)`
+
+為了在回應速度與切換耗損間取得平衡，常見的實務經驗法則是將<Term id="time-quantum" first />設為讓**約 80% 的 CPU burst（CPU 爆發）能於一個配額內完成**，同時確保 `q` 遠大於 `cs`。
+
+<Note kind="tip" title="動手試試">
+切換到「**打破護航效應（24, 3, 3）**」，把 **Context switch 耗時**滑桿從 `0` 拖到 `2`，觀察 `q = 4` 在回應時間上如何仍大幅領先 FCFS；再載入「**過小配額遇上切換成本**」範例，點擊圖表上的 `q = 5`，看 CPU 使用率如何從約 51% 躍升到約 86%。
+</Note>
+
+## 實際系統
+
+傳統桌上型作業系統通常採用 **10–100 ms** 的時間配額；現代處理器一次 context switch 只需數微秒（µs，見 <LessonLink id="context-switch">PCB 與 context switch</LessonLink>），使切換耗損遠低於 1%。Linux 的 CFS（Completely Fair Scheduler，完全公平排程器，2.6.23–6.5）與 EEVDF（Earliest Eligible Virtual Deadline First，最早合格虛擬截止時間優先，自 6.6 起）以目標排程延遲（scheduling latency）與虛擬截止時間（virtual deadline）取代單一固定配額（<LessonLink id="linux-cfs">Linux CFS 與 EEVDF</LessonLink>）；不過 POSIX 即時排程類別 `SCHED_RR` 至今仍保留固定配額（Linux 預設為 `100 ms`）。

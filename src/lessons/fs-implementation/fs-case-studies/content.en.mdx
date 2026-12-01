@@ -1,0 +1,23 @@
+## Same questions, different answers
+
+Every file system must answer the same questions: where is the volume’s description, how are a file’s blocks found, where is free space tracked, how are names looked up and what happens after a crash? Three widely used designs show how different the answers can be. Pick each one and click through its regions in order of appearance on disk; use **Side by side** for the summary.
+
+## ext4 — the UNIX lineage
+
+ext4 descends from the UNIX file system via ext2/ext3. The volume is divided into **block groups**, each with its own block bitmap, inode bitmap and inode table so that a file’s inode, blocks and directory stay close together (<LessonLink id="fs-structures">File-System Structures</LessonLink>). Files are described by **extents** instead of the older block-pointer tree (<LessonLink id="inode">The UNIX Inode</LessonLink>), directories can be indexed with a hashed tree (<LessonLink id="directory-implementation">Directory Implementation</LessonLink>), and a metadata **journal** (<LessonLink id="journaling">Journaling</LessonLink>) handles crashes. It keeps UNIX permissions, hard links and symbolic links.
+
+## FAT — simple and portable
+
+FAT (File Allocation Table) is the oldest of the three and still universal on USB sticks, SD cards and boot partitions. After the boot sector comes the **FAT itself**: one entry per cluster holding the next cluster of the file — linked allocation with the pointers moved into a table (<LessonLink id="allocation-methods">Allocation Methods</LessonLink>). Directory entries hold a file’s name, attributes, first cluster and size; there are no inodes, no permissions and no journal. That simplicity makes it easy to implement everywhere, at the price of fragility and limits (a FAT32 file is at most 4 GiB − 1 byte).
+
+## NTFS — everything is a file
+
+NTFS keeps a **master file table (MFT)** in which every file and directory is a record made of **attributes**. Small files live entirely inside their MFT record; large ones store a list of runs (extents). Even the file system’s own metadata — the allocation bitmap, the journal (`$LogFile`) — are ordinary files. Directories are **B-trees**, every object has an **ACL** (access-control list), and extra attributes provide alternate data streams, compression and encryption. A metadata journal protects consistency.
+
+<Note kind="tip" title="Try this">
+Open the **Questions** tab, then compare the “Allocation”, “Free space” and “Crash safety” rows of **Side by side**: each design lands on a different combination of the techniques from this chapter.
+</Note>
+
+## On real systems
+
+exFAT replaces FAT for large removable media (no 4 GiB limit, bitmap-based allocation, still no journal). Linux can mount all three — through the VFS (virtual file system, see <LessonLink id="vfs" />) the applications cannot tell them apart. Newer designs (<LessonLink id="cow-log-structured-fs">Btrfs, ZFS, APFS</LessonLink>) drop in-place updates of data and metadata (only the root pointer — the superblock or uberblock — is rewritten in place, and Btrfs can opt a file out with `chattr +C`).

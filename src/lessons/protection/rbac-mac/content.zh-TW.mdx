@@ -1,0 +1,31 @@
+## 不只是「擁有者決定」
+
+<LessonLink id="file-permissions" /> 中的權限位元是**自由選定存取控制**（discretionary access control，DAC）：檔案的擁有者決定誰能使用它，而任何以該擁有者身分——或 root 身分——執行的行程都能使用這項權利。這很有彈性，但它信任使用者執行的每一個程式。以 Alice 身分執行的瀏覽器漏洞，能讀取 Alice 所有的檔案；以 root 執行而被入侵的常駐程式（daemon），能讀取整顆磁碟。
+
+有兩個想法能收緊這件事，兩者都建立在前幾課的矩陣之上（<LessonLink id="access-matrix" />）。
+
+## 以角色為基礎的存取控制
+
+在 **RBAC**（role-based access control）中，權限附在**角色**上，使用者被指派角色。權限不再是「Alice 可以重啟網頁伺服器」，而是「*維運人員*角色可以重啟它」，而 Alice 是維運人員。Alice 換工作時，只需改一個指派，而不是幾十項權限。角色之間可以繼承（經理角色包含辦事員角色），*職責分離*規則則禁止同一個使用者同時擔任兩個互相衝突的角色。
+
+SELinux 多了一層轉折：使用者只能進入被指派的角色，而每個角色只能在特定的 **domain**（域）中執行。兩者合起來，就決定了一個行程可能處於哪些 domain。
+
+## 強制存取控制與型別強制
+
+在 **MAC**（mandatory access control）中，由全系統的政策（policy）決定，擁有者無法推翻。在 SELinux 中，每個行程有一個 **domain**（型別，例如 `httpd_t`），每個檔案有一個**型別**（`httpd_sys_content_t`、`shadow_t`）。政策是一長串規則，例如 `allow httpd_t httpd_sys_content_t:file { read }`。沒有規則符合時，不管 uid 是什麼，存取都被拒絕。
+
+| 層 | 依據 | 由誰控制 |
+|---|---|---|
+| DAC | uid、權限位元（mode bits） | 檔案擁有者 |
+| RBAC | 使用者 → 角色 → domain | 管理者 |
+| MAC：型別強制 | Domain × 檔案型別 × 權限 | 政策作者 |
+
+型別強制只是 MAC 的做法之一。經典的做法是軍事與政府系統使用的**多層級安全**（multilevel security，MLS）：每個主體有*許可等級*（clearance），每個物件有*機密等級*（classification），等級如公開 < 密 < 機密 < 極機密，通常還會搭配*類別*（compartment）。保護*機密性*的 **Bell–LaPadula** 模型有兩條規則：**不上讀**（no read up，主體不能讀取高於自己等級的物件）與**不下寫**（no write down，不能寫入低於自己等級的物件，否則機密會洩漏到低等級的檔案）。**Biba** 模型則是保護*完整性*的鏡像：不下讀、不上寫。SELinux 也能以標籤中型別之後的敏感度（例如 `user_u:role_r:type_t:s0` 的 `s0`）來實施 MLS。把模擬器切換到「多層級安全（MLS）」，就能在四個等級上試試這兩種模型；重點和型別強制相同——決定權在系統，而不在擁有者。
+
+<Note kind="tip" title="動手試試">
+載入「被入侵、以 root 執行的網頁伺服器讀取密碼檔」。DAC 說可以（root），RBAC 說可以——但型別強制說不行。再載入「型別強制允許，但檔案模式不允許」，看相反的情況。最後切換到「多層級安全（MLS）」，載入「Bell–LaPadula：可以往上寫，卻不能讀回來」，再把權限改成讀取：同一對等級這次被拒絕。
+</Note>
+
+## 實際系統
+
+SELinux（自 2003 年起進入 Linux 核心 2.6）是 Red Hat 系列發行版與 Android 的政策引擎；AppArmor（Ubuntu、SUSE）以路徑式的設定檔表達類似的想法；Windows 有強制完整性層級（mandatory integrity levels；自 Vista 起，例如 Low、Medium、High、System），預設對檔案套用 Biba 的不上寫規則，但不套用不下讀；macOS 則有沙箱（sandbox）與系統完整性保護（System Integrity Protection）。Linux 安全模組（LSM）是讓這些系統掛上去的 kernel hook（核心掛鉤）。管理者最先學到的指令之一是 `getenforce`，以及 `permissive` 模式——它只記錄本來會被拒絕的事而不阻擋，用於開發政策。

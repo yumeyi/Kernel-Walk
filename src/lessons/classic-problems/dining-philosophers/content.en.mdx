@@ -1,0 +1,35 @@
+## The problem
+
+Five philosophers sit around a round table. Between each pair of neighbors lies one chopstick. A philosopher alternates between thinking and eating, and needs **both** adjacent chopsticks to eat. Dijkstra first set it in 1965 as an exam problem about computers competing for tape drives; the philosophers came later (the story is usually credited to Tony Hoare), and Dijkstra’s own 1971 manuscript (listed in the references) tells it with philosophers. Either way it is a compact model of a *resource-sharing* problem: several processes, each needing two of a set of shared resources, with no central coordinator.
+
+It stands for any program that needs two locks at once, for example transferring money between two accounts, each protected by its own lock.
+
+## The naive solution
+
+Each chopstick is a semaphore initialized to 1. A philosopher does `wait(left)`, `wait(right)`, eats, then `signal`s both. No two neighbors ever eat at the same time (**mutual exclusion**), but there is a deadly schedule: if all five philosophers pick up their left chopstick before anyone picks up a right one, every philosopher holds one chopstick and waits for the next. Nobody can proceed, and nobody lets go. Load the first preset to watch it happen, and use the **Verifier** to find such a schedule automatically.
+
+This is a textbook deadlock: all four conditions (mutual exclusion, hold and wait, no preemption, circular wait) hold. See <LessonLink id="deadlock-conditions">Deadlock Conditions</LessonLink>.
+
+## Three ways out
+
+Each solution *prevents* deadlock by making one of the conditions impossible (deadlock *avoidance*, which decides each request by looking ahead, is the Banker’s algorithm of <LessonLink id="bankers-algorithm">Deadlock Avoidance</LessonLink>):
+
+| Strategy | How | Condition removed |
+|---|---|---|
+| **Odd ones start right** (asymmetric) | odd philosophers take the right chopstick first | circular wait |
+| **Resource ordering** | always take the lower-numbered chopstick first | circular wait |
+| **At most 4 seated** | a `room` semaphore initialized to 4 | circular wait: with only four seated, a ring of five waiting philosophers cannot form |
+
+The last works by a counting argument: with four philosophers and five chopsticks, at least one philosopher can obtain both chopsticks, eat and release them, so the others eventually proceed. Another well-known solution uses a **monitor** with a state per philosopher (thinking, hungry, eating) and lets a philosopher start eating only when both neighbors are not (see <LessonLink id="monitors">Monitors</LessonLink>); it needs no deadlock-prone nesting at all.
+
+## Deadlock-free is not starvation-free
+
+None of these solutions promises fairness by itself: whether someone starves depends on how the semaphores wake their waiters. If the wake-up order is arbitrary (POSIX semaphores do not guarantee one), P1 and P3 can keep winning the chopsticks in turn so that P2 never eats: P2 is *starved* although the system as a whole keeps making progress. A monitor solution that picks up both chopsticks only when both are free has the same risk. Avoiding it needs extra rules such as FIFO (first in, first out) waiting (the simulator’s semaphores are FIFO) or priorities that age. The simulator has each philosopher eat only once, so it cannot show starvation; the quiz asks about it.
+
+<Note kind="tip" title="Try this">
+Run the first preset: all five are waiting. Press *Undo* nine times, until only P0 has picked up its left chopstick, then let P0 and P2 finish before anyone else starts. Next switch to *Resource ordering* and try to reproduce the deadlock by hand. Then use the Verifier to confirm it is impossible.
+</Note>
+
+## On real systems
+
+The same problem shows up as **lock-order inversion**. The Linux kernel checks the order in which locks are taken at runtime (*lockdep*) and warns when it finds an order that could create a cycle; many large programs document a global lock hierarchy and assert on it. Databases take the opposite approach: they detect deadlocks and abort one transaction (see <LessonLink id="deadlock-detection">Deadlock Detection</LessonLink>).

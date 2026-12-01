@@ -1,0 +1,4 @@
+- All processes are continuously runnable for the configured number of quanta (`6–60`).
+- **Lottery**: draws a winning ticket from 0 to the total number of tickets − 1 with a deterministic seeded PRNG (pseudorandom number generator), so results are reproducible for any seed.
+- **Stride**: `stride = 10,000 / tickets`; ties in `pass` break by lower process index (`P1` before `P2`).
+- **Fair-Share**: uses stride counters at both levels (Group `A`/`B` first, then processes inside the chosen group; empty groups are skipped).

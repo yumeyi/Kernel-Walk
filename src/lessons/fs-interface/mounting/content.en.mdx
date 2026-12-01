@@ -1,0 +1,23 @@
+## One namespace, many file systems
+
+Every disk partition, USB stick or network share holds its own file system with its own root. Instead of giving each one a separate name space (as drive letters do), UNIX-style systems attach them all to **one tree**. **Mounting** makes the root of a file system appear at any existing directory, the **mount point** (whatever it contained is hidden while the mount lasts). After `mount /dev/sdb1 /mnt`, the name `/mnt` means “the root of the USB stick” and `/mnt/photo.jpg` is a file on it.
+
+The kernel keeps a **mount table**: which device is mounted where, with what options (read-only, no-exec, …). Mounting also reads the file system’s superblock to check that it is valid (see <LessonLink id="fs-structures">File-System Structures</LessonLink>).
+
+## Path resolution crosses mount points
+
+While <LessonLink id="directory-structures">resolving a path</LessonLink>, each time the kernel enters a directory it asks: *is something mounted on this directory?* If so, it continues in the root of that file system. The walk for `/mnt/docs/a.pdf` therefore starts in the root file system, steps into `mnt`, notices the mount, and resolves `docs/a.pdf` inside the USB stick. A program does not need to know which file system a file is on.
+
+## Masking and unmounting
+
+The previous contents of a mount point are **hidden**, not removed: `/mnt/old.txt` is still on the root disk, but a lookup through `/mnt` no longer reaches it while the USB stick covers `/mnt` (a descriptor opened earlier, a current directory inside it, or a bind mount of `/` still can). After `umount` it reappears unchanged. This is why mount points are usually empty directories.
+
+`umount` fails with `EBUSY` while the file system is **in use** — an open file, a process whose current directory is inside it, a memory mapping, or another file system mounted below it. Unmounting also flushes dirty cached blocks to the device, so pulling a USB stick without unmounting can lose data.
+
+<Note kind="tip" title="Try this">
+Load **Unmounting a busy file system** and follow it: `cd` into the stick, then try `umount`; leave with `cd /` and try again. Then load **Mounting hides what was there** and compare the three lookups of `/mnt/old.txt`.
+</Note>
+
+## On real systems
+
+Linux records mounts in `/proc/self/mountinfo` (`findmnt` shows them), and each process can have its **own mount namespace**, which is the basis of containers (see <LessonLink id="containers">Containers</LessonLink>). The kernel can stack several mounts on one directory (the newest wins), perform **bind mounts** (making a directory visible at a second place) and mount pseudo file systems such as `/proc` and `/sys` that have no disk behind them. The boot-time root mount is covered in <LessonLink id="boot-process">Boot Process</LessonLink>. Windows instead gives each volume a drive letter, though NTFS volumes can also be mounted into empty folders. Mounting is also how network file systems appear (see <LessonLink id="distributed-file-systems">Distributed File Systems</LessonLink>).

@@ -1,0 +1,35 @@
+## Why evaluate scheduling algorithms?
+
+Selecting a CPU scheduler involves balancing competing goals — throughput, turnaround, waiting time, response time, and fairness (<LessonLink id="scheduling-basics">scheduling basics</LessonLink>). To compare policies rigorously before deploying them into a production kernel, operating-system engineers use four evaluation techniques of increasing realism and cost.
+
+## Deterministic modeling
+
+**Deterministic modeling** takes a predetermined workload (fixed arrival and burst times) and calculates each algorithm’s exact metrics by hand or script. For example, on `[16, 2, 7, 26, 4]` arriving at `t = 0`:
+
+- **FCFS** (first-come, first-served): average waiting time `= 22`
+- **Non-preemptive SJF** (shortest job first): average waiting time `= 10`
+- **Round Robin (`q = 4`)**: average waiting time `= 18`
+
+Deterministic modeling is fast and exact, making it ideal for verifying implementations, but its conclusion holds only for that specific fixed sample.
+
+## Queueing models and Little’s law
+
+Real workloads fluctuate stochastically, so **queueing-network analysis** models arrivals (`λ`) and service rates (`μ`) mathematically.
+
+One relationship — <Term id="littles-law" /> — holds for **any** steady-state queue regardless of arrival or service distributions:
+
+`n = λ × W`
+
+If `λ = 6` processes arrive per second and spend `W = 3` seconds in the queue on average, the average queue depth must be `n = 18`. When arrivals follow a Poisson process and service times are exponential (an **M/M/1** queue with `ρ = λ / μ < 1`), the expected time in the system `W_sys = 1 / (μ − λ)` climbs sharply into a knee as utilization `ρ` nears `100%`.
+
+## Simulations and trace tapes
+
+Analytical models break down when rules include priority aging, multi-level feedback, or NUMA (non-uniform memory access) affinity. **Simulations** run an instrumented software model driven either by a pseudorandom generator or by **trace tapes** — recordings of real system arrivals, bursts, and I/O events so competing algorithms can be replayed fairly on identical history.
+
+## On real systems
+
+Even the cleanest simulation simplifies hardware caches, lock contention, and memory traffic. Ultimately, new policies like Linux’s EEVDF (Earliest Eligible Virtual Deadline First; see <LessonLink id="linux-cfs">Linux CFS & EEVDF</LessonLink>) must be implemented inside a real kernel, benchmarked under live production workloads, and iterated over time as applications evolve.
+
+<Note kind="tip" title="Try this">
+In **Queueing & Little’s law** mode, load **M/M/1 latency knee near saturation (`ρ = 90%`)**, then click along the curve toward `λ = 5` (`ρ = 50%`) to watch `W_sys` drop fivefold. Next, switch to **Deterministic modeling** and compare `[16, 2, 7, 26, 4]` (`FCFS 22, SJF 10, RR 18`) against **Convoy workload**.
+</Note>

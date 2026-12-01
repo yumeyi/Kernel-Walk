@@ -1,0 +1,30 @@
+## Files that live elsewhere
+
+A **distributed file system** (DFS) lets programs on many machines use files stored on servers as if they were local. Network speed makes every access expensive, so clients **cache**; and caching creates the central problem of this lesson: when a file is cached on several clients and one of them changes it, what do the others see? The answer is the **consistency semantics** (<LessonLink id="consistency-semantics" />) the DFS chooses, and the design that goes with it.
+
+## NFS: a stateless server
+
+The Network File System (Sun, 1984) mounts a server’s directory into the client’s tree (<LessonLink id="mounting" />). A client turns file operations into remote procedure calls (<LessonLink id="rpc" />). In classic NFS (versions 2 and 3) the server is **stateless**: it keeps no table of open files or clients, and every request names the file and offset explicitly. A server crash and restart is invisible except for a delay, which makes recovery simple. (File locking, which is inherently stateful, was moved out into a separate protocol, the Network Lock Manager.)
+
+The consequence is that the server cannot tell anyone that a file changed. Clients cache and trust the cache for a short time; and on **open** they check with the server (**close-to-open consistency**). Modified data is sent to the server at close. Between those points a client can read stale data. Open **NFS-style** and load **B reads while A writes**: B’s read right after A’s close returns the old version, and only after the timeout does B revalidate.
+
+## AFS: whole files and callbacks
+
+The Andrew File System (Carnegie Mellon, 1980s) caches **whole files** on the client’s disk. The server is **stateful**: when a client fetches a file, the server records a **callback promise** — “I will tell you if this file changes”. While the promise stands, the client opens the file locally without any message. When another client closes a modified file, the server stores it and **breaks the callbacks** of the other holders. The semantics are **session semantics**: a file that is already open keeps its version; the new version is seen on the next open. Switch to **AFS-style** and run the same scenarios.
+
+| | NFS (v2/v3) | AFS |
+|---|---|---|
+| Server state | none (stateless) | callback promises |
+| Cache unit | blocks / attributes | whole files |
+| Validity | timeout + check at open | callback until broken |
+| Visible after a write | at the other client’s next check or open | at the other client’s next open |
+| Read-mostly workloads | messages at each open and timeout | very few messages |
+| Server crash | trivial to recover | callbacks are lost; clients must revalidate their caches |
+
+<Note kind="tip" title="Try this">
+Run **Many reads, no writers** under both protocols and compare the message counters. Then run **B closes and reopens** and notice that, under both, the new version becomes visible exactly at B’s open.
+</Note>
+
+## On real systems
+
+NFSv4 (2003 onward) is stateful: it adds open/lock state, delegations (a form of callback) and compound operations. SMB (Server Message Block), including its older dialect CIFS (Common Internet File System), has oplocks and leases, which are callbacks as well. AFS lives on as OpenAFS, which caches large files in chunks rather than whole (by default 256 KB–1 MB for a disk cache, 8 KB for a memory cache), and its ideas appear in Coda (disconnected operation). Cluster and cloud file systems choose differently again: the Google File System and HDFS trade POSIX semantics for scale, while Ceph scales out on its RADOS object store and still offers a POSIX file system, CephFS (<LessonLink id="distributed-architectures" />).

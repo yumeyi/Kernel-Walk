@@ -1,0 +1,35 @@
+## 只給程式它需要的
+
+<LessonLink id="protection-principles" /> 主張最小權限；<LessonLink id="protection-domains" /> 則顯示在 UNIX 上全能的 domain（域）就是「uid 0」，而 setuid 程式整個借用了它。**沙箱**（sandbox）是實務上的回答：讓程式碼在一個環境中執行，不論它做什麼——不管是設計如此，還是被攻擊者接管——都只能碰到一小組事先選好的資源。Linux 用幾個彼此獨立的機制（mechanism）來打造沙箱。請在探索器中逐一查看。
+
+## Linux capabilities：拆解 root
+
+Linux 把 root 的權限拆成大約四十項特權旗標，稱為 **Linux capabilities**，例如綁定低編號通訊埠（port）的 `CAP_NET_BIND_SERVICE`、開 raw socket 的 `CAP_NET_RAW`、`CAP_CHOWN`，或無視檔案權限的 `CAP_DAC_OVERRIDE`。行程只會拿到它需要的；丟掉其他的，就算被劫持的 root 行程也無法掛載檔案系統（file system）或更改檔案擁有者。在探索器中開啟「Linux capabilities」，把狹窄的幾項與 `CAP_SYS_ADMIN` 比較——後者成了包山包海的權限，強度幾乎等同 root。
+
+這些不是 <LessonLink id="access-matrix-implementation" /> 中的物件 capability（能力）。Linux capability 說明執行緒可以執行*哪一類操作*，它不指名任何物件。
+
+## seccomp：過濾系統呼叫
+
+每個系統呼叫（system call）都是通往核心的一道門（<LessonLink id="system-call-path" />），而每個核心漏洞都能從某道門碰到。**<Term id="seccomp" />** 讓行程承諾只使用其中一小組。在過濾模式中，BPF（Berkeley Packet Filter）程式檢查呼叫編號與參數，並回傳處置：允許、以錯誤失敗、送出訊號、殺掉。過濾器只能加、不能移除，子行程（child process）會繼承它們。因為過濾器只看得到暫存器（register），所以它無法判斷檔案路徑：`open()` 的參數是指向使用者記憶體的指標，過濾器不能跟著它去讀，而且字串在檢查之後仍可能被改掉（檢查時間與使用時間的競爭，TOCTOU）。那要由其他層來做。
+
+| 問題 | 機制 |
+|---|---|
+| 哪些特權操作？ | Linux capabilities |
+| 哪些系統呼叫？ | seccomp |
+| 哪些物件（路徑、socket）？ | 安全模組、mount namespace（掛載命名空間） |
+| 能看到什麼？ | Namespace（命名空間） |
+| 能用多少？ | <Term id="cgroup" first /> |
+
+## 層層疊加
+
+第三個問題「*哪些物件*」屬於 **Linux 安全模組**（LSM）：核心內部的 hook（掛鉤），在一般的權限檢查之後執行，只能再多拒絕。SELinux 與 AppArmor 套用管理者訂定的強制性政策（<LessonLink id="rbac-mac" />）；Landlock 則讓非特權的程式限制自己的檔案存取。在層次中開啟「安全模組」比較它們。
+
+沒有任何單一層是夠的。容器（<LessonLink id="containers" />）是一份*配方*，結合 namespace、cgroup、縮減過的 Linux capabilities 集合、seccomp 過濾器與安全模組的設定檔，同時共用主機核心。開啟「沙箱的層次」，看每一層各貢獻什麼，以及為什麼虛擬機器（virtual machine）是更硬的邊界。
+
+<Note kind="tip" title="動手試試">
+使用「問題」頁籤：從 80 埠開始，接著是允許清單的問題，最後是容器的問題——它們走過從「哪一項特權？」到「哪一種隔離？」的路。
+</Note>
+
+## 實際系統
+
+Chrome 與 Firefox 讓渲染器在沙箱行程中執行，使用 namespace、seccomp-bpf 與極小的 Linux capabilities 集合。`systemd` 把同樣的工具做成單元選項（`CapabilityBoundingSet=`、`NoNewPrivileges=`、`SystemCallFilter=`、`PrivateTmp=`）。OpenBSD 的 `pledge()` 與 `unveil()`、FreeBSD 的 Capsicum、macOS 的 App Sandbox 則以不同的介面達成同樣的目標。Linux capabilities 自 2.2 起、seccomp 自 2.6.12 起可用，seccomp-bpf 則自 3.5 起。

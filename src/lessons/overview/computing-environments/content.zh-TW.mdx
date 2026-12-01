@@ -1,0 +1,26 @@
+## 一個作業系統的想法，許多種場合
+
+行程、記憶體、檔案、保護這些相同的概念，被用在非常不同的機器上。改變的是作業系統最佳化的目標。本課從三個觀點來看系統；請使用探索器中的頁籤。
+
+## 硬體組織
+
+- **單處理器**系統用分時共用一個 CPU 核心（<LessonLink id="system-evolution">從批次到分時</LessonLink>）。
+- **多處理器／多核心**（multicore）系統讓好幾個 CPU 核心圍繞著同一份記憶體。**對稱多處理**（SMP）中，每個 CPU 核心都能執行使用者與核心程式碼；作業系統因此需要鎖與每個 CPU 核心的排程（<LessonLink id="multiprocessor-architecture">多處理器架構</LessonLink>）。
+- **叢集**（cluster）用高速網路連接整台電腦，目的是**高可用性**（由另一個節點接手）或跨節點的**平行（parallel）運算**。
+- **分散式系統**是透過網路合作的鬆散耦合電腦；每台都可能獨立故障、各有自己的時鐘，困難之處在於一致性（<LessonLink id="distributed-architectures">分散式架構</LessonLink>）。
+
+## 時間需求
+
+**通用**作業系統以平均吞吐量（throughput）與反應速度為目標。**即時**系統在乎的是趕上截止時間（deadline）。在**軟**即時系統（real-time system）中，錯過只會降低品質（掉一格影片）；在**硬**即時系統中，錯過就是故障（安全氣囊太晚充氣），所以要分析最壞情況的行為，作業系統也要避免沒有上限的延遲（<LessonLink id="real-time-scheduling">即時排程</LessonLink>）。「即時」的意思是*可預測*，而不是*很快*。
+
+## 部署方式
+
+**嵌入式**系統是裝置內部的電腦，資源很緊。**行動**系統加上觸控、感測器、無線電與電池。**主從式**系統把服務集中；<strong><Term id="peer-to-peer" first /></strong>系統讓每個節點同時是用戶端與伺服器。**雲端運算**依需求租用虛擬化（virtualization）的資源（<LessonLink id="vm-concepts">虛擬機器</LessonLink>、<LessonLink id="containers">容器</LessonLink>）。
+
+<Note kind="tip" title="動手試試">
+開啟「挑選系統」頁籤，先讀每個情境、再看答案：是哪項特性（截止時間、規模、資源、彈性）決定了選擇？
+</Note>
+
+## 實際系統
+
+這些類別會互相重疊。手機是多核心、行動的、雲端服務的用戶端。雲端資料中心是由執行虛擬機器（virtual machine）的 SMP 機器組成的巨大叢集。單單 Linux 就能在超級電腦、手機（Android）與微控制器等級的板子上執行，所以它可以往很多方向設定。即時的變體也存在：加上 `PREEMPT_RT` 修補的 Linux（已於 6.12 併入主線），以及 FreeRTOS、VxWorks 等專用的即時作業系統（real-time operating system，RTOS）。

@@ -1,0 +1,25 @@
+## 把作業系統放進記憶體
+
+通電時，RAM 是空的，而 CPU 只能執行從記憶體取得的程式碼。作業系統卻放在磁碟上。**開機**（booting，是 *bootstrapping* 的縮寫，意思是「自己拉著鞋帶把自己提起來」）就是從前者走到後者的一連串程式，每個階段載入下一個更大的階段。請逐步執行兩個情境。
+
+## 各個階段
+
+1. **韌體（firmware）。** CPU 從固定的重設位址開始，那個位址對應到快閃記憶體（flash memory）中的韌體。韌體執行**開機自我測試**（POST）並初始化硬體，然後尋找可以開機的東西。
+   - **UEFI**（Unified Extensible Firmware Interface，統一可延伸韌體介面；現代的韌體）：從非揮發性（nonvolatile）記憶體讀出開機項目，並從 **EFI 系統分割區**（ESP，EFI system partition）載入開機載入程式檔案（EFI：Extensible Firmware Interface，可延伸韌體介面，是 UEFI 成為業界標準之前的名稱）。ESP 是一個很小的 FAT（File Allocation Table，檔案配置表）分割區，通常在使用 GUID（globally unique identifier，全域唯一識別碼）磁碟分割表（GPT，GUID Partition Table）的磁碟上。啟用**安全開機**（Secure Boot）時，韌體會先驗證該檔案的簽章。
+   - **傳統 BIOS**（Basic Input/Output System，基本輸入輸出系統）：把開機磁碟的**第一個磁區**讀進 RAM 並跳過去；這個磁區就是 512 位元組的**主開機記錄**（master boot record，MBR）。MBR 只有大約 440 位元組的程式碼，所以只負責載入較大的第二階段。
+2. **開機載入程式**（GRUB、systemd-boot、Windows Boot Manager）。它看得懂檔案系統、能顯示選單，並在跳進核心之前，把**核心映像**與 **initramfs** 載入 RAM。
+3. **核心啟動。** 核心設定記憶體管理、中斷、排程器（scheduler）與基本驅動程式。接著解開 **initramfs**（一個暫時的根檔案系統，裡面有存取真正磁碟所需的驅動程式），並把其中的 `/init` 當成第一個使用者空間行程 **PID 1**（PID：process ID，行程編號）啟動。這個程式載入驅動程式、**掛載真正的根**檔案系統（<LessonLink id="mounting">掛載</LessonLink>），再切換過去。
+4. **Init。** `/init` 執行真正的 `init` 程式（通常是 **systemd**），它仍是 **PID 1**，幾乎是其他所有使用者空間行程的祖先（只在核心中執行的核心執行緒，即 kthread，例如 kswapd，則來自 PID 2 的 `kthreadd`；核心自己啟動的輔助程式，例如 modprobe，也來自 `kthreadd`）（<LessonLink id="process-lifecycle">行程建立與終止</LessonLink>）。它依相依順序啟動各項服務。
+5. **登入。** 出現文字或圖形登入畫面；系統已經起來了。
+
+<Note kind="tip" title="動手試試">
+兩個情境都執行一遍，比較兩條路徑：從「載入核心」開始，後面的步驟完全相同。不同的只是韌體如何找到它（ESP 上的檔案，或磁碟的第一個磁區）。
+</Note>
+
+## 為什麼有這麼多階段？
+
+每個階段都在解決上一個階段的限制：韌體小而固定，MBR 很小，開機載入程式看得懂檔案系統，核心需要的驅動程式又放在它還讀不到的磁碟上。核心自己的硬體設定（記憶體、中斷：<LessonLink id="interrupts">中斷</LessonLink>）先於任何在使用者模式（user mode）下執行的東西（<LessonLink id="dual-mode">雙模式運作</LessonLink>）。
+
+## 實際系統
+
+手機與嵌入式板子使用類似的鏈，從 ROM 開機載入程式開始，並採用驗證式開機（Android Verified Boot）。如果根檔案系統的驅動程式是直接編進核心的，Linux 也可以不用 initramfs。多數發行版上，systemd 取代了舊的 SysV `init` 腳本；Windows 則執行開機管理程式（UEFI 上是 `bootmgfw.efi`，傳統 BIOS 上是 `bootmgr`），再執行作業系統載入程式 `winload.efi`（BIOS 上是 `winload.exe`），最後到 NT 核心。韌體本身也是可能被攻擊的軟體，所以才有安全開機與硬體信任根（簽章與信任鏈見 <LessonLink id="cryptography-basics" />）。

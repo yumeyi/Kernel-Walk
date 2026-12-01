@@ -1,0 +1,35 @@
+## 檔案是有名稱、可長期保存的容器
+
+**<Term id="file" first />** 是作業系統長期儲存的基本單位：一組有名稱、彼此相關的資訊，即使程式結束、甚至機器關機之後仍然存在。作業系統把磁碟與 SSD（solid-state drive，固態硬碟）的細節藏起來，提供統一的抽象：無論底下是什麼裝置，你都可以建立、開啟、讀取、寫入、移動讀寫位置、截斷與刪除檔案。
+
+## 檔案由什麼組成
+
+每個檔案都有兩個由系統分開保存的部分：
+
+- **內容**：位元組本身（目錄或符號連結的內容則是一張小表或一條路徑）；
+- **<Term id="file-attribute" first />**：描述檔案的 <Term id="metadata" first />，包含類型、大小、權限、擁有者、時間戳記、連結數，以及資料放在哪裡。
+
+UNIX 類型的系統把屬性存在 **inode** 中，`stat()` 會把它們複製到 `struct stat` 給你。inode 裡有一個屬性明顯不見了：**名稱**。名稱存在<Term id="directory" first />裡，而目錄只是一張（名稱，inode 編號）的對照表。這個切分說明了為什麼一個檔案可以有多個名稱、為什麼改名很便宜，以及為什麼檔案的身分是 inode 編號而不是路徑。
+
+<Note kind="tip" title="動手試試">
+在一般檔案中先選 **名稱**，再選 **類型**：一個存在目錄項目（directory entry），另一個存在 inode。**Inode** 編號則是兩者之間的連結：目錄項目存放它，用來找到 inode。再開啟「問題」頁籤，問問檔案改名時哪些東西會改變。
+</Note>
+
+## 類型與內部結構
+
+核心區分少數幾種**檔案類型**：一般檔案、目錄、符號連結（symbolic link）、區塊與字元裝置（character device）、named pipe（具名管道，FIFO）與 <Term id="socket" first />。類型記錄在 inode 中，用 `S_ISREG()` 之類的巨集判斷；名稱中的副檔名只是給人與應用程式看的慣例（`.exe` 或 `.txt` 並不會改變核心的行為）。
+
+一般檔案的內部，UNIX **不強加任何結構**：檔案就是位元組序列，這些位元組是文字、圖片或資料庫，由應用程式決定。這讓核心保持簡單，也讓所有程式使用同一組系統呼叫（system call）。其他系統（歷史上某些大型主機的檔案系統）則認得記錄與鍵值；這些概念會在<LessonLink id="access-methods">存取方法</LessonLink>中再出現。
+
+有兩個屬性需要特別小心：
+
+- **大小與配置量。** `st_size` 是邏輯長度，`st_blocks` 才是實際配置的量。區塊對齊使配置量較大；而有「洞」的<Term id="sparse-file" first />可以有很大的大小卻只占很少區塊。
+- **時間戳記。** `mtime` 在內容改變時更新，`ctime` 在 inode 改變（權限、連結……）時更新，`atime` 則在讀取時更新；許多系統放寬 `atime` 的更新，以免讀取造成寫入。
+
+## 檔案操作與後續主題
+
+檔案系統（file system）必須支援的操作由這個抽象自然推出：建立、刪除、開啟、關閉、讀取、寫入、移動讀寫位置與截斷，以及讀取、設定屬性。每個程式透過描述子操作已開啟的檔案；核心如何追蹤已開啟的檔案，是<LessonLink id="open-file-tables">開啟檔案表</LessonLink>的主題。一個檔案有多個名稱的情況在<LessonLink id="links">連結</LessonLink>中說明，權限位元則在<LessonLink id="file-permissions">權限與 ACL</LessonLink>（access-control list，存取控制串列）。
+
+## 實際系統
+
+上圖對應 Linux 的 `stat(2)` 與 POSIX 的 `<sys/stat.h>`。Windows（NTFS）把類似的屬性存在主檔案表（MFT）中，但名稱也是檔案記錄的屬性之一；macOS 另外提供建立時間（`st_birthtime`）。Linux 4.11 以後可以用 `statx()` 回報建立時間，但並非每種檔案系統都有記錄，所以應視為選用。

@@ -1,0 +1,2 @@
+- 示範中的系統呼叫追蹤來自 x86-64 Linux 上 glibc 2.35 的代表性呼叫序列（這個版本以 `newfstatat(fd, "", …, AT_EMPTY_PATH)` 實作 `fstat()`；glibc 2.39 起又改回 `fstat` 系統呼叫），並非在所有發行版與情境下的窮舉列表；實際的呼叫會隨 C 函式庫實作、stdio 緩衝與配置器狀態而不同。
+- 耗時估計採固定數量級權重：每次核心系統呼叫進出固定計為 200 ns，使用者空間 C 函式庫工作則依各呼叫估算為 1 至 600 ns，未包含阻塞（blocking）I/O 或 page fault（分頁錯誤）等待時間（waiting time）。

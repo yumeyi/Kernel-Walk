@@ -1,0 +1,24 @@
+## Two kinds of threads
+
+A **user thread** is managed by a thread library in user space; the kernel does not know it exists. A **kernel thread** is a schedulable entity the operating system knows about (<LessonLink id="thread-concept">what threads share</LessonLink>): the kernel decides which kernel thread runs on which core, and only kernel threads can be blocked or run by the hardware. Something must connect the two — the **threading model** — and the choice decides how much parallelism you get and what a blocking system call costs.
+
+## The four models
+
+Open the tabs above the stage and run the same workload under each one.
+
+- **Many-to-one.** All user threads share a single kernel thread. Creating and switching threads is cheap (no system call), but the kernel sees one thread: only one core is ever used, and a blocking system call such as `read()` puts the *only* kernel thread to sleep, so **every** user thread stops. Early thread libraries and green threads worked this way.
+- **One-to-one.** Each user thread has its own kernel thread. Threads run in parallel on several cores, and a blocking call stops just that thread. The cost is a kernel thread (stack, kernel structures, scheduler entry) per user thread, which limits how many you can create. This is what Linux, Windows and macOS do.
+- **Many-to-many.** M user threads are multiplexed over N ≤ M kernel threads. You get parallelism *and* cheap thread creation, and the kernel threads can be tuned to the core count. But the user-level scheduler and the kernel schedule independently, and a naive implementation has the many-to-one weakness at the pool level: when **all** pool threads are blocked in system calls, the remaining user threads wait, even if cores are idle. Solutions such as scheduler activations let the kernel tell the library about blocking and wake-up events.
+- **Two-level.** Many-to-many plus the option to **bind** a user thread to its own kernel thread — for a UI or real-time thread that must not queue behind blocked workers.
+
+<Note kind="tip" title="Try this">
+Load **Three threads that call read()** under many-to-one: watch T1 and T2 stay “waiting for a kernel thread” while the cores are idle. Switch to one-to-one for the same threads and compare the total time. Then open **Compare models**.
+</Note>
+
+## Reading the simulation
+
+Every thread alternates compute bursts (C) and blocking system calls (I). In this model a kernel thread that is carrying a user thread through a system call is stuck with it until the call returns — that is exactly what makes the models behave differently. The *idle-core ticks with a stuck thread* metric counts the waste: ticks where a core sat idle while some thread had no kernel thread to run on.
+
+## On real systems
+
+Almost every mainstream OS uses one-to-one, because modern kernels make threads cheap and multicore is the norm. Many-to-many survives in a different form: runtimes such as Go multiplex many lightweight goroutines onto a pool of OS threads and take over blocking calls (netpoller, handing off a blocked thread’s work), and event-driven designs avoid blocking calls altogether. The next lessons show the API (<LessonLink id="pthreads">Pthreads</LessonLink>) and libraries that hide the mapping (<LessonLink id="implicit-threading">implicit threading</LessonLink>).

@@ -1,0 +1,29 @@
+## Two translations in a row
+
+<LessonLink id="segmentation">Segmentation</LessonLink> and paging solve different problems: segments follow the structure of a program and give protection per segment; pages give fixed-size placement without external fragmentation. The 32-bit Intel architecture (IA-32) uses both at once, as a pipeline of two units:
+
+1. The **segmentation unit** turns a **logical address** (a 16-bit selector and a 32-bit offset) into a 32-bit **linear address**.
+2. The **paging unit** turns the linear address into a **physical address** through a two-level page table (<LessonLink id="hierarchical-paging">Hierarchical Paging</LessonLink>).
+
+If paging is switched off, the linear address is the physical address.
+
+## The segmentation unit
+
+- The **selector** has three fields: a 13-bit **index**, a **table indicator** (TI) and a 2-bit **requested privilege level** (RPL). TI = 0 selects the global descriptor table (GDT), TI = 1 the process’s local descriptor table (LDT).
+- The index picks a **descriptor** in the table. A descriptor holds the segment **base**, a 20-bit **limit**, a **granularity** bit (G) that says whether the limit counts bytes or 4 KB units, the **descriptor privilege level** (DPL), a present bit and type bits.
+- With G = 1 the effective limit is (limit × 4096) + 4095, so a 20-bit field reaches 4 GB. An offset above the effective limit raises a **general-protection fault** (#GP) and nothing else happens. Note that an IA-32 limit is the largest legal offset (offsets 0 to limit are valid), whereas the limit in <LessonLink id="segmentation" /> is the segment size (0 to limit − 1).
+- Otherwise **linear address = base + offset**, modulo 2³².
+
+The CPU does not read the descriptor on every access: loading a segment register (for example `mov %ax, %ds`) reads it from the table and keeps a copy in a hidden part of the register. The present and type checks also happen at that moment: a not-present descriptor raises #NP (#SS when it is loaded into SS), and a wrong type or privilege raises #GP (a stack-segment limit violation raises #SS instead of #GP). The simulator shows the descriptor read as part of the access, as if the segment register had just been loaded.
+
+## The paging unit
+
+The 32-bit linear address is cut into a 10-bit **directory index**, a 10-bit **table index** and a 12-bit **page offset**. Register CR3 holds the physical address of the page directory; the directory entry names a page table, whose entry names the data frame. A not-present entry at either level raises a **page fault** (#PF), which the OS may repair by loading the page (<LessonLink id="demand-paging">Demand Paging</LessonLink>). The limit fault and the page fault are different events from different units: the first says the program asked for something outside its segment, the second says that a legal address is not in memory.
+
+<Note kind="tip" title="Try this">
+Run *Segment with a non-zero base*: the linear address differs from the offset by the base. Then run *Flat model*: base 0 and the 4 GB limit make the segmentation unit pass the address through unchanged (type and privilege checks still apply). Compare the last two scenarios and note which unit raises which fault, and in which step.
+</Note>
+
+## On real systems
+
+IA-32 operating systems such as Linux mostly used the **flat model**: a few segments with base 0 and a 4 GB limit (kernel and user, code and data), so that paging did nearly all the real work and the segment registers mainly distinguished privilege levels. A few segments with a non-zero base were still used for per-thread data (the `%gs` register on 32-bit Linux). In x86-64 64-bit mode the base and limit of the code, data and stack segments are ignored, and only FS and GS keep a base; the page tables then grow to four or five levels. The descriptor tables remain for privilege levels and system segments.

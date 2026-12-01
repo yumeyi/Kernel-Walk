@@ -1,0 +1,28 @@
+## 為什麼需要保護？
+
+保護最簡單的說法是：*作業系統必須控制程式、行程與使用者對它所管理的資源的存取。* 前面的章節已經介紹過讓這件事可行的硬體——模式位元（mode bit）與特權指令（<LessonLink id="dual-mode" />）、計時器（<LessonLink id="timer-protection" />）、page 權限（<LessonLink id="page-protection-sharing" />）以及檔案權限（<LessonLink id="file-permissions" />）。這一章要問的是下一層問題：怎麼描述「誰可以對什麼做什麼」，以及怎麼實作並改變這些規則？
+
+保護處理的是**內部**的控制——一個行程對另一個行程、一般使用者對核心。防禦來自系統外部的攻擊者或被竊取的登入資訊（credentials，例如帳號密碼），則屬於**安全**，下一章再談。
+
+## 機制與政策
+
+機制與政策的拆分在 <LessonLink id="os-services" /> 已經講過；這裡看它在保護上的樣子。在探索器中開啟「機制與政策」：權限檢查是<Term id="mechanism" first />，它所查詢的規則（`chmod` 的模式、SELinux 政策）是<Term id="policy" first />。同一個檢查、許多種政策——這就是同一個核心能同時服務大學實驗室、銀行與手機的原因。
+
+## 設計原則
+
+開啟「設計原則」。<Term id="least-privilege" first />要求每個主體只拿到工作所需的權利；*需知原則*把它進一步縮小到此刻需要的物件；*隔間化*把失敗的損害限制在某一部分；*職責分離*則避免單一帳號獨自完成敏感操作。
+
+| 原則 | 回答的問題 | 常見工具 |
+|---|---|---|
+| 最小權限 | 要什麼種類的權利？ | 放棄 root、Linux capabilities |
+| 需知原則 | 哪些物件、何時？ | Domain（域）、逐檔權限 |
+| 隔間化 | 失敗能擴散多遠？ | 行程、沙箱（sandbox）、虛擬機器（virtual machine） |
+| 職責分離 | 誰必須合作？ | 角色、核准流程 |
+
+<Note kind="tip" title="動手試試">
+使用「問題」頁籤：網頁伺服器的問題展示一個常見的最小權限做法，瀏覽器的問題展示隔間化。
+</Note>
+
+## 實際系統
+
+類 Unix 核心把這些想法組合起來：使用者 ID 與權限位元（機制）加上管理者設定的模式（政策）、用 `setuid` 程式與 Linux capabilities 做細緻的特權控制，並以 <Term id="namespace" first />與 seccomp 建立隔間。接下來的課程會建立正式的模型——domain、存取矩陣（access matrix）與它的各種實作——最後再回到這些實際機制。

@@ -1,0 +1,27 @@
+## The problem
+
+A database, a cache or a configuration table is read far more often than it is written. Many **readers** can look at the data at the same time without harm, but a **writer** must have it to itself: no other writer and no reader. Using one mutex for everything is correct but wasteful, because it also serializes the readers. The readers–writers problem asks for a protocol that allows maximum concurrency among readers while keeping writers exclusive.
+
+## Readers-preference (the “first” problem)
+
+The classic solution uses two semaphores and a counter:
+
+- `w` (initially 1) is the lock on the data itself. A writer takes it for the whole write.
+- `readcount` records how many readers are inside, protected by its own `mutex`.
+- The **first** reader to arrive takes `w` on behalf of *all* readers; the **last** reader to leave releases it. Readers in between only change the counter and walk straight in.
+
+Safety holds: a writer cannot get `w` while any reader is inside. But look at the writer’s wait. As long as one reader is inside, new readers keep arriving and the group never empties, the writer waits and is **starved**. The simulator counts how many readers get in after the writer has started waiting; the **Verifier** shows that both readers arriving after the writer can overtake it.
+
+## Writers-preference (the “second” problem)
+
+To prevent writer starvation, a waiting writer must close the door to new readers. The original solution (Courtois, Heymans and Parnas, 1971) needs five semaphores and two counters: the first waiting writer takes `r`, which every reader must pass through; the last writer to finish reopens it. The result is the mirror image: *readers* can now starve if writers keep arriving, and the protocol is much harder to read. Compare the two code listings.
+
+There is no free lunch. Any fixed preference lets one side starve the other; the remaining option is a **fair** lock that serves requests in arrival order (consecutive readers are still admitted together), at the cost of less concurrency.
+
+<Note kind="tip" title="Try this">
+Run *Readers-preference*: after R1 enters, W blocks, yet R2 and R3 still get in. Then run *Writers-preference*: R2 gets stuck behind the writer instead. Use the Verifier to compare the “most readers that can get in after the writer started waiting” for both versions.
+</Note>
+
+## On real systems
+
+POSIX offers `pthread_rwlock_t`. glibc’s default prefers readers, which can starve writers; `pthread_rwlockattr_setkind_np` can select a writer-preferring kind, but only `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` actually prefers writers (glibc ignores `PTHREAD_RWLOCK_PREFER_WRITER_NP`). The Linux kernel’s `rwsem` and Java’s `ReentrantReadWriteLock` (fair mode) queue requests to avoid starving either side. Read-mostly data can avoid the lock for readers entirely with <Term id="atomic" /> pointer swaps; the Linux kernel’s read-copy-update (RCU) does this (see <LessonLink id="kernel-synchronization">Synchronization in the Kernel</LessonLink>).

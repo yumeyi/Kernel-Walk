@@ -1,0 +1,23 @@
+## Why systems evolved
+
+Early computers ran one program at a time, loaded by an operator. The CPU was expensive, and most programs spend much of their time waiting — for a card reader, a tape or a disk. Each generation of operating systems tried to waste less of the machine, and later to waste less of the *user’s* time.
+
+## Batch systems
+
+Jobs with similar needs were collected into **batches** and run one after another by a simple **resident monitor** that loaded the next job when the previous one ended. There is no interaction. If the running job waits for I/O, **the CPU sits idle** — in the simulator, the gaps in the CPU row. CPU utilization is low and turnaround for any one job includes the waiting of all earlier ones.
+
+## Multiprogramming
+
+Keep several jobs **in memory** at once. When the running job blocks for I/O, the OS **switches** to another ready job, so the CPU stays busy and the device I/O of different jobs overlaps. This needs memory protection, a **job scheduler** (which jobs to load) and a **CPU scheduler** (which loaded job runs). A job still keeps the CPU until it blocks, so a CPU-bound job can delay everyone.
+
+## Time-sharing (multitasking)
+
+Add a **timer**: after a short **time slice** the OS takes the CPU back and gives it to the next ready job (<LessonLink id="timer-protection">Timer Protection</LessonLink>). Switches are so frequent that each of many interactive users feels they have a machine of their own, and **response time** — how long before a request gets attention — drops sharply. The costs: context-switch overhead (<LessonLink id="context-switch">Context Switch</LessonLink>), and a need for virtual memory (<LessonLink id="demand-paging">Demand Paging</LessonLink>) once more jobs are loaded than fit in RAM. Choosing the time slice is its own trade-off (<LessonLink id="quantum-tradeoff">Quantum Trade-off</LessonLink>).
+
+<Note kind="tip" title="Try this">
+Compare the three modes with **Three jobs that wait for I/O** and read the “All three” tab. Then switch to **One long job and two short interactive ones**: multiprogramming leaves B and C waiting for A’s 12 units, while time-sharing lets them run almost at once.
+</Note>
+
+## On real systems
+
+Every general-purpose OS today (Linux, Windows, macOS, Android) is time-sharing and multiprogrammed; pure batch survives as **batch processing** on clusters (Slurm and similar schedulers), where long jobs wait in a queue. Real-time systems (<LessonLink id="computing-environments">Computing Environments</LessonLink>) instead schedule so that deadlines are met, usually with fixed priorities (for example rate-monotonic) or earliest-deadline-first.

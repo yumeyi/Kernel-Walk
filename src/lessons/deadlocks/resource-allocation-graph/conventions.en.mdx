@@ -1,0 +1,5 @@
+- An instance count of 1–3 per resource type, up to 5 processes and 4 types. A process can hold or request several instances of one type (shown as ×2, ×3).
+- A request edge means the process is blocked until *all* the instances it requests are available.
+- Processes are examined in numerical order when several could finish; the final verdict does not depend on the order.
+- “Deadlocked” lists every process the reduction cannot finish, including one that holds nothing and only waits for a resource of the deadlock. The detection algorithm in <LessonLink id="deadlock-detection" /> marks processes without allocations as finished from the start, so it lists only those holding resources; both agree on whether there is a deadlock.
+- Assignments that exceed the number of instances are dropped (later processes lose theirs first). A request is capped at what the type could ever supply that process: its instances minus what the process already holds.

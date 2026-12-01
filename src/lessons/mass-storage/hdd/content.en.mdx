@@ -1,0 +1,30 @@
+## Inside a hard disk
+
+A **hard disk drive** (HDD) stores data on one or more spinning **platters** coated with magnetic material. Each platter surface is divided into concentric circles, the **tracks**, and each track into **sectors**, the smallest unit the drive reads or writes (traditionally 512 bytes, today often 4 KB). A **read-write head** on a moving arm floats just above each surface. All heads move together, so the same track on every surface forms a **cylinder**: data in one cylinder can be reached without moving the arm. Outer tracks are longer and, with zoned recording, hold more sectors, so more data passes under the head per revolution: the transfer rate is higher there.
+
+The operating system sees the disk as a long array of numbered **logical blocks**. The controller maps them to platters, tracks and sectors, usually so that neighboring block numbers are physically close, which is what makes sequential access fast.
+
+## Why a random read takes milliseconds
+
+To read a block, the drive must:
+
+1. **Seek**: move the arm to the right track (a few ms; an average of 3–12 ms depending on the drive).
+2. **Wait for rotation**: let the platter turn until the wanted sector is under the head. On average that is half a revolution: 0.5 × 60,000 / RPM ms (RPM: revolutions per minute), which is 4.17 ms at 7,200 RPM and 2 ms at 15,000 RPM.
+3. **Transfer** the data at the media rate: size / rate.
+
+```
+access time = seek + rotational latency + (controller overhead) + transfer
+```
+
+Steps 1 and 2 are mechanical and together are called **positioning time**. For a 4 KB read the transfer takes 0.03 ms, so a 150 MB/s disk delivers only about 0.3 MB/s when requests are random: it is the *positioning* that costs, not the data movement.
+
+<Note kind="tip" title="Try this">
+Start with “7200 RPM disk, random 4 KB read”, then switch to “Same disk, sequential 1 MB reads”. Throughput jumps by orders of magnitude. Then drag the request size in the Inputs panel: roughly how large must a random request be to reach half of the media rate?
+</Note>
+
+## Consequences for the operating system
+
+- **Avoid random I/O**: lay files out contiguously, read ahead, batch writes, and prefer large requests. (See <LessonLink id="allocation-methods">allocation methods</LessonLink>.)
+- **Reorder requests** to shorten the seeks: that is <LessonLink id="disk-scheduling">disk scheduling</LessonLink>.
+- **Cache and buffer** in memory, because a disk access costs millions of CPU cycles (see <LessonLink id="storage-hierarchy">the storage hierarchy</LessonLink>).
+- Faster media change the picture entirely: an SSD (solid-state drive) has no moving parts and no seek (see <LessonLink id="nvm-ssd" />).

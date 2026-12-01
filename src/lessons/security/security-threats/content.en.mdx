@@ -1,0 +1,36 @@
+## Protection versus security
+
+The previous chapter was about **protection**: mechanisms that control what processes and users may do *inside* a system. **Security** is the larger question — does the system hold up against someone who is actively trying to break it, from inside or outside? A system can have perfect protection mechanisms and still be insecure because a password was stolen, a bug was exploited, or a person was tricked. Security is only as strong as its weakest link, and the attacker chooses the link.
+
+## What are we protecting?
+
+Open **Security goals** in the explorer. Three properties are classic: <Term id="confidentiality" cap first />, <Term id="integrity" cap first /> and <Term id="availability" cap first /> (the “CIA triad”). Two more are often added: *authenticity* (who is really on the other side) and *non-repudiation* (not being able to deny an action later; the explorer covers it in the authenticity box). A real attack usually touches several goals at once, and defenses can pull against each other — encrypting everything protects confidentiality but makes recovery from lost keys harder.
+
+## Where do threats arise?
+
+Open **Where threats arise**. The same goals can be attacked at different levels:
+
+| Level | Typical threats | Where the OS helps |
+|---|---|---|
+| Programs | memory-safety bugs, injection, trojans, backdoors | mitigations, sandboxes, least privilege |
+| The system | misconfiguration, privilege escalation, rootkits, theft of service | access control, patching, auditing |
+| The network | sniffing, man-in-the-middle, worms, denial of service (DoS) | firewalls, encrypted protocols |
+| Physical access | stolen hardware, booting from removable media | locks; full-disk encryption, so a stolen disk stays unreadable; Secure Boot, which only blocks unsigned boot code |
+| People | phishing, weak or reused passwords | authentication, multi-factor login |
+
+The sum of everything an attacker can reach is the <Term id="attack-surface" first />: open ports, running services, parsers of untrusted input, user accounts. Reducing it — fewer services, fewer privileges, less code — helps even before any specific vulnerability is known.
+
+## Principles that keep paying off
+
+- **Least privilege** and compartmentalization (<LessonLink id="protection-principles" />): assume a component *will* be compromised and limit the damage.
+- **Defense in depth**: several independent layers, as in <LessonLink id="sandboxing" />, so one failure does not decide the outcome.
+- **Fail-safe defaults**: access is denied unless explicitly granted, and when a check cannot be completed, deny.
+- **Keep it simple**: complexity hides bugs; a smaller trusted base is easier to reason about.
+
+<Note kind="tip" title="Try this">
+Use the **Questions** tab: pick the denial-of-service question for goals and the buffer-overflow question for levels. The next lessons follow the second one — a program bug, how it is exploited, how the OS makes it harder, and how identity and cryptography come in.
+</Note>
+
+## On real systems
+
+Real attacks are described with frameworks such as threat models (who is the attacker, what can they do?) and catalogs of known vulnerabilities such as the Common Vulnerabilities and Exposures (CVE) list. Operating systems answer with layered features: privilege separation, address-space randomization, secure boot, signed packages, and automatic updates. The weakest link is often not technical, which is why the human level matters as much as the others.

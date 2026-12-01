@@ -1,0 +1,36 @@
+## 問題
+
+**生產者**（producer）產生項目，**消費者**（consumer）使用項目。兩者透過記憶體中一塊固定大小 *N* 的共享緩衝區溝通，這就是**有限緩衝區**（bounded buffer）。這個模式到處都有：兩個程式之間的 <Term id="pipe" first />、網路卡的佇列、列印排程、記錄用的執行緒。兩邊的速度不同，緩衝區可以緩和差異，但也產生了三條必須永遠成立的規則：
+
+1. 生產者**不可**寫入已滿的緩衝區（否則會覆寫尚未被讀取的項目）。
+2. 消費者**不可**讀取空的緩衝區（否則會消費到垃圾）。
+3. 同一時間只允許一個執行緒修改緩衝區的記錄（`in`、`out`、各格內容），否則就是<Term id="race-condition" />。
+
+## 號誌解法
+
+三個號誌（見<LessonLink id="semaphores">號誌</LessonLink>）負責維持這些規則：
+
+| 號誌 | 初始值 | 意義 |
+|---|---|---|
+| `empty` | *N* | 空格數；生產者對它 wait |
+| `full` | 0 | 已填格數；消費者對它 wait |
+| `mutex` | 1 | 保護緩衝區本身 |
+
+生產者執行 `wait(empty)`、`wait(mutex)`、插入、`signal(mutex)`、`signal(full)`。消費者是鏡像：`wait(full)`、`wait(mutex)`、取出、`signal(mutex)`、`signal(empty)`。注意其中的對稱：每一方等待對方產生的東西，並通知自己釋放出來的東西。緩衝區滿時，`empty` 為 0，生產者睡眠，消費者的 `signal(empty)` 會把它喚醒；緩衝區空時，`full` 為 0，消費者睡眠。
+
+緩衝區是**環狀**的：`in` 與 `out` 以 `% N` 繞回開頭，所以格子可以重複使用，資料不必搬動。
+
+## 兩個經典錯誤
+
+- **wait 順序對調**。如果生產者在 `wait(empty)` *之前*先 `wait(mutex)`，緩衝區滿時，它握著<Term id="mutex" first />睡在 `empty` 上；消費者拿不到互斥鎖，就無法取出項目、騰出空格。兩者永遠睡下去：死結（deadlock）。`signal` 的順序不重要，`wait` 的順序卻很重要：先等*資源*，最後才拿互斥鎖。
+- **缺少 `empty`**。沒有計算空格的計數號誌（counting semaphore），消費者一慢，就沒有東西能阻止生產者覆寫尚未讀取的資料。
+
+開啟「**驗證器**」頁籤：對於指定的緩衝區大小，它會探索*每一種*交錯方式，並顯示是否可能發生死結或溢位，還附上可以重播的排程。
+
+<Note kind="tip" title="動手試試">
+執行第一個範例，看生產者睡眠時 `empty` 變成 −1。接著試「對調 wait」，再用驗證器為 1 格的緩衝區找出會死結的排程。更大的緩衝區比較安全嗎？（用驗證器檢查看看。）
+</Note>
+
+## 實際系統
+
+Linux 的 pipe（管道，由多個 <Term id="page" first />組成的環狀緩衝區；滿了寫入者睡眠，空了讀取者睡眠）、`kfifo`，以及網路驅動程式的 descriptor ring（無鎖環狀緩衝區）都使用相同的結構。使用者程式中常用的工具是**條件變數**（condition variable）加互斥鎖（<LessonLink id="monitors">monitor</LessonLink>），或執行緒安全的阻塞佇列（`java.util.concurrent.BlockingQueue`、Python 的 `queue.Queue`）。

@@ -1,0 +1,4 @@
+- Locks are mutexes: each is held by exactly one thread, and only that thread releases it (the engine models each as a binary semaphore released only by its holder). Because releasing is voluntary, *no preemption* always holds for locks and mutual exclusion holds whenever a lock is held.
+- *Hold and wait* is shown when a blocked thread owns at least one lock. *Circular wait* is a cycle in the wait-for relation (arrows from a waiting thread to the holder of the lock it waits for).
+- A deadlock is a state in which every unfinished thread is blocked.
+- Trylock-and-release is classified here as breaking *hold and wait*: a thread never waits while it holds a lock. Arpaci-Dusseau’s *Operating Systems: Three Easy Pieces* (ch. 32) and Silberschatz et al., *Operating System Concepts* 10th ed. (§8.5.3), list the same protocol under *no preemption*: the thread preempts its own locks. The panel *The four conditions right now* follows this classification.

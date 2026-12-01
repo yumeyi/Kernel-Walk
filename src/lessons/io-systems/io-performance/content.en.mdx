@@ -1,0 +1,35 @@
+## Why CPU overhead caps I/O throughput
+
+Earlier lessons focused on hardware transfers (<LessonLink id="io-methods" />) and the <LessonLink id="io-request-lifecycle" />. In real servers, NICs (network interface cards) and SSDs (solid-state drives) on NVMe (Non-Volatile Memory Express) often saturate a CPU core well before the hardware link hits full speed. For every transferred byte stream, three CPU costs compete on one core:
+
+1. **System calls and context/mode switches**: crossing the User/Kernel boundary at `ops/s = R / B` multiplies per-I/O CPU cycles when chunk size `B` is small.
+2. **CPU memory copies**: every copy the CPU makes, between kernel and user buffers or from one kernel buffer to another (page cache → socket buffer), scales purely with total byte rate `R`, regardless of chunk size `B`.
+3. **Interrupt handling (IRQs)**: without batching, every completed packet or I/O raises an IRQ (interrupt request), and each one costs interrupt-handling overhead (see <LessonLink id="interrupts" />). At `1 KB` and `1 GB/s`, `1,000,000 IRQ/s` easily overwhelms a single CPU core in **receive/interrupt livelock**.
+
+## Four data-transfer paths and zero-copy
+
+| Path | Mode switches | CPU copies | DMA (direct memory access) copies | Total transfers | Mechanism |
+|---|---|---|---|---|---|
+| `read() + write()` | 4 | 2 | 2 | 4 | Reads into page cache → user buffer → socket buffer |
+| `mmap() + write()` | 4 | 1 | 2 | 3 | Maps page cache read-only/shared (<LessonLink id="memory-mapped-files" />) |
+| `sendfile()` | 2 | 1 | 2 | 3 | Stays inside kernel; copies page cache → socket buffer |
+| `sendfile() + SG-DMA` | 2 | 0 | 2 | 2 | True **<Term id="zero-copy" first />**: NIC gathers straight from page cache |
+
+Notice how chunk size affects each term: growing chunk size from `4 KB` to `64 KB` slashes mode switches and IRQ frequency by `16×`, yet CPU copy overhead stays constant at `cpuCopies × R / BW_mem`. Only eliminating CPU copies via **zero-copy** paths breaks the per-byte copy wall.
+
+## Interrupt coalescing vs. added latency
+
+**<Term id="interrupt-coalescing" first cap />** instructs controllers (such as NICs and NVMe queues) to wait until `K` I/O completions arrive (or a short hardware timeout expires) before firing one `IRQ`. Raising `K` cuts interrupt CPU overhead by a factor of `K`—at the cost of holding earlier completions in the queue:
+
+- **Average added wait**: `(K − 1) / (2 × ops/s)` (the oldest completion waits `(K − 1) / ops/s`).
+- **Rule of thumb**: tune `K` up on small-packet high-rate workloads where interrupt CPU overhead dominates, and use zero-copy or larger buffers (`io_uring` / `sendfile`) once memory copy overhead dominates.
+
+<Note kind="tip" title="Try this">
+Load **10GbE 1 KB interrupt storm** (`420%` on `read+write`) and click the chart under **CPU vs coalescing K** to raise `K` toward `32`: the interrupt term falls from `200%` to about `6%`, yet the total stays near `226%` because each 1 KB block still costs two system calls (`read()` and `write()`, 4 mode switches). Raise the block size as well to get below one core. Then switch to **Large 64 KB stream** and toggle from `read() + write()` (`47%` CPU, mostly copies) to **`sendfile() + SG-DMA`** (`3.9%` CPU).
+</Note>
+
+## On real systems
+
+- **Zero-copy `sendfile()` & `splice()`**: web proxies and media servers (such as nginx `sendfile on;`) bypass user space with `sendfile()` plus scatter-gather DMA (`NETIF_F_SG`), so `memcpy` disappears from kernel CPU profiles. For data that the application itself produces, `send()` with `MSG_ZEROCOPY` avoids the copy into the socket buffer.
+- **Linux `io_uring` (since Linux 5.1)**: places lock-free submission (`SQ`) and completion (`CQ`) ring buffers in memory shared between user space and the kernel (compare with <LessonLink id="kernel-io-subsystem" />), letting applications submit hundreds of requests in a single `io_uring_enter()` syscall or even poll in kernel thread mode (`IORING_SETUP_SQPOLL`) with **zero syscalls**.
+- **`ethtool -C` & NAPI** (New API, the polling framework for Linux network drivers): network administrators tune adaptive interrupt coalescing (`rx-usecs` / `rx-frames`) via `ethtool -C`, while Linux NAPI switches from interrupts to polling when packet rates surge, which keeps receive livelock in check.

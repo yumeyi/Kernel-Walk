@@ -1,0 +1,5 @@
+- Higher number = higher priority. Locking and unlocking take no time; only `run` operations use CPU ticks.
+- On a tie, the task that ran in the previous tick keeps the CPU; otherwise the task listed first wins.
+- When a lock is released, it goes to the waiting task with the highest priority, and the releaser drops any inherited priority.
+- Inheritance applies in the inversion scenario, aging in the starvation scenario.
+- Aging: each tick a task spends in the ready queue counts toward its wait; every 4 such ticks in a row raise its priority by 1. The count restarts when the task runs, but a raise, once earned, is kept. Tasks blocked on a lock do not age.

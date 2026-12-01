@@ -1,0 +1,34 @@
+## One kernel abstraction: `task_struct`
+
+Many operating systems maintain separate kernel objects for processes and threads. Linux takes a different approach: every execution context in the kernel — whether a standalone process or one thread inside a multithreaded program — is represented by a `struct task_struct` and created through the same kernel entry path (`copy_process()`).
+
+Instead of a binary switch between “new process” and “new thread,” the `clone()` system call accepts a bitmask of sharing flags. Each flag decides whether a pointer inside the new `task_struct` points to the **same kernel descriptor** as its parent or receives a **new copy**.
+
+## The five core `clone()` flags
+
+- **`CLONE_VM`**: Share `mm_struct`, the virtual memory descriptor and page tables (<LessonLink id="thread-concept">what threads share</LessonLink>). Without it, the kernel sets up a separate `mm_struct` using <Term id="copy-on-write" /> page mappings so writes in parent and child diverge privately (<LessonLink id="copy-on-write">copy-on-write</LessonLink>).
+- **`CLONE_FS`**: Share `fs_struct` (root directory, current working directory, and `umask`). With it set, `chdir()` in the child changes the parent’s working directory too.
+- **`CLONE_FILES`**: Share `files_struct` (the open-file descriptor table). Closing or duplicating a file descriptor in one task immediately affects the other.
+- **`CLONE_SIGHAND`**: Share `sighand_struct` (signal handler dispositions installed by `sigaction()`). Per-thread blocked signal masks remain private either way.
+- **`CLONE_THREAD`**: Place the child in the parent’s thread group (`tgid`). Both tasks return the same value from `getpid()`, while each holds its own thread ID (TID), returned by `gettid()`.
+
+Even with every sharing flag turned on, CPU registers, user and kernel stacks, the TID, TLS (thread-local storage) pointers, and the per-thread signal mask always remain private to each task. Private means each task has its own copy, not that the copy points somewhere new: the child starts with the parent’s register values, so a thread created with `CLONE_VM` needs its own stack, and `CLONE_SETTLS` to give it its own TLS area; without that flag its TLS pointer still points at the parent’s.
+
+## Kernel validity rules and `EINVAL`
+
+Because resources interact inside the kernel, not all 32 flag subsets are allowed. In `kernel/fork.c`, `copy_process()` rejects two combinations with `-EINVAL`:
+
+1. `CLONE_SIGHAND` without `CLONE_VM`: signal handlers point to code and state inside the virtual address space, so Linux requires shared memory before sharing dispositions.
+2. `CLONE_THREAD` without `CLONE_SIGHAND`: POSIX requires threads of the same process to share signal dispositions.
+
+As a result, `CLONE_THREAD` transitively requires both `CLONE_SIGHAND` and `CLONE_VM`.
+
+<Note kind="tip" title="Try this">
+Click the **CLONE_THREAD alone → EINVAL** preset above, observe the kernel validation alert and highlighted error paths in `clone_demo.c`, then click **Enable required flags** to add the minimum prerequisites without disturbing `CLONE_FS` or `CLONE_FILES`.
+</Note>
+
+## On real systems: `fork()`, NPTL, `clone3()` and namespaces
+
+With **all five flags off**, `clone()` behaves like `fork()` (passing `SIGCHLD` as the exit signal). With **all five flags on**, `clone()` produces a **1:1 kernel thread** — these five flags are the core of how glibc’s **NPTL** (Native POSIX Thread Library, standard since Linux 2.6) implements `pthread_create()` (calling `clone()`, or `clone3()` with the same flags since glibc 2.34), together with a few more flags for thread-local storage and thread-ID handling such as `CLONE_SETTLS` and `CLONE_CHILD_CLEARTID` (<LessonLink id="threading-models">threading models</LessonLink>).
+
+Modern Linux (since kernel 5.3) also provides the extensible `clone3()` system call, taking a structured `clone_args` argument. Its flags field is 64 bits wide (the 32-bit flags of `clone()` are used up) and it passes an explicit stack size safely. Beyond thread sharing, `clone()` accepts `CLONE_NEW*` flags (`CLONE_NEWPID`, `CLONE_NEWNS`, `CLONE_NEWNET`, …) to isolate kernel <Term id="namespace" /> views — the very mechanism that powers Linux containers (<LessonLink id="containers">containers</LessonLink>).

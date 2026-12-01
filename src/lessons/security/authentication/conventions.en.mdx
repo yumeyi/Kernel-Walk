@@ -1,0 +1,5 @@
+- The hash is a tiny toy function so that numbers stay readable. Do not use it for anything real.
+- The attacker has an 8-word dictionary; each “hash computation” is one application of the hash (the slow scheme applies it 1000 times per guess).
+- Per-account guessing without a salt hashes the dictionary once (8 hash computations) and reuses it for every account; with a salt each account pays for every word tried against it.
+- The table attack builds the table for unsalted hashes only; it is never rebuilt per salt.
+- With a second factor, the number of accounts the attacker can log in to is 0, whatever was cracked.

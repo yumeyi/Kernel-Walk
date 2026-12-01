@@ -1,0 +1,35 @@
+## 演算法之外
+
+選擇置換演算法與 <Term id="frame" first /> 數量還不是全部。另外三項考量決定 <Term id="demand-paging" first />在實務上的表現：程式怎麼寫、裝置寫入記憶體時核心要做什麼，以及 TLB（translation look-aside buffer，轉譯後備緩衝區）能涵蓋多少記憶體。
+
+## 程式結構
+
+demand paging 的目標是讓使用者感覺不到它的存在，但忽視<Term id="locality" first />的程式可能付出很大的代價。以**逐列**（row-major）儲存的陣列為例：逐列走訪時每頁只碰一次，元素的鄰居都在同一頁；**逐欄**走訪時每一步都跳到另一列；當一列占滿一頁以上時，每次都是另一頁。frame 太少時，每次存取都會逐出下一欄還會用到的 <Term id="page" first />。
+
+以 `int a[1024][1024]` 搭配 4 KB page 為例：每一列剛好是一頁。只有一個 frame 時，逐列的迴圈造成 1,024 次 <Term id="page-fault" first />，逐欄的迴圈則是 1,048,576 次。模擬器使用較小的數字，好讓你能追蹤每一次 page fault，但規律相同：逐欄的 page fault 次數是逐列的「欄數」倍，也就是每列的元素數，但最多是一頁能放的元素數（這個陣列是 1,024 倍，預設範例是 16 倍）。切換到「逐欄走訪，但所有 page 都放得進記憶體」就能看到另一面：所有 page 都能常駐時，走訪順序就不再影響 page fault。
+
+<Note kind="tip" title="動手試試">
+執行「逐列走訪」與「逐欄走訪」，比較畫面下方的總數。然後在「輸入」頁籤逐步增加 frame 數：（這個陣列有 16 頁。）frame 數到多少時，兩種順序的差異就消失了？
+</Note>
+
+實際的影響：迴圈順序與資料配置都是效能決策；把迴圈分塊（tiling）可以讓同一時間只用到少數幾個 page；雜湊表會把參照打散（區域性差），stack（堆疊）或陣列掃描則讓參照集中；編譯器或連結器（linker）也可以把互相呼叫的函式放在同一頁，改善程式碼的區域性。同樣的道理也適用於更下一層的 cache line（快取行）與 TLB。
+
+## I/O 互鎖與 page 鎖定
+
+裝置以 **DMA**（direct memory access，直接記憶體存取）傳輸資料時，會直接寫入實體位址，不經過 CPU，也不經過 MMU（memory-management unit，記憶體管理單元）。只有系統具備 IOMMU（I/O memory management unit，I/O 記憶體管理單元）時，裝置的位址才會被轉譯。假設行程 A 發出讀取要求，目標是它自己的一個 page，然後進入睡眠。A 之後沒有再碰那個緩衝區（buffer），所以在 LRU（least recently used，最近最少使用）下它看起來是閒置的。若行程 C 此時發生 page fault，而全域置換選中了那個 frame，該 page 就會被逐出；傳輸完成時，裝置寫入的卻是現在屬於 C 的 frame。C 的資料被毀，A 的資料也遺失了。
+
+解法是每個 frame 有一個**釘住**（pin，或稱鎖定）位元。核心在開始傳輸前設定它，置換演算法會跳過被釘住的 frame，傳輸結束時核心再清除它。在「I/O 互鎖」主題中執行兩個範例，就能看到兩種結果。釘住還有其他用途：核心本身、<Term id="page-table" first />，以及剛為低優先權行程載入的 page（否則高優先權行程可能在它執行任何一道指令之前就把它逐出，那次 I/O 就白做了）。另一種做法是只對核心緩衝區做 I/O，之後再複製到使用者 page，代價是多一次複製。Linux 則是提高 page 的參照計數（reference count）來釘住 DMA 的目標（例如使用 `pin_user_pages()`）。被釘住的 frame 太多會傷害其他所有行程，所以數量受到限制。使用者程式可以用 `mlock()` 要求 page 常駐（不被換出）；這能防止換出，但 page 仍可能被遷移，所以驅動程式對 DMA 緩衝區仍要用 `pin_user_pages()` 釘住。
+
+## TLB 涵蓋範圍
+
+<Term id="tlb" first />的命中率（hit ratio）與 page fault 率同樣重要（見 <LessonLink id="tlb" />）。**<Term id="tlb-reach" />**（TLB reach）是 TLB 一次能容納其轉譯的記憶體量：
+
+```
+reach = entries × page_size
+```
+
+也就是涵蓋範圍等於項目數乘以 page size。
+
+有 64 個項目、使用 4 KB page 的 TLB，只能涵蓋 256 KB。工作集（working set）超過涵蓋範圍時就會一直未命中，每次未命中都要付出走訪 page table 的代價。提高涵蓋範圍有兩種方式：增加項目（昂貴，TLB 是快速的關聯式記憶體），或使用**較大的 page**。使用 2 MB page 時，同樣 64 個項目就能涵蓋 128 MB。
+
+因此多數系統支援多種 page size（x86-64：4 KB、2 MB、1 GB）。在 Linux 上，**HugeTLB** <Term id="huge-page" first /> 需要明確預留，**透明 huge page**（Transparent Huge Pages）則讓核心自動用 huge page 映射大塊區域。取捨就是你在 <LessonLink id="page-size" /> 學過的那些：更多內部碎片（internal fragmentation）、清零或複製一頁的時間更長，以及保護與換出（swap out）的粒度變粗。適合資料庫的 page size，不一定適合小行程，所以作業系統兩者都提供。

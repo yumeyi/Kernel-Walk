@@ -1,0 +1,33 @@
+## Let the library manage the threads
+
+Creating threads by hand (<LessonLink id="pthreads">Pthreads</LessonLink>) puts the burden on the programmer: how many threads, when to create them, how to divide the work. **Implicit threading** hands that to a compiler, a runtime or a library: the programmer identifies *tasks* that can run in parallel, and the system decides which thread runs them. The pay-off is fewer bugs and a program that adapts to the machine. Switch between the four techniques above the stage and open **Compare** to see the same workload under other settings.
+
+## Thread pools
+
+Creating a thread per request has two problems. Each creation takes time (before the thread does any useful work), and nothing limits the number of threads, so a flood of requests can exhaust memory or drown the scheduler in <LessonLink id="context-switch">context switches</LessonLink>. A **thread pool** creates a fixed number of workers at start-up. They sleep until a request is placed in a queue, serve it, and go back to the pool. The pool size is the knob:
+
+- too small, and requests queue up while cores sit idle;
+- too large, and the extra threads only add memory and context-switch cost.
+
+A good size is near the number of cores for CPU-bound work and larger for work that spends time blocked on I/O (<LessonLink id="threading-models">compare the models</LessonLink>). Try **A burst** and compare pool sizes in the Compare tab. Java’s `ExecutorService`, .NET’s thread pool and Apple’s Grand Central Dispatch (GCD) work this way; GCD also lets you submit *blocks* to queues and never touch threads at all.
+
+<Note kind="tip" title="Try this">
+Load **Thread per request** and watch the threads spend their first two ticks being created. Then compare with the pool in the Compare tab: when requests are short, the creation cost is a large share of the response time.
+</Note>
+
+## OpenMP: `parallel for`
+
+OpenMP is a set of compiler directives for C, C++ and Fortran. A single line — `#pragma omp parallel for` — tells the compiler to split the iterations of the next loop across a team of threads, with an implicit barrier at the end. Compile with `gcc -fopenmp`. The **schedule** clause chooses how:
+
+- `static` cuts the iterations into equal contiguous blocks before the loop starts: no scheduling overhead, but if later iterations cost more, the last thread finishes long after the others.
+- `dynamic, k` keeps a shared pool of chunks of *k* iterations; a thread that finishes grabs the next one. It balances uneven work at the price of synchronizing on the shared queue.
+
+Try the two **parallel for** examples with growing costs: static takes 27 ticks, dynamic 20. The iterations must be independent — the compiler does not check, and a loop with a dependency between iterations (or shared accumulation without a `reduction` clause) is a <LessonLink id="race-condition">race</LessonLink>.
+
+## Fork-join
+
+In the fork-join pattern a task splits itself into smaller tasks (**fork**), and later waits for them and combines the results (**join**). A recursive sum, merge sort and many tree algorithms fit. A runtime such as Java’s `ForkJoinPool` or OpenMP tasks (`#pragma omp task`, `taskwait`) schedules the tasks over a small set of workers. Many runtimes (Java’s `ForkJoinPool`, Clang’s OpenMP runtime `libomp`) use **work stealing** — each worker has its own deque and idle workers steal from busy ones — which this simulation approximates with a shared ready queue; GCC’s libgomp uses one shared queue per team of threads. The **threshold** matters: below it a task solves its part directly, because creating a task for one element costs more than the work. Compare thresholds 1, 4 and 16 in the Compare tab, and recall the limit from <LessonLink id="multicore-programming">Amdahl’s law</LessonLink>: the root combine steps are serial.
+
+## Other implicit approaches
+
+Intel oneTBB, .NET’s Task Parallel Library, Go’s goroutines and Rust’s Rayon follow the same idea: you describe tasks, the runtime multiplexes them over threads. A caveat shared by all of them: the library does not know whether your tasks are safe to run at once. Correct <LessonLink id="race-condition">synchronization</LessonLink> remains your job.

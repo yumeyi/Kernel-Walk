@@ -1,0 +1,34 @@
+## The oldest UNIX IPC
+
+A **pipe** is a one-way, in-kernel byte channel with a **read end** and a **write end**, each accessed through a <LessonLink id="open-file-tables">file descriptor</LessonLink>. One process writes bytes, another reads them, in order. It is the mechanism behind the shell’s `|` and a classic way for a parent and child to talk. Open the scenarios and step through them.
+
+## Creating a pipe and sharing it
+
+`pipe(fd)` returns two descriptors: `fd[0]` to read and `fd[1]` to write. A pipe has no name, so two processes usually share it by **inheritance**: the parent creates it, then `fork()`s (<LessonLink id="process-lifecycle">Process Creation and Termination</LessonLink>); the child gets a copy of the descriptor table and therefore both ends. After the fork there are two descriptors for each end — one per process. (A descriptor can also be passed to an unrelated process over a UNIX-domain socket, see <LessonLink id="sockets">Sockets</LessonLink>, but inheritance is the normal way.)
+
+Each process now **closes the end it does not use**: the reader closes the write end, the writer the read end. This is not tidiness; it makes two behaviors work:
+
+- `read()` returns **0 (end of file)** only when the pipe is empty **and no process anywhere has a write end open**. If a write end leaks — most often in the reader itself — the reader blocks forever. Run **The forgotten close()**: parent waits for child, child waits for data, nobody can proceed — a deadlock.
+- `write()` to a pipe with **no read end** raises `SIGPIPE` (<LessonLink id="signals">Signals</LessonLink>), whose default action kills the writer; a writer that ignores or catches it gets `-1` with `EPIPE` instead. This is how `yes | head -n 1` ends: once `head` exits, the next write of `yes` raises `SIGPIPE`. Run **Writing with no reader**.
+
+<Note kind="tip" title="Try this">
+In **Parent → child pipe**, watch the “write ends open” counter: 1 → 2 after fork → 1 after the child’s close → 0 after the parent’s close. Only at 0 does the blocked read return. Then run the buggy version.
+</Note>
+
+## Blocking and buffering
+
+The kernel keeps a bounded buffer for each pipe (16 pages by default on Linux since 2.6.11, which is 64 KiB with 4 KiB pages, and one page before that; `fcntl(F_SETPIPE_SZ)` can change it since 2.6.35). A `read()` on an empty pipe and a `write()` to a full pipe **block**, so a fast writer and a slow reader cannot overrun each other — this is the bounded buffer of <LessonLink id="message-passing">message passing</LessonLink> in practice. A pipe is a **byte stream**: it has no message boundaries (writes of up to `PIPE_BUF` bytes — 4096 on Linux, at least 512 by POSIX — are guaranteed atomic, so they do not interleave with other writers’).
+
+With **`O_NONBLOCK`** on the write end, a full pipe no longer blocks the writer. A large write puts in what fits and returns the count (a **partial write**, so the caller must loop); a write of at most `PIPE_BUF` bytes stays all or nothing and fails with `EAGAIN` if it does not fit whole; and a write to a full pipe fails with `EAGAIN` at once. Run **Non-blocking writes** and watch the byte count.
+
+## Shell pipelines
+
+To run `ls | wc -l`, the shell creates a pipe, forks twice, and in each child uses **`dup2()`** to make descriptor 1 (stdout) of `ls` the pipe’s write end and descriptor 0 (stdin) of `wc` its read end, then closes the originals and <strong>`exec()`</strong>s the programs. Descriptors survive `exec`, so the programs just read standard input and write standard output, and never know a pipe is involved.
+
+## Named pipes (FIFOs)
+
+`mkfifo` creates a **FIFO** (first in, first out): a special file whose only purpose is to be a name for a kernel pipe. Unrelated processes `open()` it — a writer’s `open` blocks until some reader opens it — and then it behaves as an ordinary pipe. It is still one-way and on one machine; the file system just holds the name, no data.
+
+## On real systems
+
+Windows has anonymous and named pipes with a similar model (named pipes can also carry messages and be two-way and networked). For two-way communication on UNIX, use two pipes or a socket pair (<LessonLink id="sockets">Sockets</LessonLink>). Linux’s `splice()` can move data between a pipe and a file without copying it through user space, and event loops combine `O_NONBLOCK` pipes with `poll()` or `epoll` to wait until a pipe is writable again.

@@ -1,0 +1,7 @@
+- A page loaded by a fault gets reference bit 1; a write also sets the dirty bit. A hit sets the reference bit.
+- Ties in FIFO (first in, first out), LFU (least frequently used), MFU (most frequently used) and aging go to the page loaded earlier. OPT evicts a page that is never used again first; among several such pages (or equal next uses) it takes the lowest frame number.
+- LFU and MFU count references since the page was last loaded; an evicted page starts again at 1 when it returns.
+- The clock hand starts at frame 0 and moves just past the victim. A newly loaded page has reference bit 1, so if every page has been referenced, the first sweep clears all bits and the algorithm behaves like FIFO.
+- Enhanced second chance uses the same hand and sweeps at most four times: pass 1 looks for class (0,0) and changes nothing; pass 2 looks for (0,1) and clears the reference bit of every page it passes; passes 3 and 4 repeat the two. The first page found is the victim, and the hand moves just past it.
+- The aging timer ticks every 3 references, just before the reference of that step; the displayed history has 8 bits. A victim is chosen by the *Compared* value: the history as the next tick would leave it, so a reference bit that is still 1 counts as the newest (leftmost) bit.
+- A dirty victim is written back first, which counts as a write-back. Dirty bits only matter to enhanced second chance and to the write-back count.

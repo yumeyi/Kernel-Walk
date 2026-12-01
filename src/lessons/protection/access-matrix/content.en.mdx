@@ -1,0 +1,30 @@
+## One table for all the rules
+
+Protection decisions have the same shape: *a subject in some domain wants an operation on an object.* The **<Term id="access-matrix" />** puts every such decision in one table. Rows are domains, columns are objects, and cell (*i*, *j*) lists the operations that code in domain *i* may do on object *j*. When a process in domain D1 asks for `write` on F2, the system looks at cell (D1, F2). If `write` is not there, the request is refused. Nothing in the matrix means no access — a default-deny model.
+
+This is a **model**, not a data structure anyone stores as a full table (that is the next lesson, <LessonLink id="access-matrix-implementation" />). Its value is that it separates *policy* (what the cells contain) from *mechanism* (checking a cell), as in <LessonLink id="protection-principles" />.
+
+## Domains as objects: switch
+
+Domains can also be columns. A `switch` right in cell (D1, D2) lets a process in D1 start running in D2 — the model of a mode change, a setuid program or a gate call (<LessonLink id="protection-domains" />). Open **Reading the matrix**: the process can write F2 only after it has switched to D2, and there is no direct way back from D2 to D1 because (D2, D1) has no `switch` (the way back goes through D3).
+
+## Changing the matrix
+
+Who may change the cells? The model uses special rights for this:
+
+| Right | Where it sits | What it allows |
+|---|---|---|
+| `read*` (copy) | cell (D, object) | copy `read` to another domain for that object — the copy carries no star (limited copy) |
+| `owner` | cell (D, object) | add or remove any right in that **column** |
+| `control` | cell (D, domain) | remove any right in that **row** |
+| `switch` | cell (D, domain) | enter the domain |
+
+The **Copy** scenario shows that holding a right is not the same as being allowed to pass it on. The **Owner and control** scenario shows two ways to remove rights: the owner of an object edits its column; a domain with `control` over D3 edits D3’s row, even for objects it does not own. Notice that removing a right here takes effect immediately and is easy, because the whole matrix is one place. Real implementations scatter the cells — revoking then gets harder (<LessonLink id="revocation" />).
+
+<Note kind="tip" title="Try this">
+In the **Owner and control** scenario, pause after D3 loses `read` on F3: D3 is still the owner of F3, so it can simply grant itself the right back. Owning an object does not require holding every operation on it.
+</Note>
+
+## On real systems
+
+UNIX permission bits and ACLs (access-control lists) are one slice of this matrix (domains = users, objects = files); file descriptors and Capsicum-style capabilities are rows; SELinux type-enforcement policies are very large matrices of types, while AppArmor gives each program a path-based profile, which is one row of the matrix. The access-matrix model also explains why some policies cannot be decided in general: Harrison, Ruzzo and Ullman showed that asking whether a right can ever leak, when the matrix can be rewritten by commands, is undecidable for the general model.

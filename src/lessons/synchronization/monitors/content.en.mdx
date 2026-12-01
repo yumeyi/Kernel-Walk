@@ -1,0 +1,33 @@
+## Why monitors
+
+Semaphores are powerful but easy to misuse: one forgotten `wait` or a swapped pair of calls silently breaks the program. A **monitor** (Hoare and Brinch Hansen, 1970s) packages shared data with the operations on it and guarantees that **only one thread is active inside the monitor at a time**. The compiler or library supplies the mutual exclusion; the programmer concentrates on *conditions*.
+
+Mutual exclusion alone is not enough. A consumer that finds the buffer empty must wait until a producer adds an item, but it cannot sleep while holding the monitor’s lock, or the producer could never enter. The monitor provides **condition variables** for this.
+
+## Condition variables
+
+A condition variable has a queue of sleeping threads and two main operations, always used while holding the monitor’s mutex:
+
+- **wait(cv, m)**: atomically release `m` and go to sleep on `cv`; when woken, re-acquire `m` before returning.
+- **signal(cv)**: wake one sleeper, if there is one. **broadcast(cv)** wakes them all.
+
+Unlike a semaphore, a condition variable has **no memory**: a signal sent when nobody waits is lost. That is why the waiting condition lives in ordinary shared variables (here `count`) that are checked under the mutex.
+
+## Mesa versus Hoare
+
+What happens right after a `signal`? Two answers exist:
+
+- **Hoare semantics**: the woken thread runs *immediately* and the signaller waits. When the woken thread runs, the condition is guaranteed to hold, so an `if` suffices. It needs extra context switches and is hard to implement.
+- **Mesa semantics**: the signaller continues and the woken thread merely becomes *ready*; it must compete for the mutex again. By the time it runs, another thread may have changed the state, so it **must re-check** the condition: `while (!condition) wait(...)`. POSIX threads, Java, C# and Go all use Mesa semantics; POSIX and Java also explicitly permit a *<Term id="spurious-wakeup" />* (waking with no signal at all), which makes the `while` even more necessary.
+
+Run the three presets in order. *Mesa with `if`*: C1 sleeps, P puts an item and signals, but C2 slips into the monitor before C1 re-acquires the mutex and takes the item; C1 then continues without checking and takes an item that is not there (count becomes −1). *Mesa with `while`*: the same schedule, but C1 re-checks, finds the slot empty and sleeps again. *Hoare*: C1 gets the monitor at once, so C2 cannot intervene.
+
+The **Verifier** tab confirms this for every interleaving: Mesa with `while` and Hoare with `if` are correct, Mesa with `if` is not.
+
+<Note kind="tip" title="Try this">
+Load *Mesa with `if`* and step through it, then press Undo seven times and let C1 run before C2: what changes? Next open the Verifier for *Mesa, if (bug)* and press “Show a schedule that breaks it”.
+</Note>
+
+## On real systems
+
+In C you build a monitor by hand from `pthread_mutex_t` and `pthread_cond_t` (`pthread_cond_wait`, `pthread_cond_signal`, `pthread_cond_broadcast`). Java gives every object a monitor (`synchronized`, `wait()`, `notify()`, `notifyAll()`), and `java.util.concurrent.locks.Condition` offers several conditions per lock. Python has `threading.Condition`, Go has `sync.Cond`, and Rust’s `std::sync::Condvar`, all with Mesa semantics. Higher-level tools such as blocking queues hide the loop entirely. Inside the Linux kernel the same pattern appears as wait queues (`wait_event` re-checks its condition in a loop).

@@ -1,0 +1,43 @@
+## No shared clock
+
+On one computer, events are ordered by a single clock and a single memory. In a distributed system (<LessonLink id="distributed-architectures" />) there is neither: each machine has its own clock, which drifts and cannot be synchronized perfectly, and the only way processes learn about each other is by messages that take unpredictable time. So “which event happened first?” cannot be answered by comparing wall-clock times — and often it does not need to be: what matters is **causality**.
+
+## Happened-before
+
+Lamport (1978) defined a partial order *a → b* (“a happened before b”):
+
+1. if *a* and *b* are in the same process and *a* comes first, then *a → b*;
+2. if *a* sends a message and *b* receives it, then *a → b*;
+3. it is transitive: *a → b* and *b → c* imply *a → c*.
+
+If neither *a → b* nor *b → a*, the events are **concurrent**: there is no way for either to have influenced the other. Concurrency is not “at the same time” but “causally unrelated”.
+
+## Lamport clocks
+
+A **logical clock** is a counter that respects the order. Each process keeps *L*:
+
+- on a local event: *L = L + 1*;
+- on sending: *L = L + 1* and attach *L* to the message;
+- on receiving: *L = max(L, message L) + 1*.
+
+Open the **A causal chain** scenario and step through. The guarantee: *a → b* implies *L(a) < L(b)*. Sorting events by (*L*, process id) gives a **total order** consistent with causality that every process can compute independently — a useful tool for protocols such as distributed mutual exclusion (<LessonLink id="distributed-coordination" />).
+
+## What Lamport clocks cannot tell you
+
+The reverse is false. Open **Concurrent events get ordered anyway** and tick **Show vector clocks**: the events *d* and *b* are concurrent, yet *L(d) < L(b)*. A single number cannot record who has heard from whom. A **vector clock** keeps one counter per process; on receive it takes the component-wise maximum, then increments its own entry. Then *a → b* exactly when *V(a) ≤ V(b)* component-wise and not equal, and two events are concurrent when neither vector dominates: (1, 1) → (2, 1), but (2, 0) and (1, 2) are concurrent. The price is a vector as large as the number of processes.
+
+| | Lamport clock | Vector clock |
+|---|---|---|
+| Size | one number | one number per process |
+| *a → b* implies | *L(a) < L(b)* | *V(a) < V(b)* |
+| Converse | no | yes |
+| Detects concurrency | no | yes |
+| Typical use | total ordering, mutual exclusion | conflict detection in replicated stores |
+
+<Note kind="tip" title="Try this">
+In **A slow process jumps ahead**, watch P2’s clock go 1 → 5 at event *f*, and P3 go 1 → 7 at *i*. Logical clocks do not measure time; they only keep the order consistent.
+</Note>
+
+## On real systems
+
+Physical clocks still matter — they are synchronized with NTP (Network Time Protocol) or PTP (Precision Time Protocol), and databases such as Google Spanner use hardware clocks with bounded uncertainty (TrueTime) to order transactions. Logical and vector clocks appear in replicated data stores such as Dynamo-style systems (vector clocks, later version vectors), in distributed tracing, and in conflict-free replicated data types. Hybrid logical clocks combine the two: close to wall-clock time, with the causality guarantee of Lamport.

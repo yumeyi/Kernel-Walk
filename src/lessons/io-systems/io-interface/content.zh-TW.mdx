@@ -1,0 +1,36 @@
+## 面向多樣硬體的統一抽象
+
+在 <LessonLink id="io-hardware" /> 與 <LessonLink id="io-methods" /> 中，每種硬體都有各自的暫存器（register）與匯流排（bus）協定。如果應用程式必須針對每款裝置寫不同程式，軟硬體就無法獨立演進。因此作業系統採取分層設計：由<strong><Term id="device-driver" first /></strong>把裝置細節藏起來，再透過<Term id="system-call" first />向使用者空間提供少數幾類統一的抽象介面：
+
+| 裝置類別 | 存取特性 | 常見介面 | 常見例子 |
+|---|---|---|---|
+| <strong><Term id="block-device" first /></strong> | 可隨機存取、固定大小區塊 | `open`、`read`、`write`、`lseek`、`mmap` | HDD（hard disk drive，硬碟）、NVMe（Non-Volatile Memory Express）介面的 SSD（solid-state drive，固態硬碟）、USB 隨身碟 |
+| <strong><Term id="character-device" first /></strong> | 循序位元組串流（通常不可隨機定位） | `open`、`read`、`write`、`get`/`put` | 鍵盤、序列埠、終端機 |
+| **網路裝置** | 連線導向或資料報封包 | `socket`、`bind`、`connect`、`send`、`recv` | 乙太網路卡、Wi-Fi 介面卡 |
+| **時脈與計時器**（timer） | 目前時間、鬧鐘、週期性節拍 | `clock_gettime`、`timerfd`、`setitimer` | RTC（real-time clock，即時時鐘）、HPET（High Precision Event Timer，高精度事件計時器）、APIC（Advanced Programmable Interrupt Controller，進階可程式中斷控制器）timer |
+
+當裝置需要超出一般讀寫的控制操作時（例如退出光碟、調整序列埠鮑率或查詢磁碟幾何參數），類 UNIX 核心提供萬用逃生系統呼叫 `ioctl()`（I/O control），以檔案描述子、命令代碼與指標參數傳達裝置專屬指令。
+
+## 阻塞式、非阻塞式與非同步 I/O
+
+即使應用程式都呼叫同樣的 `read()`，三種執行模型的時間線也截然不同。每次讀取其實包含核心中的**兩個階段**：等待裝置備妥資料（*裝置等待時間*），以及把資料從核心緩衝區（buffer）複製回使用者緩衝區（*核心／使用者複製時間*）。
+
+- <strong><Term id="blocking-io" first /></strong>，預設行為：若資料未就緒，核心將執行緒置入等待佇列（wait queue）睡眠。直到裝置等待與核心到使用者的複製都完成後，執行緒才恢復執行，因此應用程式的其他工作無法與任何等待重疊。
+- <strong><Term id="nonblocking-io" first /></strong>，以 `O_NONBLOCK` 開啟：資料未就緒時，`read()` 會立即回傳 `-1` 並設定 `errno = EAGAIN`（或 `EWOULDBLOCK`），讓執行緒在輪詢（polling）空檔先做其他工作。但盲目迴圈重試會浪費大量 `EAGAIN` 系統呼叫，而且資料抵達後，最後一次成功的 `read()` 在執行 `copy_to_user()` 複製期間仍會同步卡住呼叫端。此外在 POSIX 與 Linux 上，`O_NONBLOCK` 主要適用於 <Term id="socket" first />、<Term id="pipe" first />與字元裝置，一般磁碟檔案遇到 <Term id="page-cache" first />未命中（cache miss）仍會阻塞（block）——這也是儲存 I/O 需要 `io_uring` 等真正非同步（asynchronous）介面的原因。
+- <strong><Term id="asynchronous-io" first /></strong>，例如 `aio_read`、`io_uring`：應用程式送出請求後立刻返回。核心與 DMA（direct memory access，直接記憶體存取）會在背景同時處理裝置等待**與**寫回使用者緩衝區的複製，直到資料完整就位才通知應用程式。
+
+## 向量式（分散—聚集）I/O
+
+真實程式常需把分散在不同記憶體位址的資料（例如 HTTP 標頭、JSON <Term id="metadata" first />與 payload（酬載））一次送出。若連發 *K* 次獨立的 `write()`，不僅要付出 *K* 次系統呼叫切換成本，多執行緒（multithreading）交錯寫入時還可能穿插破壞順序。
+
+<strong><Term id="vectored-io" first /></strong>，也就是 `readv()` 與 `writev()`，讓應用程式把多段 `{ iov_base, iov_len }` 組成的 `struct iovec` 陣列交給**單一次**系統呼叫。核心直接依序從分散的使用者記憶體聚集（gather）或分散（scatter）搬運資料，無需使用者程式先自行複製合併，將系統呼叫從 *K* 次降為 1 次，並在一般檔案上保證原子性。
+
+<Note kind="tip" title="動手試試">
+先在「**經典 socket 重疊**」下比較時間線：**非同步**能把 12 ms 的應用程式其他工作完全重疊在等待期間，而**阻塞式**總耗時達 27 ms。接著切換到「**非阻塞自旋陷阱**」（應用程式其他工作 = 0、輪詢間隔工作時間 = 1），觀察盲目輪詢如何浪費 6 次 `EAGAIN` 反而比阻塞式（13 ms）更慢（15 ms）。最後切到「**向量式**（writev）」頁籤搭配「**高系統呼叫成本＋6 段緩衝區**」。
+</Note>
+
+## 實際系統
+
+- **事件多工器（Linux `epoll` 自 Linux 2.5.44／2.6 起；BSD/macOS 的 `kqueue`）**：網路伺服器通常替 socket 設上 `O_NONBLOCK`（見 <LessonLink id="sockets" />），再透過 `epoll_wait()` 睡眠等候核心通知哪幾個描述子已可讀寫，徹底避免無效的 `EAGAIN` 自旋。
+- **Linux `io_uring`（自 Linux 5.1 起）與 Windows IOCP**（I/O completion port，I/O 完成埠）：傳統 POSIX `aio_*` 在大量同時 I/O 下擴展性受限，glibc 的實作也常退回使用者空間執行緒池（thread pool）；現代 Linux `io_uring` 透過使用者與核心共享的無鎖提交與完成環狀佇列，替儲存與網路同時提供真正的非同步 I/O，概念上與 Windows 的 Overlapped I/O／IOCP 相呼應。
+- **貫穿核心的分散—聚集傳遞**：標準化於 POSIX.1-2001 的 `readv()`/`writev()` 常會把 `struct iovec` 串列一路傳過<LessonLink id="kernel-io-subsystem" />直達分散—聚集 DMA 描述子，減少記憶體複製（詳見 <LessonLink id="io-performance" />）。

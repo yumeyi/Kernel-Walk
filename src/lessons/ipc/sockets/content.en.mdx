@@ -1,0 +1,40 @@
+## An endpoint for communication
+
+A **socket** is an endpoint of communication, used through an ordinary <LessonLink id="open-file-tables">file descriptor</LessonLink>: you `read()`, `write()` and `close()` it like a file. The difference from a pipe is reach: sockets connect processes on **different machines** (and on one machine, too). They are the foundation of the Internet’s client–server model (<LessonLink id="distributed-architectures">Distributed Architectures</LessonLink>).
+
+A network endpoint is named by **(protocol, IP address, port)**. The IP address finds the machine, the **port number** finds the process (the web server listens on 80/443, SSH on 22). Run the scenarios and read the system calls in the **Code** tab — the programs run on your own machine (client and server in one program using the loopback address).
+
+## The TCP call sequence
+
+TCP gives a **reliable, ordered byte stream** over a connection.
+
+| Server | Client |
+|---|---|
+| `socket()` — create an endpoint | |
+| `bind()` — give it an address and port | |
+| `listen()` — make it passive, queue connections | |
+| `accept()` — **block** until a client connects | `socket()` |
+| | `connect()` — three-way handshake |
+| `accept()` returns a **new** socket | `connect()` returns |
+| `read()` / `write()` | `write()` / `read()` |
+| `close()` | `close()` |
+
+Two details matter. **`accept()` returns a new descriptor** for each connection, so the listening socket can keep accepting while others are served; real servers hand each connection to a new process, thread (<LessonLink id="pthreads">Pthreads</LessonLink>) or an event loop. And **TCP is a byte stream**: a `write()` of 100 bytes may arrive as several `read()`s, and two writes may be merged. Applications must **frame** their messages themselves — with a length prefix, a delimiter (HTTP’s blank line) or a fixed size.
+
+<Note kind="tip" title="Try this">
+Step through **TCP** and note when the server’s `accept()` blocks and when the client’s `connect()` completes — the handshake finishes *before* `accept()` returns, because the kernel does it for the listening socket. Then try **UDP**.
+</Note>
+
+Each side’s card also shows the TCP **state** of its sockets, by their RFC 9293 names (`ss -ta` prints the same names, except that it abbreviates `ESTABLISHED` to `ESTAB`): `LISTEN`, `SYN-SENT`, `ESTABLISHED`, and on the way out `FIN-WAIT-1`/`FIN-WAIT-2` for the side that closes first, `CLOSE-WAIT` and `LAST-ACK` for the other side, and finally `TIME-WAIT`, in which the first closer waits twice the maximum segment lifetime (60 s on Linux) before the port pair can be reused. The handshake also explains the **backlog** of `listen()`: completed connections wait in the accept queue until `accept()` takes them, and when the queue is full Linux drops new SYNs, so clients retry and wait instead of failing at once. Run **Full accept queue**.
+
+## UDP
+
+UDP is **connectionless**: each `sendto()` is an independent **datagram** with its own destination, and `recvfrom()` returns one whole datagram and the sender’s address. There is no `listen` or `accept` and no handshake (a UDP socket may call `connect()`, but that only fixes a default peer: datagrams go there by default and are accepted only from it — still no handshake), no acknowledgment, no retransmission and no ordering guarantee; a lost datagram is silently lost. In exchange it has little overhead and low latency, so it suits DNS, voice and video, games, and protocols that build their own reliability (QUIC).
+
+## Local sockets
+
+`AF_UNIX` sockets name the endpoint with a **path in the file system** instead of IP and port, and use the same API. They are fast local IPC (interprocess communication), support both stream and datagram types, and can even pass open file descriptors between processes (compare <LessonLink id="pipes">Pipes</LessonLink>, <LessonLink id="message-passing">Message Passing</LessonLink>).
+
+## On real systems
+
+The socket API comes from 4.2BSD (1983) and is now universal; Windows’ Winsock is a close variant. Byte order matters: numbers on the wire are **big-endian** (network order), so use `htons`/`htonl` on a little-endian CPU (<LessonLink id="rpc">RPC</LessonLink> hides this with marshaling). High-performance servers use non-blocking sockets with `epoll`/`kqueue` or `io_uring` instead of a thread per connection.

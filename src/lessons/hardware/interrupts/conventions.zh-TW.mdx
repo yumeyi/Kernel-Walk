@@ -1,0 +1,7 @@
+- 本課所說的 *trap*（陷阱）是執行中的指令主動提出的要求；*例外*（exception）或*錯誤*（fault）則是執行失敗的指令。許多教科書把所有由軟體引起的事件都稱為 trap，x86 文件也把某些除錯例外稱為 trap，所以閱讀其他資料時要先確認它採用哪種定義。
+- 用一個數字表示 IPL（interrupt priority level，中斷優先權等級），而不是真實的中斷控制器。x86 使用 APIC（Advanced Programmable Interrupt Controller，進階可程式中斷控制器）的 task-priority 暫存器與向量等級。
+- 優先權的數字只是為了示範，並不依照 IRQ（interrupt request，中斷請求）編號：在傳統 PC 的兩顆 8259 PIC（Programmable Interrupt Controller，可程式中斷控制器）上，於預設的完全巢狀模式下，腳位編號決定優先權，第二顆串接在 IRQ 2，所以順序是 IRQ 0、1、8–15、3–7（計時器 IRQ 0 > 鍵盤 IRQ 1 > 磁碟 IRQ 14），而 APIC 系統上的 Linux 也不依裝置類型分配優先權。
+- 中斷向量採用常見的「32 + IRQ」重新對應（例如 xv6），所以鍵盤的 IRQ 1 是向量 33；Linux 把傳統 IRQ 放在 0x30 + IRQ，其他向量則動態分配。
+- 系統呼叫使用舊式的 `int 0x80` 閘道，讓它看得出也經過中斷向量表，並採用 32 位元的編號（read = 3）。64 位元 Linux 使用 `syscall` 指令，直接跳到進入點，read 的編號是 0（詳見 <LessonLink id="system-call-path">系統呼叫的執行路徑</LessonLink>）。
+- 處理常式執行時視同開啟中斷（IF，interrupt flag，中斷旗標，為 1），只由 IPL 遮罩請求；從 `set_ipl(old)` 到 `iret` 還原 FLAGS 之前，則視同關閉中斷（IF = 0）。因此 IPL 降下後才解除遮罩的請求，會在 `iret` 之後、下一道指令之前被受理，而不是在還原暫存器的途中。Linux 自 2.6.35 起，所有硬體 <Term id="isr" first /> 都在該 CPU 關閉中斷的狀態下執行，處理常式不會巢狀；本課的巢狀屬於傳統的 IPL 模型（例如 BSD 的 `spl` 等級）。
+- 各處理常式只保留最關鍵的步驟。

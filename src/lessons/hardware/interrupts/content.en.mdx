@@ -1,0 +1,35 @@
+## Three ways to enter the kernel
+
+The CPU normally runs user code. Control passes to the kernel only through a small set of doors, and all of them work the same way:
+
+| | Cause | Timing | Example |
+|---|---|---|---|
+| **<Term id="interrupt" cap />** | a device | asynchronous — any time | key press, disk done, timer tick |
+| **<Term id="trap" cap />** | an instruction that asks for it | synchronous | <Term id="system-call" /> (`int 0x80`, `syscall`) |
+| **<Term id="exception" cap /> (fault)** | an instruction that fails | synchronous | divide by zero, <Term id="page-fault" /> |
+
+Modern operating systems are *interrupt driven*: when nothing needs doing, the CPU idles until one of these events arrives.
+
+## The common path
+
+1. **Signal.** A device raises an <Term id="irq" /> (IRQ), or the current instruction traps or faults. The CPU checks for interrupts only between instructions.
+2. **Save (hardware).** The CPU switches to kernel mode and the kernel stack, and pushes the old PC and flags. It must do this itself: once it jumps, the old PC is gone. For an interrupt or a trap the saved PC is the next instruction; for a fault it is the failing instruction itself, so once the handler fixes the cause (for example loads a missing page, see <LessonLink id="demand-paging" />) the instruction runs again.
+3. **Look up.** The event’s number selects an entry in the **interrupt vector table** (on x86, the <Term id="idt" />, or IDT), which holds the handler’s address.
+4. **Save (software) and handle.** The entry code saves the remaining registers and calls the handler. A device handler talks to the controller and acknowledges the interrupt.
+5. **Restore and return.** Registers are restored and `iret` pops the saved PC and flags, resuming the interrupted code — in user mode if that is where it was.
+
+For a system call the handler uses the number in a register (here `eax`) to index the **system-call table**, and puts the return value back into the saved registers. For a user-mode exception the kernel cannot fix (divide by zero, an invalid address) it sends a signal (SIGFPE, SIGSEGV); the default action terminates the process.
+
+## Priorities, masking and nesting
+
+Interrupts have priorities. While a handler runs, the CPU’s **interrupt priority level (IPL)** masks requests of equal or lower priority. A masked request is not lost — the controller keeps it *pending* until the IPL drops. A higher-priority interrupt can still preempt the handler, so handlers can **nest**: each nested entry pushes another context on the kernel stack.
+
+Because lower-priority devices wait while a handler runs, handlers do as little as possible and defer the rest. Linux splits the work into a fast “top half” and deferred “bottom halves”: the <Term id="softirq" /> mechanism, workqueues, and threaded IRQs, whose handlers run in a kernel thread. The older tasklets are being replaced by bottom-half (BH) workqueues, added in Linux 6.9.
+
+<Note kind="tip" title="Try this">
+Play the **Nested interrupts & masking** scenario and watch the kernel stack: count the saved contexts when the timer arrives, and watch the keyboard stay pending until the disk handler returns.
+</Note>
+
+## On real systems
+
+On x86-64 the vector table is the IDT with 256 entries. Vectors 0–31 are reserved for exceptions — divide error is 0, general protection 13, page fault 14 — and the rest serve devices and inter-processor interrupts. Linux shows how many interrupts each CPU has taken in `/proc/interrupts`. Modern PCIe (Peripheral Component Interconnect Express) devices signal with message-signaled interrupts (MSI-X), often one vector per queue and CPU, so the work spreads over the cores. System calls on x86-64 use the `syscall` instruction, which jumps straight to a fixed entry point instead of going through the IDT.

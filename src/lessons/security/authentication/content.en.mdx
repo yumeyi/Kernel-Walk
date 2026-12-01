@@ -1,0 +1,28 @@
+## Proving who you are
+
+Everything in the protection chapter assumes the system knows *who* is asking. **Authentication** is how it finds out. People can prove an identity with something they **know** (a password), something they **have** (a phone, a hardware key) or something they **are** (a fingerprint). Passwords remain the most common, so the main question is how a system can check a password without becoming a liability.
+
+## Storing passwords
+
+Open the simulator and look at the “Stored in the database” column for each scheme:
+
+- **Plaintext.** Anyone who reads the table has every password. Never do this.
+- **Hash.** Store H(password), where H is a one-way function. The server checks a login by hashing what was typed. Reading the table does not reveal passwords directly — but equal passwords give equal hashes (Alice and Bob), and the hashes of common passwords can be computed in advance.
+- **Salted hash.** Store a random **salt** and H(salt + password). The salt is not secret; it makes every account’s hash different even for the same password, so a table computed in advance is useless: the attacker has to work *per account*.
+- **Slow hash.** Use a hash designed to be expensive — repeated many times (bcrypt, or the Password-Based Key Derivation Function 2, PBKDF2) and, in newer designs, memory-hungry as well (scrypt, Argon2). One login costs the server a fraction of a second (tens to hundreds of milliseconds); a billion guesses cost the attacker dearly.
+
+## The two attacks
+
+A **precomputed table** (the rainbow table is a space-saving form of it) is built once and reused; against unsalted hashes a lookup cracks every password in the dictionary at no cost. **Per-account guessing** hashes candidate passwords with the account’s salt until one matches. Salt turns the first attack into the second, and a slow hash multiplies the price of each guess. Neither attack works against a password that is not guessable: Dave’s random password, which is in no word list, survives every hashing scenario (stored in plain text, every password simply leaks), which is why password length and randomness matter more than any rule about symbols.
+
+## Second factors
+
+Even a strong storage scheme cannot protect a password that is reused, phished or guessed. A **second factor** requires something else at login: a time-based one-time code (TOTP), a push approval, or a hardware key (FIDO2/WebAuthn). The stolen password table holds none of these, so cracked passwords alone do not let the attacker in (a TOTP secret is stored on the server too, so it must be kept encrypted and apart from the password hashes) — try the last scenario. Hardware keys bind the login to the real site’s name and so also resist phishing.
+
+<Note kind="tip" title="Try this">
+Run **Plain hashes fall to a precomputed table**, then **Salt makes the table useless**, then **Salted, but weak passwords still fall to guessing**. Compare the “hash computations” counter — and notice that “dave” is never cracked.
+</Note>
+
+## On real systems
+
+Unix systems keep password hashes in `/etc/shadow`, readable only by root (<LessonLink id="file-permissions" />), and moved them out of the world-readable `/etc/passwd` precisely because of offline guessing. Current guidance recommends long passphrases, checking against lists of breached passwords, rate limiting of online attempts and multi-factor authentication; NIST Special Publication 800-63B-4 (2025) requires a salted password hash with a cost factor, and OWASP recommends a memory-hard one such as Argon2id or scrypt (or bcrypt/PBKDF2 with enough iterations). Biometrics identify but do not make a secret: they cannot be changed if leaked, so they work best as one factor among several.

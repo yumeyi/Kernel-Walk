@@ -1,0 +1,33 @@
+## Cooperating without sharing memory
+
+Besides <LessonLink id="shared-memory">shared memory</LessonLink>, processes can communicate by **message passing**: the OS provides two operations, **send(message)** and **receive(message)**, and a **communication link** between the parties. It is easier to get right than shared memory — no shared variables to protect — and works unchanged between machines, which is why it is the foundation of distributed systems (<LessonLink id="sockets">Sockets</LessonLink>, <LessonLink id="rpc">RPC</LessonLink>). The price: every message goes through the kernel, with system calls and copying.
+
+Three design questions shape the link. Use the simulator’s controls and presets to try each.
+
+## 1. Addressing: direct or indirect
+
+- **Direct communication**: the processes name each other — `send(Q, m)` and `receive(P, m)`. There is one link between exactly one pair.
+- **Indirect communication**: messages go to a **mailbox** (also called a *port* or *queue*) that any number of processes may send to and receive from — `send(MB, m)`, `receive(MB, m)`. The mailbox is an object with its own lifetime, and it decouples senders from receivers. If two processes receive from one mailbox, the system must decide who gets each message (first come, first served; or by policy).
+
+## 2. Synchronization: blocking or non-blocking
+
+- **Blocking send** (synchronous): the sender waits until the message is accepted — by the receiver or by the buffer.
+- **Non-blocking send** (asynchronous): the sender continues at once; if the message cannot be accepted it fails (or is lost).
+- **Blocking receive**: the receiver waits until a message arrives.
+- **Non-blocking receive**: returns a message if there is one, otherwise “none”.
+
+If both are blocking and the link has **zero capacity** (see below), you have a **rendezvous** — both sides must be present at the same moment. With a buffer, a blocking sender can still finish before the receiver arrives.
+
+## 3. Buffering: capacity of the link
+
+- **Zero capacity**: no buffer; the sender must wait for the receiver (a rendezvous).
+- **Bounded capacity**: up to *n* messages are queued. The sender waits only when the queue is full.
+- **Unbounded capacity**: the sender never waits — but memory use has no limit, so most real systems bound it (Erlang mailboxes are a notable unbounded exception).
+
+<Note kind="tip" title="Try this">
+Load **Bounded buffer of 2** and watch the third send block until a receive makes room. Then load **Non-blocking** and notice that nothing ever blocks — but a message is lost and a receive comes back empty. The first example shows how blocking synchronizes the two processes; the second moves that burden to the program.
+</Note>
+
+## On real systems
+
+POSIX message queues (`mq_open`, `mq_send`, `mq_receive`, shown in the **Code** tab) are indirect, bounded mailboxes. Pipes (<LessonLink id="pipes">Pipes</LessonLink>) are bounded byte streams between two ends; sockets are message or stream links between machines; Android’s Binder, D-Bus and Mach ports are message-passing systems. Microkernels route all OS services through message passing (<LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>). Languages such as Go (channels) and Erlang (mailboxes) build concurrency on the same model.

@@ -1,0 +1,38 @@
+## Two ways to wait
+
+When a thread finds a lock taken it can do one of two things:
+
+- **Spin** (busy-wait): stay on the CPU and keep testing the lock until it is free. There is no context switch, so the thread proceeds the instant the lock is released, but every cycle spent polling is wasted.
+- **Sleep** (block): ask the OS to put the thread on a wait queue and run something else. The CPU is free for useful work, but the thread pays for **two context switches** (one to go to sleep, one to come back) plus the wake-up latency.
+
+A lock that sleeps is usually called a **<Term id="mutex" />**; a lock that spins is a **<Term id="spinlock" />**. Both give <Term id="mutual-exclusion" />. Neither is “better”: the right choice depends on how long the lock will stay taken compared with the cost of a context switch.
+
+## The break-even point
+
+Measure the cost as CPU time wasted by the waiter. Let *c* be the cost of one context switch and *w* the time until the lock is released:
+
+- spinning costs **w**,
+- sleeping costs **2c** (two switches), whatever *w* is.
+
+Spinning is cheaper when *w* < 2*c*, and sleeping when *w* > 2*c*. With *c* ≈ 1–5 µs on current hardware, the break-even is a few microseconds: critical sections that update a counter or link a list node should spin, while sections that touch the disk, take a page fault or allocate memory should sleep. Move the sliders and watch the curves cross.
+
+## You do not know *w* in advance
+
+A real lock does not know how long it will be held, so practical mutexes use **spin-then-block** (also called a *two-phase* or *adaptive* lock): spin for about 2*c*, and if the lock is still taken, sleep. This is a classic *ski-rental* argument: whatever the wait turns out to be, the cost is **never more than twice** the cost of the best choice made in hindsight. The worst case is any wait longer than the threshold: you spin for 2*c*, then pay 2*c* to sleep, 4*c* in all, while sleeping immediately would have cost 2*c*. Use the *just past the break-even* preset to see the factor 2.
+
+Spinning also has a second precondition: the lock holder must actually be **running** on another CPU. If the holder has been preempted, or there is only one CPU, the lock cannot be released while you spin, and you burn the rest of your time slice for nothing (try the *holder was preempted* preset). Adaptive mutexes therefore check whether the owner is currently on a CPU.
+
+## Rules of thumb
+
+- Keep spinlock-protected sections tiny and never sleep, wait for I/O or take a page fault while holding one.
+- Do not use a plain spinlock on a uniprocessor: the kernel turns it into “disable preemption”.
+- Under contention many waiters spinning on one memory location hurt the cache; fair queued spinlocks (<LessonLink id="atomic-instructions">Atomic Instructions</LessonLink>) help.
+- A sleeping lock cannot be used where sleeping is forbidden, such as in an interrupt handler.
+
+<Note kind="tip" title="Try this">
+Start with *Tiny critical section* and drag the wait time to the right: where do spin and sleep cross? Then raise the context-switch cost to 20 µs (a virtual machine, or a cache-cold switch) and watch the break-even move.
+</Note>
+
+## On real systems
+
+Linux’s kernel `spinlock_t` disables preemption while held (on `PREEMPT_RT` kernels it becomes a sleeping, priority-inheriting lock; only `raw_spinlock_t` still spins); kernel mutexes use *optimistic spinning* (`mutex_spin_on_owner`): the waiter spins only while the owner is running on a CPU and then sleeps. Solaris pioneered the **adaptive mutex** with the same idea. glibc’s `pthread_mutex_t` is a **futex**-based lock: an uncontended lock/unlock is a single atomic instruction in user space, and the kernel is entered only when the lock is contended (`PTHREAD_MUTEX_ADAPTIVE_NP` adds a short spin first). Windows `CRITICAL_SECTION` can also be set, with `InitializeCriticalSectionAndSpinCount`, to spin briefly before it blocks. The blocking semaphore of <LessonLink id="semaphores">Semaphores</LessonLink> is the more general sleeping primitive.

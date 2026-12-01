@@ -1,0 +1,27 @@
+## Never overwrite
+
+Both designs in this lesson start from one rule: **do not update data in place**. Overwriting a block risks leaving a half-old, half-new state after a crash (<LessonLink id="journaling">Consistency and Recovery</LessonLink>); never overwriting removes that risk and gives bonuses — snapshots and fast sequential writes.
+
+## Copy-on-write trees
+
+In a <LessonLink id="copy-on-write">copy-on-write</LessonLink> (COW) file system — ZFS, Btrfs, WAFL, APFS — all data and metadata live in a **tree** of blocks. To update a leaf:
+
+1. write the new leaf to a free block;
+2. write a new copy of its parent that points to the new leaf, and so on up to the root (**path copying** — one new block per level);
+3. atomically switch the pointer to the **new root**.
+
+Until the root pointer flips, the old tree is complete and consistent, so a crash needs no repair and no journal. (ZFS and Btrfs still keep a small intent log for `fsync()`, but only to make synchronous writes fast, not for consistency.) And because the old root still describes the old tree, a **<Term id="snapshot" />** is just *keeping that root*: no copying, constant time. The cost shows up later: each update keeps a few old blocks alive as long as some snapshot references them, and the free-space bookkeeping must know which blocks are still reachable. Spreading logically adjacent data over the disk (fragmentation) is the other known cost.
+
+## Log-structured file systems
+
+A **log-structured file system (LFS)** takes “never overwrite” to its limit: the whole disk is one **log** divided into **segments**. Every write — data, inodes, directories — is **appended** to the head of the log, so writes are large and sequential (excellent on disks, and a natural fit for flash). Because inodes move too, an **inode map** records where the newest copy of each *inode* is (inode number → log address); the inode in turn points at the file’s current data blocks. The inode map is written to the log too; a **checkpoint region** at a fixed place on the disk records where its newest pieces are, so after a reboot the file system reads the checkpoint first and the inode map from there. Each rewrite leaves the old copy behind as a **dead** block.
+
+Eventually the disk is full of segments that are partly dead. The **cleaner** picks a segment with few live blocks, copies those to the head, and frees the whole segment. The simulator shows the cost: copying live data means **write amplification** — the more full the disk, the more live data per segment and the more copying per freed block.
+
+<Note kind="tip" title="Try this">
+Load **COW: snapshots are free, dropping them frees space** and watch “Blocks in use”. Then load **Log-structured: the log nearly fills and the cleaner runs** and compare “User writes” with “Disk writes”.
+</Note>
+
+## On real systems
+
+ZFS and Btrfs are COW; ZFS adds checksums in the block pointers so corruption is detected on read. Sprite LFS (1992) introduced log-structuring, and it influenced NetApp’s WAFL (COW with snapshots, originally without segments or a cleaner). Its descendants include F2FS (flash-friendly, used in many phones) and the flash translation layer inside every SSD (solid-state drive), which is itself a log-structured design with garbage collection (<LessonLink id="nvm-ssd">SSDs and Flash Translation</LessonLink>). Databases’ LSM-trees follow the same append-then-compact idea.

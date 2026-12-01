@@ -1,0 +1,5 @@
+- Periodic tasks release instantaneously at `t = 0, pᵢ, 2pᵢ, …` with `deadline = release + pᵢ` and zero context-switch or kernel latency deducted from CPU ticks.
+- Ties never preempt: a running job keeps the CPU against an equal period under rate-monotonic (RM) scheduling or an equal deadline under earliest-deadline-first (EDF) scheduling, as Linux does; otherwise the lower task index wins (`T1` before `T2`).
+- If a job still has remaining work when its deadline arrives, a deadline miss is recorded and that late instance is dropped.
+- Each block on the timeline is one job: a task's blocks are cut at every release, so a dropped late job and the next job of the same task show as separate blocks.
+- The timeline covers one hyperperiod (the least common multiple of the periods), at most 80 ticks; a longer hyperperiod is cut at 80 ticks and the banner says so.

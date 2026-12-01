@@ -1,0 +1,23 @@
+## 一個 namespace、多個檔案系統
+
+每個磁碟分割區（partition）、隨身碟或網路共享都有自己的檔案系統，也有自己的根。UNIX 類型的系統不替每個檔案系統建立獨立的 namespace（命名空間；像磁碟機代號那樣），而是把它們都接到**同一棵樹**上。**掛載**（mounting）讓某個檔案系統的根出現在一個既有的目錄，也就是**掛載點**（mount point）；掛載期間，它原本的內容會被遮蔽。執行 `mount /dev/sdb1 /mnt` 之後，名稱 `/mnt` 就代表「隨身碟的根」，`/mnt/photo.jpg` 則是隨身碟上的檔案。
+
+核心維護一張**掛載表**：哪個裝置掛在哪裡，使用什麼選項（唯讀、禁止執行……）。掛載時還會讀取檔案系統的 superblock，確認它是有效的（見<LessonLink id="fs-structures">檔案系統結構</LessonLink>）。
+
+## 路徑解析會跨過掛載點
+
+在<LessonLink id="directory-structures">解析路徑</LessonLink>時，核心每進入一個目錄就會問：*這個目錄上有沒有掛載東西？* 如果有，就改到那個檔案系統的根繼續。因此 `/mnt/docs/a.pdf` 的走訪從根檔案系統開始，進入 `mnt`，發現有掛載，就在隨身碟裡面解析 `docs/a.pdf`。程式不需要知道檔案在哪個檔案系統上。
+
+## 遮蔽與卸載
+
+掛載點原本的內容只是被**遮蔽**，並沒有被移除：`/mnt/old.txt` 仍在根磁碟上，但隨身碟蓋住 `/mnt` 時，經由 `/mnt` 的路徑查找到不了它（之前開啟的描述子、位在其中的目前目錄，或對 `/` 做的 bind mount 仍可以）。`umount` 之後它原封不動地重新出現。這就是為什麼掛載點通常是空目錄。
+
+當檔案系統**正在使用中**，`umount` 會以 `EBUSY` 失敗：有開啟的檔案、有行程的目前目錄在裡面、有記憶體映射，或是有另一個檔案系統掛在它底下。卸載也會把快取中的 dirty block（髒區塊）寫回裝置，所以沒有卸載就拔掉隨身碟，可能會遺失資料。
+
+<Note kind="tip" title="動手試試">
+載入「卸載忙碌的檔案系統」並照著走：`cd` 進隨身碟，嘗試 `umount`；用 `cd /` 離開後再試一次。再載入「掛載會遮蔽原本的內容」，比較三次對 `/mnt/old.txt` 的查找。
+</Note>
+
+## 實際系統
+
+Linux 把掛載記錄在 `/proc/self/mountinfo`（`findmnt` 可以顯示），而且每個行程可以有**自己的 <Term id="mount-namespace" first />**，這是容器的基礎（見<LessonLink id="containers">容器</LessonLink>）。核心可以在同一個目錄上疊多個掛載（最新的優先）、做 **bind mount**（讓一個目錄在第二個位置也可見），也能掛載 `/proc`、`/sys` 這類背後沒有磁碟的**偽檔案系統**（pseudo file system）。開機時根檔案系統如何掛載，見<LessonLink id="boot-process">開機流程</LessonLink>。Windows 則是替每個磁碟區（volume）指定磁碟機代號，不過 NTFS 磁碟區也可以掛到空資料夾。網路檔案系統也是透過掛載出現的（見<LessonLink id="distributed-file-systems">分散式檔案系統</LessonLink>）。

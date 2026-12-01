@@ -1,0 +1,8 @@
+- Pick a process, a file and a permission (or load a scenario) and step through the checks: DAC (discretionary access control), then RBAC (role-based access control), then type enforcement.
+- **All three layers must allow.** Layers only take access away; none can grant what another denies. Real systems order them differently — Linux runs the DAC check and then the security module — but the final result is the same.
+- DAC is simplified: owner bits for the owner, “other” bits for everyone else (group bits are omitted), and uid 0 bypasses the check.
+- The process “Bob trying to enter the admin role” (user `user_u` in role `sysadm_r`) is a simplification: real SELinux rejects such an invalid user–role combination when the context is created, so it could not exist at all; here it is shown being refused by the RBAC layer.
+- The policy is a small invented excerpt in SELinux style, not a real distribution’s policy; real ones have hundreds of thousands of rules.
+- **Multilevel security** mode has four levels per model and no categories (compartments): Bell–LaPadula uses unclassified < confidential < secret < top secret, Biba the integrity levels low < medium < high < system. A subject has one level, not a range, and no subject is trusted to bypass the rules.
+- Bell–LaPadula is modeled with its original star property (`*-property`), so a write *up* is allowed (a “blind” write). Many implementations, SELinux’s MLS (multilevel security) policy among them, allow writes only at the subject’s own level (the strong star property). Biba is the exact mirror: no read down, no write up.
+- The MLS mode checks only the levels. Real MLS systems apply DAC and the other rules as well.

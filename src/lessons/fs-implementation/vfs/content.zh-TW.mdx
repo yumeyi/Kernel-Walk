@@ -1,0 +1,32 @@
+## 一個介面，多種檔案系統
+
+現代電腦同時掛載好幾個檔案系統：系統碟上的 ext4、隨身碟上的 FAT（File Allocation Table，檔案配置表）、伺服器上的 NFS，以及完全沒有磁碟的 `/proc`（見<LessonLink id="mounting">掛載</LessonLink>）。程式不應該在意這些差異。**虛擬檔案系統**（VFS）層提供一個通用介面（`open`、`read`、`write`、`stat`），並把每個呼叫轉交給擁有該檔案的檔案系統。
+
+## 透過函式指標分派
+
+對每一種物件，VFS 定義一張**操作表**，每種檔案系統類型都必須填寫。`file` 物件有一個指向其檔案系統操作表的指標 `f_op`，在開啟檔案時決定。所以 `vfs_read()` 不會檢查類型，只是呼叫 `f->f_op->read(...)`。這就是用 C 實作的物件導向：表是 vtable，呼叫是虛擬方法。
+
+分派之下，各實作完全不同：
+
+- **ext4** 透過 extent 樹把位移量映射到磁碟區塊，並使用 <Term id="page-cache" first />。
+- **FAT** 沿著 FAT 表中的叢集（cluster）鏈走（見<LessonLink id="allocation-methods">配置方法</LessonLink>），而且必須自己編造權限與 inode 編號。
+- **NFS** 向伺服器發出網路請求。
+
+## 四種物件
+
+| 物件 | 代表 | 生命期 |
+|---|---|---|
+| **superblock** | 一個已掛載的檔案系統 | 每個已掛載的檔案系統實例一個（bind mount 共用同一個） |
+| **inode** | 檔案的 <Term id="metadata" first /> | 每個使用中的檔案一個 |
+| **<Term id="dentry" />** | 與 inode 相連的名稱（路徑元件） | 為查找而快取 |
+| **file** | 一個開啟的檔案：位置、模式、`f_op` | 每次 `open()` 一個 |
+
+每一種都有自己的操作表（`super_operations`、`inode_operations`（create、lookup、link、unlink）、`dentry_operations`、`file_operations`）。
+
+<Note kind="tip" title="動手試試">
+在 ext4、FAT 與 NFS 之間切換並比較步驟：開頭的步驟與最後的返回都相同，只有中間兩個檔案系統專屬的步驟不同。（現代 Linux 的進入點是 `read_iter`，本課簡稱為 `read`。）
+</Note>
+
+## 實際系統
+
+Linux、BSD 與 Solaris 都採用這種設計（想法源自 Sun 的 vnode 介面）。新增檔案系統不必改動核心其他部分，FUSE 也讓使用者空間的程式能實作這些操作。代價是「最小公分母」問題：像 FAT 沒有權限這類特性，必須映射到通用模型上。分散式的變體在<LessonLink id="distributed-file-systems">分散式檔案系統</LessonLink>中討論。

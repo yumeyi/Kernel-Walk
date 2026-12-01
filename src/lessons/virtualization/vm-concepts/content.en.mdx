@@ -1,0 +1,29 @@
+## One machine, many machines
+
+A <Term id="virtual-machine" cap first /> (VM) is a software copy of a computer: it has virtual CPUs, memory, disks and network cards, and it runs a complete operating system — the <Term id="guest" first /> — that believes it owns real hardware. Beneath it, the real machine and its software (the <Term id="host" first />) share the hardware among many such guests. The layer that creates and manages the illusion is the <Term id="hypervisor" first />, also called the virtual machine monitor (VMM).
+
+The idea is old (IBM’s VM/370 in the 1970s), and Popek and Goldberg set out its requirements in 1974: the hypervisor must give a guest an environment *essentially identical* to the real machine (**fidelity**; the paper calls it *equivalence*), keep most guest instructions running directly on the hardware (**performance**, originally *efficiency*), and keep complete control of the resources (**safety**, originally *resource control*). The next lessons show how each of these is achieved on real CPUs.
+
+## Where the hypervisor sits
+
+Open **Hypervisor types** in the explorer.
+
+| Type | Where it runs | Examples |
+|---|---|---|
+| Type 0 | in firmware, partitioning the hardware | IBM LPAR (logical partition), Oracle SPARC logical domains |
+| Type 1 | directly on the hardware | VMware ESXi, Xen, Hyper-V, KVM |
+| Type 2 | as an application on a host OS | VMware Workstation, VirtualBox, Parallels |
+
+The classification is about the *layering*, and the real world blurs it: KVM is a module of the Linux kernel, so the host OS and the hypervisor are the same thing. **Containers** (<LessonLink id="containers" />) are a different kind of idea: they share one kernel instead of running many.
+
+## Why virtualize
+
+Open **Why virtualize**. The same properties of a VM — it is isolated, and it is only *state* — give a surprisingly long list of uses: running untrusted tenants side by side (<LessonLink id="protection-principles" /> applied to whole machines), consolidating servers, snapshots and cloning, and migrating a live machine. Each has costs: nothing is free, and the CPU, memory and I/O of the host are shared.
+
+<Note kind="tip" title="Try this">
+Use the **Questions** tab: the ESXi question selects the type 1 card and the laptop question the type 2 card, so the two together show the difference. The cloud question selects **Consolidation**; with **Isolation** next to it, these are the two benefits that built the public cloud.
+</Note>
+
+## On real systems
+
+Public clouds are built on hypervisors: Amazon’s Nitro (based on KVM), Microsoft Azure (Hyper-V) and Google Cloud (KVM). Desktop virtualization uses type 2 products, and on Apple Silicon Macs the Virtualization framework uses the hardware’s virtualization support. Modern CPUs have dedicated virtualization support — Intel VT-x, AMD-V, and Arm’s EL2 (exception level 2) — which makes the hypervisor’s job much simpler and faster — the topic of the next lessons.

@@ -1,0 +1,37 @@
+## 從政策到實務
+
+本章到目前為止建立了各個零件：<LessonLink id="demand-paging" />、<LessonLink id="page-replacement" />、<LessonLink id="frame-allocation" /> 與 <LessonLink id="thrashing" />。真實系統會把它們結合起來，並加上教科書簡化掉的工程細節。每個現代核心都有三個反覆出現的主題：
+
+- 用硬體的參照位元（accessed bit）做**近似 LRU**（least recently used，最近最少使用），因為精確的 LRU 太貴。
+- 由背景執行緒與空閒 <Term id="page" first /> 池**搶在需求之前回收**，讓 <Term id="page-fault" first /> 很少需要等待。
+- 盡可能久地**保留被回收的 page**，這樣猜錯的代價只是一次便宜的 <Term id="soft-page-fault" first />，而不是一次磁碟讀取。
+
+選取圖中的方塊，或用「問題」頁籤逐題導覽。內容描述的是 Linux 5.9 及之後（6.x/7.x）與 Windows 10 及之後的版本；細節會隨版本改變。
+
+## Linux：兩條串列加一個常駐程式
+
+Linux 把 page 放在**活躍**（active）與**非活躍**（inactive）串列。新 page（檔案 page，以及自 5.9 起的匿名 page）從非活躍串列開始，只有再次被參照才會移到活躍串列，所以只讀一次的檔案不會擠掉工作集。Linux 有三條水位線，high > low > min。空閒記憶體低於 **low 水位線**（watermark）時，核心執行緒 **kswapd** 會掃描非活躍串列的尾端，丟棄乾淨的 page、把匿名的 <Term id="dirty-page" first /> 寫到<Term id="swap-space" first />，檔案的 dirty page 則通常留給 flusher 執行緒處理；回收在超過 **high 水位線**時停止。若配置時已低於 **min 水位線**，配置的行程就要自己做直接回收。若什麼都釋放不了，OOM killer（out-of-memory killer，記憶體不足殺手）就會結束某個行程。
+
+匿名 page 與有對應檔案的 page 各有串列，並依節點與記憶體 cgroup 區分；自 6.1 起還有可選的多世代 LRU。「空閒」記憶體接近零是正常的：其餘的是隨時可以丟棄的 <Term id="page-cache" first />。
+
+## Windows：工作集與 page 串列
+
+每個 Windows 行程都有一個**工作集**（working set），也就是目前映射給它的 page。這和 <LessonLink id="thrashing" /> 中 Denning 定義的工作集（最近 Δ 次參照用到的 page）不完全相同：Windows 計入所有已映射的 page，不論最近有沒有用到。記憶體吃緊時，工作集管理員會**修剪**（trim）工作集。被修剪的 page 不會立刻寫到磁碟：乾淨的加入 **standby 串列**，髒的加入 **modified 串列**，由 modified page writer 成批寫出後再移到 standby。之後存取這兩條串列上的 page，只是便宜的 **soft page fault**。直接釋放的 page（例如行程結束時）進入**空閒**串列，優先權很低的執行緒再把空閒 page 轉成**已清零**的 page，讓需求填零（demand-zero）的錯誤很快完成（行程絕不能看到別的行程留下的舊資料）。standby page 不會被移到空閒串列：要等空閒與已清零串列都用完，才直接挪用最低優先權 standby 串列中最舊的 page。
+
+<Note kind="tip" title="動手試試">
+在 Windows 檢視中先選取 Standby 串列，再選取 Modified 串列，跟著箭頭看。兩者都能以 soft page fault 把 page 還給原本的行程；但記憶體不夠時，哪一條上的 page 可以直接挪用給別人，而不必先寫到磁碟？
+</Note>
+
+## 記憶體壓縮
+
+在 RAM 與磁碟之間，現代系統增加了一個中間層：RAM 內的**壓縮儲存區**（compressed store）。Linux 有 <strong>zswap</strong>（放在交換空間前面的壓縮快取）與 <strong>zram</strong>（當作交換空間用的壓縮 RAM 磁碟，沒有設定 writeback 裝置就沒有磁碟層）；Windows 10 及之後會把從工作集修剪下來的 modified page 壓縮進一個儲存區，而不是寫到 <Term id="page-file" first />；macOS 也有類似的壓縮器。壓縮效果好的 page 會被保留；壓不小的，zswap 在 6.17 以前直接送到磁碟上的交換空間（自 6.18 起以未壓縮形式留在池中，讓寫回維持 LRU 順序；關閉 writeback 時則拒收，page 留在 RAM），zram 則維持未壓縮。解壓縮只要微秒，只是一次 SSD（solid-state drive，固態硬碟）讀取的一小部分，遠比硬碟的 seek（尋軌）快。代價是 CPU 時間與儲存區本身占用的記憶體，所以在小型裝置與慢速儲存上最划算。
+
+## 共享 page 與承諾的記憶體
+
+要逐出一個 page，核心得先把它從所有映射它的 page table 中移除（共享函式庫的一個 page 可能被上百個行程映射），再讓每個可能快取舊轉換的 CPU 清掉 TLB（translation look-aside buffer，轉譯後備緩衝區）中的項目，也就是 TLB shootdown（見 <LessonLink id="tlb" />）。page table 只能從虛擬位址查到實體位址，不能反查，所以核心需要另一條回頭的路。Linux 維護**反向映射**（reverse map，rmap），從每個 page 連到映射它的記憶體區域。Windows 則讓每個實體 page 的資料庫項目指向一個 page-table entry（頁表項目，PTE）；共享的 page 指向的是 **prototype PTE**（原型 PTE），由這一個項目代表所有共享行程中的那個 page，等每個共享者的工作集都把它移出後，這個 page 才離開記憶體。
+
+兩個系統承諾記憶體的方式也不同。Linux 預設會 **overcommit**（過度承諾）：大型的 `malloc()` 通常會成功，即使當下沒有那麼多空閒記憶體，因為 page 要到第一次被存取時才配置；如果太多承諾同時到期，就由 OOM killer 收拾（設定 `vm.overcommit_memory = 2` 可改成嚴格計算）。Windows 則在私有記憶體提交時就把它記入**提交上限**（commit limit，大致是 RAM 加上 page file），放不下的配置當場失敗，不會等到之後才殺掉某個行程。
+
+## 這些實例告訴我們什麼
+
+你學過的演算法，FIFO（first in, first out，先進先出）、LRU、第二次機會、工作集與 page buffering，其實全都在，只是換了面貌：活躍／非活躍串列是兩層的第二次機會機制，修剪就是工作集管理，standby 與 modified 串列是 <LessonLink id="page-buffering">page buffering</LessonLink>，kswapd 則是背景空閒池。教科書的模擬讓你看見概念，真實的核心則展示了如何調校，讓每一次記憶體存取都很便宜。

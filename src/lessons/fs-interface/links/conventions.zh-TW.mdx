@@ -1,0 +1,4 @@
+- 目錄只模擬單層下的 8 個名稱欄位（`a` 至 `h`，最多 40 個動作）；每個新名稱（建立檔案、ln、ln -s、cp、mv）都自動取尚未使用的最低字母，inode 編號從 101 起算。
+- 展開符號連結最多走訪 8 層跳躍（超過即以 `loop`／`ELOOP` 中止），模擬不追蹤「有行程仍開啟該 inode」的開啟計數（詳見<LessonLink id="open-file-tables">開啟檔案表</LessonLink>），因此一旦 `links` 歸零便立即回收 inode。
+- **write** 代表 `open(path, O_CREAT | O_WRONLY)` 再 `write()`（如 `echo v2 > b`）：經由懸空的符號連結寫入時，會建立連結所指名稱的檔案，連結因此又能用了。不帶 `O_CREAT`，或是 `cat`，同樣的路徑會以 `ENOENT` 失敗；`O_NOFOLLOW` 不跟隨連結；Linux 的 `fs.protected_symlinks` 在有 sticky 位元、人人可寫的目錄（如 `/tmp`）中，若連結的擁有者既不是呼叫者、也不是目錄的擁有者，就拒絕跟隨。這正是與硬連結（hard link）相反之處：符號連結存的是路徑，之後在那個路徑出現的任何檔案，都是它會到達的檔案。
+- 符號連結本身也是一個檔案，有自己的 inode（類型 `S_IFLNK`，建立時連結數為 1；在 Linux 上，不加 `-L` 的 `ln` 可以替連結本身再取名稱）。舞台上省略這個 inode，直接把它存的路徑畫在目錄項目中，所以 inode 編號只算存放資料的檔案。在 ext4 上，短於 60 位元組的目標路徑直接存在連結的 inode 裡（稱為 *fast symlink*），不需要資料區塊。

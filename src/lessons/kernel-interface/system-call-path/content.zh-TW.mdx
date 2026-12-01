@@ -1,0 +1,31 @@
+## 從 printf 到核心
+
+大多數程式從不自己發出系統呼叫（system call）。它們呼叫函式庫（library）函式，而在更下層的某處，libc 才進入核心。讓我們在 x86-64 Linux 上跟著 `printf("hi\n")`。
+
+## 逐層走一遍
+
+1. **printf()** 是一個一般的 libc 函式。它把文字格式化到（使用者空間的）緩衝區（buffer），最後用 `write()` 寫出。
+2. **write()** 是一個小小的 **wrapper**（包裝函式）。它不是核心，而是使用者空間的程式碼，唯一的工作是讓系統呼叫看起來像個函式。
+3. **設定呼叫。** wrapper 把**系統呼叫編號**放在 `rax`（1 = `write`），參數放在 `rdi`、`rsi`、`rdx`（檔案描述子、緩衝區位址、長度）。
+4. **`syscall`。** 這條指令把返回位址存進 `rcx`、旗標存進 `r11`，切換到 ring 0，並跳到核心存放在機器專屬暫存器中的位址。模式切換與跳轉同時發生（<LessonLink id="dual-mode">雙模式運作</LessonLink>）。
+5. **核心進入點。** 組合語言的進入程式碼切換到 kernel stack（核心堆疊）並儲存暫存器，再呼叫 C 函式（`do_syscall_64`）檢查編號。
+6. **系統呼叫表（system call table）。** `rax` 用來從一張函式指標表中挑出處理常式；第 1 項是 `sys_write`。（Linux 6.9 起改用 `switch` 敘述分派，以避免間接呼叫，但概念上仍是一張表。）因為使用者只能提供一個*編號*，所以只能到達核心選定的處理常式。
+7. **處理常式**做真正的工作：這裡它找到開啟的檔案（<LessonLink id="open-file-tables">開啟檔案表</LessonLink>）、檢查使用者的緩衝區指標、複製資料（`copy_from_user`），並呼叫驅動程式。
+8. **返回。** 結果放進 `rax`；`sysret` 從 `rcx` 恢復 `rip` 並回到 ring 3。
+9. wrapper 檢查結果，並回傳給呼叫者。
+
+<Note kind="tip" title="動手試試">
+觀察暫存器面板：參數在 `syscall` 之前出現，`rcx`／`r11` 由 `syscall` 指令本身覆寫（存放返回位址與旗標），結果在返回途中取代 `rax`。再執行「失敗的寫入」（`write(99, …)` 以 `EBADF` 失敗）。
+</Note>
+
+## 錯誤
+
+核心以回傳**負的錯誤編號**來回報失敗（`-EBADF` = −9）。libc 的 wrapper 把落在 −4095…−1 的任何值轉成 C 的慣例：回傳 **−1** 並設定執行緒區域的 **`errno`**。用 `perror()` 或 `strerror(errno)` 來讀它。因為核心從不信任使用者的參數，錯誤的指標與描述子只會產生錯誤，而不會讓系統當掉（`EFAULT`、`EBADF`）。
+
+## 成本
+
+一次系統呼叫比切換到另一個行程便宜得多，卻比一次函式呼叫貴得多。核心被映射在每個行程位址空間的頂端，並以 page table（頁表）的使用者／管理者位元（user/supervisor bit）保護，所以進入核心通常不必切換 page table：模式切換、暫存器的儲存與恢復，以及各種檢查，成本約在數百奈秒的量級（大約 100–300 ns）。安全緩解措施會讓它更貴。Meltdown 攻擊（2018 年）之後，Linux 4.15 加入了核心 page table 隔離（kernel page-table isolation，KPTI）：使用者模式改用幾乎不映射核心的 page table，所以每次進出核心反而都要切換 page table（不受影響的 CPU 上則不啟用）。針對 Spectre 與後來其他推測執行（speculative execution）攻擊的緩解措施，還會在進出核心時加上屏障或清除緩衝區。這就是為什麼函式庫會**批次處理**：`printf` 會先累積很多字元，才呼叫一次 `write()`（見<LessonLink id="api-vs-syscall">API 與系統呼叫</LessonLink>）。
+
+## 實際系統
+
+其他架構使用不同的指令與暫存器（ARM 的 `svc`、RISC-V 的 `ecall`、32 位元 x86 較舊的 `int 0x80` 與 `sysenter`）；*編號*也因架構而異。Windows 應用程式呼叫 `kernel32`／`ntdll` 的函式，由 `ntdll` 執行 `syscall` 指令（GUI 相關的呼叫則由 `win32u.dll` 發出）。Linux 還提供 **vDSO**（virtual dynamic shared object，虛擬動態共享物件），這是核心映射進來的一個小型使用者空間函式庫，使 `gettimeofday()` 這類無害的呼叫完全不必進入核心。暫存器之外的參數如何傳遞，是下一課的主題（<LessonLink id="syscall-parameters">參數傳遞</LessonLink>）。

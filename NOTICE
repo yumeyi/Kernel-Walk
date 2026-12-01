@@ -1,0 +1,45 @@
+Kernel Walk
+Copyright (c) 2026 yumeyi and Kernel Walk contributors
+
+This repository is distributed under two licenses.
+
+Source code
+-----------
+Licensed under the MIT License; see LICENSE. This covers the website source
+code, simulation engines, teaching code snippets (src/lessons/**/code.ts),
+and all other files not listed under Educational content below.
+
+Educational content
+-------------------
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0);
+see LICENSE-CONTENT. This covers:
+
+- lesson prose and conventions (src/lessons/**/content.*.mdx, conventions.*.mdx)
+- quiz questions (src/lessons/**/quiz.ts)
+- lesson strings (src/lessons/**/strings.ts)
+- explorer models (src/lessons/**/model.ts)
+- lesson metadata and presets (src/lessons/**/meta.ts, presets.ts)
+- System in Motion strings (src/system/strings.ts,
+  src/system/scenarios/*.strings.ts)
+- glossary entries and definitions (src/i18n/glossary.ts)
+- documentation (docs/)
+- original artwork (public/og-image.png, rendered by scripts/og-image.mjs;
+  public/favicon.svg)
+
+When reusing this content, credit "Kernel Walk" and link to
+https://github.com/yumeyi/Kernel-Walk.
+
+Third-party components
+----------------------
+Runtime dependencies bundled in the built site remain under their MIT
+licenses, as do the build-tool code copied into it (Tailwind CSS base
+styles, Vite's module-preload helpers), and the self-hosted variable fonts
+(Inter, JetBrains Mono, Noto Sans TC) remain under the SIL Open Font License
+1.1. Full notices are
+emitted as THIRD_PARTY_LICENSES.txt in the production build.
+
+Trademarks
+----------
+All product names, operating systems, and trademarks mentioned in the
+educational content belong to their respective owners and are used for
+identification and educational reference only.

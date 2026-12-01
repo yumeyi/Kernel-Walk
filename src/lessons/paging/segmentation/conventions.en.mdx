@@ -1,0 +1,4 @@
+- Physical memory is fixed at 8 KiB (addresses 0 to 8191). The simulator keeps every segment inside it (base + limit ≤ 8192), because the hardware does not check this: it is the OS’s job when it fills the table.
+- Each process may have 0 to 8 segments. A process with 0 segments traps on every access.
+- The limit is at least 1 byte. Two segments of a process may overlap if you edit them so; real systems avoid it.
+- Permission bits are left out here; see page protection for how they work.

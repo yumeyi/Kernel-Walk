@@ -1,0 +1,31 @@
+## 兩種溝通方式
+
+行程之間是隔離的（<LessonLink id="address-spaces">位址空間與 MMU</LessonLink>），但它們常常需要合作。IPC（interprocess communication，行程間通訊）有兩種基本模型：**共享記憶體**（shared memory，兩個行程存取同一塊記憶體區域），以及**訊息傳遞**（message passing，透過核心交換訊息；見<LessonLink id="message-passing">訊息傳遞</LessonLink>）。
+
+## 共享記憶體
+
+一般情況下，作業系統不允許一個行程碰另一個行程的記憶體。使用共享記憶體時，兩個以上的行程請核心**把同一批 <Term id="frame" first />映射到各自的位址空間**（address space）。之後，一個行程的寫入就是另一個行程的讀取，**每個訊息都不需要系統呼叫**（system call），所以它是最快的 IPC。核心只參與設定階段（見「POSIX 共享記憶體」頁籤：`shm_open`、`ftruncate`、`mmap(MAP_SHARED)`）。
+
+作業系統「不會」給你的是任何**結構或保護**：行程必須事先約定好資料的排列，並自己**同步**，才不會讀到寫了一半的資料，或互相覆蓋（<LessonLink id="race-condition">競爭條件</LessonLink>）。
+
+## 生產者—消費者環狀緩衝區
+
+經典的模式是：一個建立項目的**生產者**，與一個使用項目的**消費者**，以共享的**有限緩衝區**相連。用兩個索引的環狀陣列就很合適：
+
+- `in`：下一個空位，只由生產者推進；
+- `out`：下一個有資料的位置，只由消費者推進；
+- 兩者都以 `% B` 繞回。
+
+空的定義是 `in == out`。要讓緩衝區是「滿」的，生產者不能讓 `in` 追上 `out`，否則滿會看起來像空。所以判斷式是 `(in + 1) % B == out`，而且**總是留一個位置不用：B 個位置的緩衝區最多放 B − 1 個項目**。在模擬器中把緩衝區填滿就能看到。加上共享的 `count` 變數可以讓 B 個位置都能用，但 count 現在由**兩邊**寫入，需要原子（atomic）更新。
+
+<Note kind="tip" title="動手試試">
+載入「繞過陣列的尾端」，看 `in` 與 `out` 繞著圓圈跑，而項目保持順序。再載入「有計數器時全部 B 個位置都能用」，看多出來的那個位置。
+</Note>
+
+## 實際上的同步
+
+只有一個生產者與一個消費者時，每個索引都**只有一個寫入者**，只要 store（儲存）的順序正確，這個方案不用鎖就能正確：先寫入項目，*再*公佈新的 `in`；看到新的 `in` 之後，*才*讀取項目，也就是 **release／acquire** 順序（<LessonLink id="memory-barriers">記憶體模型與記憶體屏障</LessonLink>）。「程式碼」頁籤使用 C11 原子操作（atomic operation）。有多個生產者或消費者，或希望緩衝區滿或空時阻塞（block）而不是自旋，就要用號誌（semaphore）或條件變數（<LessonLink id="bounded-buffer">有限緩衝區問題</LessonLink>）。
+
+## 實際系統
+
+共享記憶體是許多高速系統的基礎：X Window 與 Wayland 的用戶端與合成器共用像素緩衝區，資料庫在各工作行程之間共用緩衝池，對共同檔案做 `mmap` 就是在檔案系統（file system）中有名稱的共享記憶體（<LessonLink id="memory-mapped-files">記憶體映射檔案</LessonLink>）。無鎖的單生產者、單消費者（SPSC）環狀緩衝區是網路驅動程式與記錄函式庫（library）的標準構件，例如網路卡的 descriptor ring（描述子環）與 `io_uring`。

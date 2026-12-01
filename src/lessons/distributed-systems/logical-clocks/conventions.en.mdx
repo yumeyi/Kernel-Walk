@@ -1,0 +1,3 @@
+- Events are listed in real-time order only for drawing; the clocks use only the messages. Up to 4 processes and 16 events.
+- A send increments the clock before stamping; a receive uses max + 1.
+- The final step lists the total order by (*L*, process id), and counts concurrent pairs from the vector clocks.

@@ -1,0 +1,12 @@
+Textbooks differ in small details, so here are the exact rules:
+
+- Time is discrete; each step is one time unit. <Term id="burst-time" cap />s are whole numbers.
+- Ties go to the earlier <Term id="arrival-time" />, then to the lower process number. A tie never preempts: a waiting process must be strictly better than the running one to take its CPU.
+- In RR/MLQ/MLFQ, a process arriving at time *t* is queued **before** a process whose quantum expires at *t*.
+- In RR (round robin) and MLQ (multilevel queue), if a quantum expires and no other process is ready, the current process simply continues. In MLFQ (multilevel feedback queue) an expired quantum always demotes the process one level and requeues it, even if it is then picked again at once.
+- MLQ has two queues, chosen per process in the **Queue** column: Q0 (foreground) is round robin with the **Time quantum**, Q1 (background) is FCFS (first-come, first-served). Q1 runs only when Q0 is empty, and a process arriving in Q0 preempts a running Q1 process.
+- MLFQ has three queues: Q0 and Q1 are round robin with their own quanta (**Q0 quantum**, **Q1 quantum**), Q2 is FCFS. New processes start in Q0. There is no periodic priority boost. Each process here is one CPU burst with no I/O, so it leaves a level only by using up its quantum.
+- Aging (priority algorithms only): every time unit a process spends waiting in the ready queue adds 1 to its waiting count; each time the count reaches the **Aging interval**, its priority number drops by 1 (not below 0) and the count restarts. The count is not reset when the process runs. Aging is applied at the start of a time unit, before preemption and dispatch, so a process raised at *t* can preempt at *t*.
+- In MLQ/MLFQ, a process preempted by a higher queue returns to the **head** of its own queue and keeps the rest of its quantum.
+- Context-switch cost is charged whenever the CPU moves to a *different* process. An arrival during a switch, or a process raised by aging during it, does not interrupt it; in a preemptive policy it is checked when the switch completes and can preempt the process just switched in before that process runs, and the same holds for a process that arrives or is raised by aging at the moment the switch completes.
+- Each process is a single CPU burst (no I/O), as in the classic textbook exercises.

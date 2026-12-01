@@ -1,0 +1,5 @@
+- 一個生產者 P（兩回合）與兩個消費者 C1、C2（各一個項目）共用一個單格緩衝區；不變條件是 `count` 保持在 0 到 1 之間。
+- <Term id="mutex" first />解鎖時，只讓佇列中的第一個執行緒*重試*，並不直接把鎖交給它，所以新到的執行緒可能先搶到（barging），與真實的互斥鎖相同。
+- `wait` 前會先做等待測試（例如 `count == 0`）：測試為假時，執行緒不睡眠，直接繼續。
+- Hoare 版本中，signal 發出者在 *urgent queue*（急迫佇列）上等待，monitor（監視器）一釋放就繼續。
+- Java 的 `synchronized` 搭配 `wait/notify`，以及 pthread 函式，對應的是 Mesa 版本。

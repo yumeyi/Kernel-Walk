@@ -1,0 +1,4 @@
+- Each thread repeats: lock the first lock, try the second, and on failure release the first, back off, start over. One step per tick; both threads act in the same tick based on the state at its start.
+- If both want the same free lock at the same tick, T1 wins.
+- Fixed back-off is 1 tick; random back-off draws 0–3 ticks from a seeded generator (the same seed always gives the same run); asymmetric back-off is 1 tick for T1 and 2 ticks for T2.
+- The simulation stops when both threads are done, after 40 ticks, or — with fixed or asymmetric back-off only — when the same situation reappears, which proves it would repeat forever. With random back-off a repeated situation proves nothing (the next draws differ), so the run continues; a few seeds (about 3 in 1,000) are still not done at the 40-tick cap, and the banner says the run was cut off.

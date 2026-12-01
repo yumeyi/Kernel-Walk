@@ -1,0 +1,5 @@
+- Positions are cylinders 0 … *N* − 1. A request at the head’s own cylinder costs 0.
+- **SSTF** (shortest seek time first) breaks ties toward the lower cylinder.
+- For the SCAN family the initial direction is an input. A request exactly at the head’s cylinder is served first.
+- Circular algorithms count the **return trip** in the total (it is physical head movement, even if it is a single fast seek) and also report the total *without* it.
+- Only seek distance is modeled. Rotational latency, which a real scheduler can also exploit, is ignored.

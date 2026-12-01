@@ -1,0 +1,3 @@
+- 模型使用 Intel VMX（Virtual Machine Extensions，虛擬機器延伸指令）的術語；AMD 的 SVM（Secure Virtual Machine，安全虛擬機器）與 Arm 的 EL2（exception level 2，例外層級 2）與此類似：AMD 的 VMCB（virtual machine control block，虛擬機器控制區塊）扮演相同的角色，第二層的表則稱為「nested page tables」與「stage 2」。
+- 只顯示一個客體 vCPU（virtual CPU，虛擬 CPU）與一個 <Term id="page" first />；真實的 VM exit（VM：virtual machine，虛擬機器）每個 vCPU 每秒會發生數千次。
+- 走訪次數算的是沒有 paging-structure cache（分頁結構快取）時的最壞情況。

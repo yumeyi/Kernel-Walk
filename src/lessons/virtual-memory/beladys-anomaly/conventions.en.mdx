@@ -1,0 +1,4 @@
+- The simulator uses pure replacement of pages in a fixed number of frames; no write-back or reference bits are involved. Frames are 1 to 8, the reference string at most 40 pages.
+- OPT breaks ties between pages that are never used again by page number (it evicts the larger). One fixed total order is what makes OPT a stack algorithm; an arbitrary tie-break could show differences in pages that are never used again, never in the fault count. The Page Replacement simulator breaks such ties by frame position, so its memory contents can differ from this lesson’s for OPT while the fault counts agree.
+- The search and the experiment use random strings from a seeded generator (length 40, 10 pages, 1–8 frames), so results are reproducible.
+- The engine is cross-checked against the Page Replacement simulator: same fault counts for FIFO (first in, first out), LRU (least recently used) and OPT.

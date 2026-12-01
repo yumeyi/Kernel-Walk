@@ -1,0 +1,33 @@
+## 為什麼需要 monitor
+
+號誌（semaphore）很強大，卻也容易誤用：漏掉一個 `wait`，或是把兩個呼叫寫反，程式就會悄悄出錯。**monitor**（監視器，Hoare 與 Brinch Hansen，1970 年代）把共用資料與對它的操作包在一起，並保證**同一時間只有一個執行緒在 monitor 內活動**。互斥（mutual exclusion）由編譯器或函式庫（library）提供，程式設計者只需專心處理*條件*。
+
+只有互斥還不夠。消費者發現緩衝區（buffer）是空的，必須等到生產者放入項目，但它不能握著 monitor 的鎖睡覺，否則生產者就永遠進不來。monitor 為此提供了**條件變數**（condition variable）。
+
+## 條件變數
+
+條件變數有一個睡眠執行緒的佇列與兩個主要操作，都必須在持有 monitor<Term id="mutex" first />時使用：
+
+- **wait(cv, m)**：以原子（atomic）方式釋放 `m` 並在 `cv` 上睡眠；被喚醒後，先重新取得 `m` 才返回。
+- **signal(cv)**：如果有睡眠者，就喚醒一個。**broadcast(cv)** 則全部喚醒。
+
+與號誌不同，條件變數**沒有記憶**：在沒有人等待時送出的 signal 會遺失。這就是為什麼等待的條件要放在普通的共用變數（這裡是 `count`）中，並在持有互斥鎖時檢查。
+
+## Mesa 與 Hoare
+
+`signal` 之後立刻發生什麼事？有兩種答案：
+
+- **Hoare 語意**：被喚醒的執行緒*立刻*執行，發出 signal 的執行緒則等待。被喚醒的執行緒執行時，條件保證成立，所以 `if` 就夠了。它需要額外的 context switch（內容切換），而且很難實作。
+- **Mesa 語意**：發出 signal 的執行緒繼續執行，被喚醒的執行緒只是變成*就緒*，必須重新競爭互斥鎖。等它執行時，別的執行緒可能已經改變了狀態，所以它**必須重新檢查**條件：`while (!condition) wait(...)`。POSIX 執行緒、Java、C# 與 Go 都採用 Mesa 語意；POSIX 與 Java 還明文允許*假喚醒*（spurious wake-up，沒有人 signal 也醒來），這使 `while` 更加必要。
+
+依序執行三個範例。*Mesa 搭配 `if`*：C1 睡眠，P 放入項目並發出 signal，但 C2 在 C1 重新取得互斥鎖之前溜進 monitor、拿走了項目；C1 接著不檢查就繼續，拿走一個不存在的項目（count 變成 −1）。*Mesa 搭配 `while`*：同樣的排程，但 C1 重新檢查、發現格子是空的，又回去睡。*Hoare*：C1 立刻取得 monitor，C2 就無法插手。
+
+「**驗證器**」頁籤在每一種交錯下都確認了這一點：Mesa 搭配 `while` 與 Hoare 搭配 `if` 是正確的，Mesa 搭配 `if` 則不是。
+
+<Note kind="tip" title="動手試試">
+載入「Mesa 搭配 `if`」並逐步執行，再按七次「復原」，讓 C1 先於 C2 執行：有什麼不同？接著開啟「Mesa，if（錯誤）」的驗證器，按「顯示會破壞它的排程」。
+</Note>
+
+## 實際系統
+
+在 C 中，monitor 要用 `pthread_mutex_t` 與 `pthread_cond_t`（`pthread_cond_wait`、`pthread_cond_signal`、`pthread_cond_broadcast`）自己組出來。Java 讓每個物件都有 monitor（`synchronized`、`wait()`、`notify()`、`notifyAll()`），而 `java.util.concurrent.locks.Condition` 則讓一把鎖可以有多個條件。Python 有 `threading.Condition`，Go 有 `sync.Cond`，Rust 有 `std::sync::Condvar`，全都是 Mesa 語意。阻塞（blocking）佇列等較高階的工具則把這個迴圈整個藏起來。在 Linux 核心中，同樣的模式以等待佇列（wait queue）出現（`wait_event` 會在迴圈中重新檢查條件）。

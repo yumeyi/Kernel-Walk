@@ -1,0 +1,2 @@
+- The default-action scenario runs `busyloop.c`; the other three run the same `sigdemo.c`. Each of those three shows only its own part of one run: installing the handlers and the SIGKILL attempt, blocking SIGUSR1, or the `pause()` loop and Ctrl-C. The terminal shows only the output of that part, not everything `sigdemo.c` prints before it.
+- Signal numbers are those of Linux on x86-64.

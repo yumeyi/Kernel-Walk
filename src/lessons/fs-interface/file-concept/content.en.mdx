@@ -1,0 +1,35 @@
+## A file is a named, persistent container
+
+A **<Term id="file" />** is the operating system’s unit of long-term storage: a named collection of related information that survives after the program, and even the machine, stops. The OS hides the details of disks and SSDs (solid-state drives) and offers one abstraction — a file you can create, open, read, write, seek in, truncate and delete — whatever device sits underneath.
+
+## What a file is made of
+
+Every file has two parts that the system keeps apart:
+
+- the **content** — the bytes (or, for a directory or a symbolic link, a small table or a path), and
+- its **<Term id="file-attribute">attributes</Term>** — the metadata that describes it: type, size, permissions, owner, timestamps, link count and where the data lives.
+
+On UNIX-style systems the attributes are stored in an **inode**, and `stat()` copies them into a `struct stat` for you. One attribute is conspicuously missing from the inode: the **name**. Names live in <Term id="directory">directories</Term>, which are just tables of (name, inode number) pairs. That split is why a file can have several names, why renaming is cheap, and why the file’s identity is its inode number — not its path.
+
+<Note kind="tip" title="Try this">
+Select **Name** and then **Type** for the regular file: one is in the directory entry, the other in the inode. **Inode** itself is the link between them: the number that the directory entry stores to find the inode. Then pick the **Questions** tab and ask what changes when a file is renamed.
+</Note>
+
+## Types and internal structure
+
+The kernel distinguishes a handful of **file types**: regular files, directories, symbolic links, block and character devices, named pipes, or FIFOs (first in, first out), and sockets. The type is recorded in the inode and tested with macros such as `S_ISREG()`; the extension in the name is only a convention for people and applications (a `.exe` or `.txt` suffix does not change what the kernel does).
+
+Inside a regular file, UNIX imposes **no structure**: a file is a sequence of bytes, and the application decides whether those bytes are text, an image or a database. This keeps the kernel simple and lets every program use the same system calls. Other systems (historically some mainframe file systems) know about records and keys; those ideas reappear in <LessonLink id="access-methods">Access Methods</LessonLink>.
+
+Two attributes deserve care:
+
+- **Size vs. allocation.** `st_size` is the logical length; `st_blocks` is what is allocated. Block rounding makes allocation larger, while a <Term id="sparse-file" /> with holes can have a huge size and few blocks.
+- **Timestamps.** `mtime` changes when the content changes, `ctime` when the inode changes (permissions, links, …), `atime` when the file is read — and many systems relax `atime` updates so reading does not cause writes.
+
+## Operations and the next steps
+
+The operations a file system must support follow from the abstraction: create, delete, open, close, read, write, seek and truncate, plus getting and setting attributes. Each program works with an open file through a descriptor; how the kernel tracks open files is the subject of <LessonLink id="open-file-tables">Open-File Tables</LessonLink>. Several names for one file are covered in <LessonLink id="links">Links</LessonLink>, and the permission bits in <LessonLink id="file-permissions">Permissions and ACLs</LessonLink>.
+
+## On real systems
+
+The listing above matches Linux `stat(2)` and POSIX `<sys/stat.h>`. Windows (NTFS) keeps similar attributes in its master file table but also treats the name as an attribute of the file record, and macOS adds creation time (`st_birthtime`). Linux 4.11 and later can report creation time through `statx()`, but not every file system records it, so treat it as optional.

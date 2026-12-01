@@ -1,0 +1,4 @@
+- There are 3 to 6 processes, P1 … P*n*. In the mutual-exclusion scenarios P2 and P3 ask for the section; the first request in Ricart–Agrawala has timestamp 3 and the second 5.
+- No messages are lost and no process fails during the algorithms (only the coordinator’s crash starts the bully election).
+- Counted as one message each: REQUEST, GRANT, RELEASE, OK, TOKEN, ELECTION, COORDINATOR.
+- Token ring: the token stays with its holder until someone needs it (it does not circulate continuously). The holder is assumed to know who is waiting, so the request messages that would carry this news around the ring are not shown or counted; the counts are token passes only.

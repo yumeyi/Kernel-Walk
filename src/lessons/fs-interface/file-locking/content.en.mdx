@@ -1,0 +1,30 @@
+## Why files need locks
+
+Two programs that update the same file at the same time can interleave their reads and writes and leave it inconsistent — the file-system version of a <LessonLink id="race-condition">race condition</LessonLink>. **File locking** lets a process claim a file (or a byte range of it) before touching it.
+
+There are two kinds of lock, mirroring the readers and writers of <LessonLink id="readers-writers">Readers–Writers</LessonLink>:
+
+- a **shared lock** (read lock): any number of processes can hold it together, because reading does not change the data;
+- an **exclusive lock** (write lock): only one holder, and no shared locks at the same time.
+
+If a request conflicts, the process either **blocks** until the lock can be granted (`flock(fd, LOCK_EX)`) or fails immediately (`LOCK_NB`, error `EWOULDBLOCK`). In the demo, blocked requests queue in arrival order and are granted from the head of the queue: a waiter is granted only when it and everyone ahead of it no longer conflict, so a compatible shared request can still wait behind a queued exclusive one (Linux `flock` differs: it wakes every waiter to retry, so that shared request would get its lock). A *new* request, by contrast, is checked only against the current holders, not against the queue: a shared request that arrives while readers hold the file is granted at once, even with a writer waiting. The one exception is a process converting its shared lock to an exclusive one: with no other holder the conversion succeeds at once, even if others are queued ahead (Linux `flock` behaves the same way).
+
+## Advisory vs. mandatory
+
+- With **advisory locking** (what `flock()` and `fcntl()` locks give you on UNIX), the kernel only keeps the lock table. Nothing stops a process that simply calls `write()` without asking. Locks work if — and only if — every program follows the protocol.
+- With **mandatory locking**, the kernel itself checks the lock table on every `read()` and `write()` and blocks or refuses conflicting access, even from unaware programs (on Linux, before 5.15 removed the feature, the call waited, or failed with `EAGAIN` under `O_NONBLOCK`; the demo always refuses). That protects data from careless programs but costs a check on every access and can make a stuck lock holder block everyone else.
+
+<Note kind="tip" title="Try this">
+Load **Advisory: a process that skips locking tears the file**, step through it, then load **Mandatory** and compare the narration of the third step.
+</Note>
+
+## Details that bite
+
+- **Lock upgrades.** Going from shared to exclusive by releasing and re-acquiring is not atomic: someone else may slip in between. Waiting for the upgrade while keeping the shared lock can deadlock when two processes do it at once (a textbook case of hold-and-wait plus circular wait: see <LessonLink id="deadlock-conditions">Deadlock Conditions</LessonLink>). On Linux, a blocking POSIX `fcntl()` request (`F_SETLKW`) that would close such a cycle fails at once with `EDEADLK` instead (the check is bounded and skips open-file-description locks; `flock()` locks get no deadlock detection at all).
+- **Starvation.** A steady stream of readers can starve a writer if new shared locks are always granted while a writer waits. The demo, like Linux, grants a new shared request whenever it is compatible with the current holders, even while a writer waits.
+- **Lock lifetime.** `flock()` locks belong to the open-file-table entry (<LessonLink id="open-file-tables">Open-File Tables</LessonLink>) and disappear when its last descriptor closes — so a `fork()`ed child shares the lock. POSIX `fcntl()` record locks belong to the process instead and are dropped when the process closes *any* descriptor for that file.
+- **Granularity.** `fcntl()` can lock a byte range (a database row), `flock()` locks the whole file.
+
+## On real systems
+
+Linux supports `flock()`, POSIX `fcntl(F_SETLK/F_SETLKW)` and, since 3.15, open-file-description locks (`F_OFD_SETLK`) that fix the per-process surprises above. Mandatory locking (the `mand` mount option plus setgid-without-group-execute bit) was deprecated for being unreliable and was **removed in Linux 5.15**. Windows file handles carry share modes (`FILE_SHARE_READ`/`WRITE`) that are enforced by the system, and `LockFileEx()` locks are mandatory for other handles. NFS locking is covered with distributed file systems.

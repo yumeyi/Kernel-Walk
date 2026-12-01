@@ -1,0 +1,29 @@
+## A process is always in some state
+
+A <Term id="process" /> is not always running. Most of the time it is waiting — for the CPU, for a disk, for a key press. The OS records what each process is doing as its **state**, and the scheduler and the I/O system move processes between states in response to events. Try it: choose a process, trigger events and watch the board. Legal moves are accepted; illegal ones are **refused with an explanation**.
+
+## The five basic states
+
+- **New** — being created (the resources are being set up).
+- **Ready** — in memory and able to run, waiting for a CPU.
+- **Running** — its instructions are being executed on a CPU. With one CPU at most one process is running.
+- **Waiting** (blocked) — cannot proceed until an event happens: an I/O completion, a lock, a signal.
+- **Terminated** — finished; the OS is cleaning up.
+
+Transitions: **admit** (new → ready), **dispatch** (ready → running), **interrupt** (running → ready; the time slice ended or a higher-priority process arrived), **I/O or event wait** (running → waiting), **I/O or event completion** (waiting → ready), **exit** (running → terminated). Notice that a process leaves *waiting* for *ready* (or, if swapped out, for blocked-suspended) — never straight to running — and that it can only start waiting from *running*, because only a running process executes the instruction that asks.
+
+## Suspended states
+
+When memory runs short the OS may **swap out** a whole process to disk (<LessonLink id="swapping">Swapping</LessonLink>). It still exists but has no frames, which gives two more states: **ready-suspended** (it would be ready if it were in memory) and **blocked-suspended** (it is also waiting for an event). I/O can complete while a process is swapped out (blocked-suspended → ready-suspended), and **swap in** brings it back. This is the **medium-term scheduler**’s job (<LessonLink id="scheduling-queues">Scheduling Queues</LessonLink>).
+
+<Note kind="tip" title="Try this">
+Load **Illegal moves are refused** and read each refusal. Then load **Swapping out a waiting process** and follow the same process through blocked-suspended and ready-suspended.
+</Note>
+
+## Why a state machine?
+
+Writing the rules as a state machine makes the OS’s behavior predictable: the **process control block** records the state (<LessonLink id="context-switch">Context Switch</LessonLink>), the scheduler looks only at *ready* processes (<LessonLink id="cpu-scheduler">CPU Scheduling</LessonLink>), and each queue (ready queue, device queues) holds the processes in one state (<LessonLink id="scheduling-queues">Scheduling Queues</LessonLink>).
+
+## On real systems
+
+Linux shows the state in `ps` and `/proc/PID/status`: `R` running or runnable (Linux does not distinguish them — one “running” state covers on-CPU and ready), `S` interruptible sleep (waiting; a signal can wake it), `D` uninterruptible sleep (usually disk I/O), `T` stopped, `Z` zombie (terminated, waiting for the parent to collect the exit status — <LessonLink id="process-lifecycle">Process Creation and Termination</LessonLink>). Threads (tasks) have these states, not whole processes.

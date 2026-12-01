@@ -1,0 +1,27 @@
+## 問題
+
+使用 <Term id="demand-paging" /> 時，<Term id="page" first /> 在被用到時才載入記憶體。發生 <Term id="page-fault" /> 而又沒有 free frame 時，作業系統必須選出一個**犧牲者**（victim）page，如果它被修改過就先寫回（write-back），再重用它的 <Term id="frame" first />。<strong><Term id="page-replacement" first />演算法</strong>就是決定犧牲者是誰。選得好，接下來的參照都會命中；選得差，就會把馬上要用的 page 逐出，再引起另一次錯誤，每次都要花上數毫秒（見 <LessonLink id="paging-performance">Demand paging 的效能</LessonLink>）。
+
+輸入是**參照字串**（reference string）：程式依序存取的 page number。目標是在固定 frame 數下盡量減少錯誤。模擬器會顯示每次參照後各 frame 的內容，並標出錯誤。
+
+## 演算法
+
+| 演算法 | 犧牲者 | 說明 |
+|---|---|---|
+| **FIFO**（first in, first out，先進先出） | 在記憶體中待最久的 page | 實作很簡單；可能逐出常用的 page；有 Belady 異常 |
+| **OPT**（optimal，最佳） | 下次使用時間最遠的 page | 可證明錯誤最少，但需要知道未來，只用作衡量標準 |
+| **LRU**（least recently used，最近最少使用） | 最久沒被使用的 page | 是 OPT 的良好近似，因為過去能預測未來（<Term id="locality" />）；要精確追蹤需要硬體支援 |
+| **Clock**（第二次機會） | 依 FIFO 順序，但參照位元為 1 的 page 會被清為 0 並跳過 | 便宜的 LRU 近似，多數真實核心採用 |
+| **增強型第二次機會**（enhanced second chance） | （參照，修改）類別最低者：(0,0) < (0,1) < (1,0) < (1,1) | 同時優先選不需寫回的 page |
+| **額外參照位元（aging）** | 8 位元歷史最小者；計時器把各 page 的參照位元移入歷史 | 以計時器的解析度近似 LRU |
+| **LFU / MFU**（LFU：least frequently used，最不常使用；MFU：most frequently used，最常使用） | 這次載入以來參照次數最少／最多的 page | 計數式規則；因為忽略「最近性」而少被使用 |
+
+**LRU 的硬體與軟體實作**。精確的 LRU 需要計數器（每個 page 一個時間戳記）或 stack（每次參照就把 page 移到頂端），而且*每次*記憶體參照都要更新，沒有硬體協助就太慢。因此系統改用 MMU（memory-management unit，記憶體管理單元）在每次存取時設定的參照位元來近似。
+
+<Note kind="tip" title="動手試試">
+載入 Belady 字串並選 FIFO，再到「輸入」頁籤把 frame 數由 3 改成 4，比較錯誤次數。下一課 <LessonLink id="beladys-anomaly" />會解釋為什麼會這樣，以及哪些策略不受影響。接著換成 LRU 與 OPT。最後試試迴圈範例：迴圈走訪 4 個 page 卻只有 3 個 frame 時，LRU 與 FIFO *每次*參照都出錯，OPT 則好得多。
+</Note>
+
+## 實際系統
+
+真實的核心都是近似 LRU。Linux 在每個 NUMA（non-uniform memory access，非均勻記憶體存取）節點與記憶體 cgroup 維護*活躍*與*非活躍*串列（active／inactive list；4.8 之前是每個記憶體區域）：page 再次被參照就升級，最舊的非活躍 page 被回收，精神上類似第二次機會。較新的核心（自 6.1）還提供多世代 LRU（MGLRU）選項，保留多個世代的 page。Windows 使用工作集（working set）並搭配類似 clock 的演算法，macOS 也採用類似的活躍／非活躍機制。它們都依賴 <Term id="page-table-entry" first /> 中由硬體設定的參照（accessed）位元與修改（dirty）位元。

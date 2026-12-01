@@ -1,0 +1,3 @@
+- One physical core hosts two hardware threads (`H0` and `H1`), each executing 4–10 operations (`C` for compute in 1 cycle, `M` for memory load triggering a 2–6 cycle stall starting on the following cycle); trace length is capped at 120 cycles.
+- When `H0` and `H1` both stall on `M`, their memory wait intervals can overlap.
+- All four modes share the same instruction streams: `single` completes `H0` before starting `H1`; `coarse` switches only when the active thread stalls or finishes while the other is ready, paying 1–3 pipeline-flush cycles; `fine` alternates turns every cycle at zero flush cost; `smt` provides two issue slots per cycle for dual-issue when both threads are ready.

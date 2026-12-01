@@ -1,0 +1,33 @@
+## 共用佇列與每核佇列
+
+當電腦擁有多顆 CPU 核心時，最直覺的設計是將所有就緒任務放進**單一共用就緒佇列**（SQMS）。這麼做雖然天然平衡，卻有兩大問題：所有 CPU 核心每次派工都得搶同一個佇列鎖，而且任務容易在 CPU 核心間來回跳動，使剛預熱的 L1/L2 快取資料作廢（見<LessonLink id="multiprocessor-architecture">多處理器架構與快取一致性</LessonLink>）。
+
+因此現代作業系統普遍改為**每顆 CPU 核心各自維護一條就緒佇列**（MQMS）。各 CPU 核心本地派工不互相卡鎖，任務也能留在同一 CPU 核心反覆命中既有的 cache line（快取行）。
+
+## 處理器親和性與負載平衡
+
+盡量讓任務留在原本執行 CPU 核心以保留快取熱度，稱為<Term id="processor-affinity" first />：
+
+- **軟親和性**：排程器（scheduler）偏好將任務放回上次執行的 CPU 核心，但 CPU 核心負載明顯失衡時仍允許遷移。
+- **硬親和性**：使用者或核心指定嚴格的 CPU 遮罩（如 Linux 的 `sched_setaffinity()`），即使其他 CPU 核心閒置也不能違規遷移。
+
+每核佇列雖能減少跨核遷移，卻可能出現「一核積壓、另一核閒著」的不均現象。<Term id="load-balancing" first />主要有兩種手段：
+- **拉取式（pull）**：自己佇列已空的 CPU 核心，主動把較忙 CPU 核心佇列中仍在等待的任務搬過來執行。
+- **推送式（push）**：週期性檢查各核負載，由較忙的 CPU 核心把任務推給較空閒的 CPU 核心。
+
+## NUMA 感知排程
+
+在<Term id="numa" first />系統中，每個處理器插槽各自連接快速的**本地記憶體**，而存取其他插槽的記憶體則必須走互連匯流排（<LessonLink id="multiprocessor-architecture">多處理器架構與快取一致性</LessonLink>）。若排程器把任務放在遠離其記憶體 <Term id="page" first />所在的節點，頻繁跨節點存取會導致停頓。NUMA 感知排程器會優先將任務排回其「家節點」，或搭配遷移 page。
+
+## 異質多處理器（`big.LITTLE`）
+
+行動裝置與現代桌上型處理器常混合高效能**大核**（Big：運算快、功耗高）與省電**小核**（LITTLE：較慢但極低功耗）。兩者執行相同的指令集，排程器可把計算量大、需要快速反應的任務導向大核，輕量背景任務則交由小核處理。大核做完同樣的工作較快，但每單位工作較耗能，所以感知式配置是用一些能耗換取大幅縮短的完成時間：在「異質 big.LITTLE 核心配對」範例中取消勾選「異質核心感知」，完成時間會變成兩倍，卻只省下一點能量。Linux 的能量感知排程（Energy-Aware Scheduling，EAS）依各類核心的能耗模型，把任務放在最省能的核心上，所以系統負載輕時，輕量工作通常留在小核，只有小核負荷不了的任務才交給大核。時脈頻率是這個取捨的另一半：頻率越高需要的電壓越高，而動態功耗約與頻率乘以電壓平方成正比，所以跑得越快，每單位工作越耗能；頻率調節器（DVFS：dynamic voltage and frequency scaling，動態電壓與頻率調整）會選擇剛好足以應付負載的頻率。
+
+<Note kind="tip" title="動手試試">
+先比較「**每核佇列 + 軟親和性 + 拉取式平衡**」與「**硬親和性使 CPU 1 提早閒置**」，看 `CPU 1` 在軟親和下於 `t = 2` 拉走 `P3`、`t = 4` 拉走 `P1`，硬親和下卻只能閒置（模擬為求簡單從忙碌佇列尾端拉取；實際核心會優先搬移快取不熱的任務）；接著切換到「**NUMA 跨節點遠端存取延遲**」並勾選／取消「**NUMA 感知配置**」，觀察跨節點停頓次數與總完成時間的變化。
+</Note>
+
+## 實際系統
+
+- **Linux CFS（Completely Fair Scheduler，完全公平排程器）與 EEVDF（Earliest Eligible Virtual Deadline First，最早合格虛擬截止時間優先）**：每顆 CPU 核心各有獨立 `struct rq`，CPU 核心準備進入閒置時會立刻觸發拉取平衡（`newidle_balance`，Linux 6.10 起改名為 `sched_balance_newidle`），並定期沿著排程域階層做負載平衡，由內而外依序是同一核心的 SMT（simultaneous multithreading，同時多執行緒）sibling、共用末級快取的核心、NUMA 節點；在異質晶片上亦支援 **EAS**，並嚴格遵守 `sched_setaffinity` / `taskset` 的硬親和遮罩。
+- **Windows 與 macOS**：Windows（8.1 起）對綁定處理器的執行緒使用每顆處理器各自的就緒佇列，其他執行緒則放在數顆處理器共用的就緒佇列，並搭配理想處理器（ideal processor）軟親和性與執行緒親和遮罩（affinity mask）；macOS 針對 Apple Silicon 大小核（P-core 與 E-core）依 QoS 等級自動分派。

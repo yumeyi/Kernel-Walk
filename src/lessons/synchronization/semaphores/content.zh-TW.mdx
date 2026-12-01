@@ -1,0 +1,47 @@
+## 號誌是什麼
+
+**<Term id="semaphore" />**（semaphore）是一個整數變數，只能透過兩個原子操作（atomic operation）修改。這兩個操作由 Dijkstra 提出，稱為 P 與 V：
+
+- **wait(S)**（P，`sem_wait`）：減一；如果資源不可用，就等待。
+- **signal(S)**（V，`sem_post`）：加一；如果有等待者，就喚醒一個。
+
+與單純的旗標不同，號誌會*記住*訊號：在還沒有人等待時就送出的 signal 不會遺失。初始值決定它的用途：
+
+| 初始值 | 名稱 | 典型用途 |
+|---|---|---|
+| 1 | **二元**號誌 | 保護<Term id="critical-section" first />，達成互斥（mutual exclusion） |
+| *n* > 1 | **計數**號誌 | *n* 個相同資源的資源池（緩衝區、連線） |
+| 0 | 事件／通知 | 讓一個執行緒等到另一個執行緒做完某件事 |
+
+## 避免忙碌等待
+
+最簡單的 `wait` 會迴圈到值為正數為止（`while (S <= 0) ;`）。這種**自旋鎖**式的等待會浪費 CPU 時間，只有等待很短時才可接受（見 <LessonLink id="mutex-spinlock">互斥鎖與自旋鎖</LessonLink>）。一般的實作改成讓呼叫者睡眠：
+
+- `wait`：把值減一；若結果為負，把執行緒加入號誌的佇列並**阻塞**（block）它。
+- `signal`：加一；若結果 ≤ 0，表示有人在睡眠：從佇列中取出第一個執行緒，讓它變成**就緒**。
+
+在這個定義下，負值表示睡眠中的執行緒數量。切換「**wait() 的實作**」來比較：選「忙碌等待」時，進不去的執行緒會一直自旋，「浪費的自旋次數」計數器也會增加。兩種實作都要求 `wait` 與 `signal` 本身是原子的；核心在單一 CPU 上靠短暫關閉中斷，在多個 CPU 上則靠自旋鎖或原子指令達成（<LessonLink id="atomic-instructions">硬體原子指令</LessonLink>）。
+
+## 值得試的模式
+
+- **互斥**：初始值 1，臨界區前 `wait`、之後 `signal`。第二個執行緒會睡眠，直到第一個發出 signal。
+- **資源池**：初始值 2、三個執行緒：兩個進得去，第三個睡眠，直到有一個離開。
+- **順序控制**：初始值 0。執行緒 2 等待執行緒 1 在敘述 A 之後送出的 signal，所以不論排程如何，B 一定在 A 之後。
+- **死結**：兩個號誌以相反順序取得。每個執行緒持有一個，並永遠等待另一個。號誌無法防止這種情況；固定的全域取得順序才可以（見 <LessonLink id="deadlock-prevention">死結預防</LessonLink>）。
+
+用「**驗證器**」頁籤可以在*所有*交錯方式下檢查規則，並取得會死結的排程。
+
+## 常見陷阱
+
+- 忘了 `signal` 會讓資源永遠被鎖住；多一個 `signal` 則會讓兩個執行緒同時進入臨界區。
+- 把 `wait` 與 `signal` 寫反，或連續 wait 兩次，協定就被破壞，編譯器卻不會警告。<LessonLink id="monitors">monitor</LessonLink> 與 RAII 鎖（resource acquisition is initialization：離開作用域時自動解鎖的物件）等較高階的工具可以避免這類錯誤。
+- **二元號誌不等於<Term id="mutex" first />**。互斥鎖有*擁有者*：只有上鎖的執行緒才能解鎖，這使優先權繼承（priority inheritance）與錯誤檢查成為可能。號誌沒有擁有者，任何執行緒都能 signal。
+- **優先權反轉**（priority inversion）：持有號誌的低優先權執行緒會擋住高優先權執行緒（<LessonLink id="liveness">活性</LessonLink>）。
+
+<Note kind="tip" title="動手試試">
+執行「互斥」範例。接著選「二元號誌（互斥）」情境與「忙碌等待」實作，在 T1 還在裡面時讓 T2 多試幾次進入，並與睡眠版本比較浪費的自旋次數。
+</Note>
+
+## 實際系統
+
+Linux 以 **futex** 在使用者空間實作 POSIX 號誌：`sem_wait` 先嘗試不進入核心的原子減一，只有當值為零時才睡眠（睡在核心的 futex 佇列中）。System V 號誌（`semget`、`semop`）是核心物件，以號誌陣列為單位操作。Windows 有號誌物件（`CreateSemaphore`），Java 則提供 `java.util.concurrent.Semaphore`。

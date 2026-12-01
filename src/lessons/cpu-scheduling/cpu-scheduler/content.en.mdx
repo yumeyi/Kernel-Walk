@@ -1,0 +1,25 @@
+## What the scheduler decides
+
+When several processes are **ready**, the short-term (CPU) scheduler picks which one gets the CPU next. The concepts behind that choice are in <LessonLink id="scheduling-basics">Scheduling Basics</LessonLink>: the CPU–I/O burst cycle, the four moments when a decision is needed, the difference between <Term id="preemptive" /> and <Term id="non-preemptive" /> scheduling, and the work of the <Term id="dispatcher" />. Here we only fix the vocabulary the simulator uses: the *dispatch latency* is modeled as the **context-switch cost** shown above, and every modern general-purpose OS is preemptive, which is why kernels need the synchronization tools of <LessonLink id="race-condition">Part III</LessonLink>.
+
+## How to judge a schedule
+
+The simulator computes the five criteria defined in <LessonLink id="scheduling-basics">Scheduling Basics</LessonLink>: CPU utilization, throughput, turnaround time, waiting time and response time. Because every process here is a single CPU burst, waiting time is simply turnaround minus burst. Watch how improving one criterion often hurts another: round robin gives excellent response time but usually a worse average turnaround than SJF (shortest job first).
+
+## The algorithms
+
+- **FCFS** (first-come, first-served) — a FIFO (first in, first out) queue, non-preemptive. Simple, but short jobs stuck behind a long one wait for ages: the **convoy effect** (try the first example, then reorder it).
+- **SJF** — run the job with the shortest next CPU burst. When all jobs are available together it is *provably optimal* for average waiting time (with staggered arrivals its preemptive form does better), but the next burst length is unknown and has to be predicted (see <LessonLink id="burst-prediction">Burst Length Prediction</LessonLink>).
+- **SRTF** (shortest remaining time first) — preemptive SJF: a newly arrived job with a shorter *remaining* time preempts the running one.
+- **Priority** — run the highest-priority job (here: smaller number = higher priority), preemptive or not. SJF is the special case priority = predicted burst. Low-priority jobs can suffer **<Term id="starvation" />**; **<Term id="aging" />** fixes this by raising the priority of jobs that wait.
+- **Round robin (RR)** — FCFS plus a **<Term id="time-quantum" />**; a job that uses its whole quantum goes to the back of the queue. With a huge quantum RR becomes FCFS; with a tiny one, context switches dominate (see <LessonLink id="quantum-tradeoff">RR Quantum Trade-off</LessonLink>).
+- **Multilevel queue (MLQ)** — separate queues (e.g. foreground/interactive with RR, background/batch with FCFS) with fixed priority between them. A process stays in its queue forever.
+- **Multilevel feedback queue (MLFQ)** — processes move between queues. New work starts in the top queue; using a whole quantum means “CPU-bound” and moves it down. Short, interactive jobs finish while they are still at the top, so MLFQ approximates SJF *without* knowing burst lengths. Real MLFQs charge all the time a job uses at a level, across bursts (its *allotment*), so a program cannot stay on top by doing a tiny I/O just before each quantum expires. Jobs at the bottom can starve while interactive work keeps arriving, so real MLFQs periodically **boost** everyone back to the top (or age long waiters upward).
+
+<Note kind="tip" title="Try this">
+Load **Small quantum + switch cost** and compare its CPU utilization with the same processes under FCFS. Then raise the quantum one step at a time and watch the number of context switches fall.
+</Note>
+
+## On real systems
+
+Real schedulers combine these ideas. Linux’s general-purpose scheduler was <LessonLink id="linux-cfs">CFS</LessonLink> (Completely Fair Scheduler, 2.6.23–6.5), which picks the task that has received the least weighted CPU time; since 6.6 it is EEVDF (Earliest Eligible Virtual Deadline First), which adds per-task virtual deadlines. Windows uses 32 priority levels with round robin inside each level and temporary priority boosts for threads that wake from I/O — an MLFQ in spirit (see <LessonLink id="scheduler-case-studies">Case Studies: Windows & Solaris</LessonLink>).

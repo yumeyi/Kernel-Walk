@@ -1,0 +1,23 @@
+## 一次錯誤的時間花在哪裡
+
+<Term id="hard-page-fault" first />要等磁碟，有時甚至要等兩次磁碟操作：如果所有 <Term id="frame" first /> 都在使用，犧牲者（victim）可能是已修改的，必須先寫出去，frame 才能重用。有兩類技巧可以縮短等待：事先準備好 frame，稱為 <strong><Term id="page-buffering" first /></strong>；在別人要求之前就讀入 <Term id="page" first />，稱為 <strong><Term id="prepaging" first /></strong>。
+
+## Free-frame pool
+
+核心不在 page fault 發生的那一刻才找犧牲者，而是保留一個 **free-frame pool**。page fault 時立刻從池中取一個 frame，把 page 讀進去，行程就可以繼續。**page 常駐程式**（page daemon）在背景補充這個池：它挑出 LRU（least recently used，最近最少使用）的犧牲者，**在沒有人等待的時候把已修改的寫入磁碟**，再把它們的 frame 放進空閒串列。
+
+VAX/VMS 使用每行程的 FIFO（first in, first out，先進先出）置換，所以救回 page 很重要；它的改良做法是：空閒串列上的 frame **仍然存放著原本的 page**，直到它被拿去給別的 page 使用。如果那個 page 很快又被參照，作業系統就把 frame 拿回來。這叫做 <strong><Term id="soft-page-fault" first /></strong>：它仍是 page fault（作業系統會執行），卻不必讀磁碟，也不必等待。空閒串列上的 page 實際上仍在記憶體中，只是它們是最先被重用的候選。VMS 還有一份**已修改串列**，把已修改的 page 成群寫出，兩份串列上的 page 都能以 soft page fault 救回。
+
+注意池*沒有*做到的事：使用 LRU 置換且不使用 prepaging 時，它不會改變 hard page fault 或磁碟讀取的次數。常駐程式依 LRU 順序置換，空閒串列也是最舊的先被重用，所以使用中的 page 加上空閒串列上的 page，永遠正好就是單純的 <LessonLink id="page-replacement">LRU</LessonLink> 會保留的最近使用 page。改變的是工作什麼時候做、誰來等。
+
+<Note kind="tip" title="動手試試">
+載入「大量寫入的迴圈」。分別用「Free-frame pool」與「單純的 demand paging」執行：單純模式下，暖機之後每次錯誤都要先等一次寫回（write-back）；池模式下常駐程式在背景寫入，等待時間（waiting time）從 200 降到 120。接著載入「Soft page fault」，看看那些空閒卻仍存放著 page 的 frame。
+</Note>
+
+## Prepaging
+
+純 <Term id="demand-paging" first /> 在每個 page 第一次被碰到時都會發生錯誤；剛啟動的程式，或掃描陣列的程式，會遇到一連串的錯誤。**prepaging** 會在讀入發生錯誤的 page 時，順便讀入額外的 page。檔案或交換空間（swap space）中相鄰的 page，通常也存放在磁碟的相鄰位置，所以一次請求可以帶進好幾個 page。這裡額外的 page 只增加傳輸時間；在 SSD（solid-state drive，固態硬碟）上，好處是請求變少、變大，而不是 seek（尋軌）變少。這是一場賭注：存取模式是循序時，額外的 page 有用；不是循序時就白費了，因為每個白費的 page 都耗掉一次 I/O，以及一個本來可以給有用 page 的 frame。在「比較」頁籤中對照「循序掃描」與「隨機存取」兩個範例。
+
+## 實際系統
+
+Linux 與 Windows 都會在背景補足 free-frame pool，並把回收的 page 留著，讓猜錯只需付出一次便宜的錯誤；各自怎麼做（kswapd 與水位線、<Term id="active-list" first />與<Term id="inactive-list" first />、Windows 的待命與已修改串列）是 <LessonLink id="vm-case-studies" /> 的主題。對仍在 <Term id="page-cache" first /> 或交換快取（swap cache）中的 page 發生的錯誤是*次要*（minor）錯誤（<LessonLink id="demand-paging" />）。檔案讀取使用適應式**預讀**（read-ahead）：存取維持循序時視窗會增大，不再循序時就停止或重設；對檔案映射的錯誤會以錯誤位址為中心向前後讀取；換入（swap in）交換空間時，也會把相鄰的交換槽（swap slot）一起讀入：`vm.page-cluster` 是最大 page 數的以 2 為底對數，而 4.14 起匿名 page 的換入也可以改用每個 VMA（virtual memory area，虛擬記憶體區域）的預讀。

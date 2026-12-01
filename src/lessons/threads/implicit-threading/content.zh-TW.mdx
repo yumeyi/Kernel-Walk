@@ -1,0 +1,33 @@
+## 讓函式庫管理執行緒
+
+手動建立執行緒（<LessonLink id="pthreads">Pthreads</LessonLink>）會把負擔全丟給程式設計師：要有幾個執行緒、何時建立、如何分配工作。**隱式執行緒**（implicit threading）把這些交給編譯器、執行環境或函式庫（library）：設計者只需指出哪些*任務*可以平行執行，由系統決定哪個執行緒來跑它們。好處是比較不容易出錯，程式也能適應機器。在舞台上方切換四種技術，並開啟「比較」頁籤，看同一份工作負載在其他設定下的表現。
+
+## 執行緒池
+
+為每個請求建立一個執行緒有兩個問題。每次建立都要花時間（在執行緒做任何有用的事之前），而且沒有任何東西限制執行緒的數量，所以大量請求湧入時會耗盡記憶體，或讓排程器（scheduler）淹沒在 <LessonLink id="context-switch">context switch</LessonLink>（內容切換）之中。**執行緒池**（thread pool）在啟動時建立固定數量的工作執行緒。它們睡眠，直到請求被放進佇列，就服務這個請求，然後回到池中。池的大小就是可調的旋鈕：
+
+- 太小，請求會排隊，而 CPU 核心卻閒著；
+- 太大，多出來的執行緒只會增加記憶體與 context switch 的成本。
+
+好的大小對於 CPU-bound（CPU 密集）的工作約等於 CPU 核心數，對於會花時間阻塞（block）在 I/O 上的工作則要更大（<LessonLink id="threading-models">比較各種模型</LessonLink>）。試試「突發」範例，並在「比較」頁籤中對照不同的池大小。Java 的 `ExecutorService`、.NET 的執行緒池與 Apple 的 Grand Central Dispatch（GCD）都是這樣運作；GCD 還能讓你把*區塊*丟進佇列，完全不用碰執行緒。
+
+<Note kind="tip" title="動手試試">
+載入「每個請求一個執行緒」，看這些執行緒前兩個單位時間都花在被建立上。然後在「比較」頁籤與執行緒池對照：請求很短時，建立成本占回應時間（response time）的很大一部分。
+</Note>
+
+## OpenMP：`parallel for`
+
+OpenMP 是一組給 C、C++ 與 Fortran 用的編譯器指示詞。只要一行 `#pragma omp parallel for`，就告訴編譯器把下一個迴圈的迭代分給一組執行緒，並在最後有隱含的屏障（barrier）。以 `gcc -fopenmp` 編譯。**schedule** 子句決定如何切分：
+
+- `static` 在迴圈開始之前就把迭代切成大小相等的連續區塊：沒有分配工作的 overhead（額外負擔），但如果後面的迭代成本較高，最後一個執行緒會比其他的晚結束很久。
+- `dynamic, k` 維持一個由 *k* 次迭代組成的共用區塊佇列；完成的執行緒再去拿下一塊。它以同步共用佇列為代價，平衡不均勻的工作。
+
+試試兩個成本遞增的 **parallel for** 範例：static 需要 27 單位時間，dynamic 只要 20。各次迭代必須彼此獨立，編譯器不會檢查；如果迭代之間有相依性（或在沒有 `reduction` 子句的情況下共用累加），就是<LessonLink id="race-condition">競爭</LessonLink>。
+
+## Fork-join（分叉–會合）
+
+在 fork-join（分叉–會合）模式中，任務把自己切成較小的任務（**fork**），之後再等待它們並合併結果（**join**）。遞迴加總、合併排序與許多樹狀演算法都適用。Java 的 `ForkJoinPool` 或 OpenMP 任務（`#pragma omp task`、`taskwait`）等執行環境會把任務排程到少數工作執行緒上。許多執行環境（Java 的 `ForkJoinPool`、Clang 的 OpenMP 執行環境 `libomp`）使用**工作竊取**：每個工作執行緒有自己的雙端佇列，閒置的工作執行緒會去偷忙碌者的任務，本模擬以共用的就緒佇列（ready queue）來近似；GCC 的 libgomp 則是每組執行緒共用一個佇列。**門檻**很重要：低於門檻時，任務直接解決自己那一份，因為為一個元素建立任務的成本比工作本身還高。在「比較」頁籤中比較門檻 1、4 與 16，並回想<LessonLink id="multicore-programming">阿姆達爾定律</LessonLink>（Amdahl’s law）的限制：靠近根的合併步驟是序列的。
+
+## 其他隱式做法
+
+Intel oneTBB、.NET 的 Task Parallel Library、Go 的 goroutine 與 Rust 的 Rayon 都遵循同樣的想法：你描述任務，執行環境把它們多工到執行緒上。它們共通的提醒是：函式庫不知道你的任務能不能同時安全地執行，正確的<LessonLink id="race-condition">同步</LessonLink>仍然是你的責任。

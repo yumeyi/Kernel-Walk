@@ -1,0 +1,41 @@
+## 核心 I/O 子系統提供的服務
+
+<Term id="device-driver" first />負責把統一的系統呼叫（<LessonLink id="io-interface" />）轉成控制器（controller）命令，而位在驅動程式上方的**核心 I/O 子系統**則統籌整台機器的 I/O 協調：
+
+- **I/O 排程**：替每個裝置重新排序佇列中的請求，降低 seek 與延遲成本並兼顧公平性（見 <LessonLink id="disk-scheduling" />）。
+- <strong><Term id="buffering" first /></strong>與<strong><Term id="caching" first /></strong>：吸收生產與消費之間的速度落差、保護使用者緩衝區，並減少重複存取裝置。
+- <strong><Term id="spooling" first /></strong>與裝置保留：協調慢速、不可共享的獨占裝置。
+- **錯誤處理與保護**：透過重試修復暫時性故障、隔離永久性硬體損壞，並配合核心開啟檔案結構檢查存取權限。
+
+## 緩衝與快取的差別
+
+核心會在裝置與使用者空間之間配置 RAM **緩衝區**，原因有三：緩和裝置與 CPU 的**速度落差**、轉接**傳輸大小差異**（例如網路封包與固定磁碟區塊），以及維持**複製語意**，避免行程在 `write()` 後修改緩衝區污染正在 DMA（direct memory access，直接記憶體存取）寫出的資料。
+
+在**無緩衝** I/O 下，裝置與 CPU 只能輪流空等（本模型中裝置直接把資料送進使用者緩衝區，所以沒有核心到使用者的複製）。**單重緩衝**讓核心在資料複製回使用者緩衝區後就提前讀取下一塊，但若複製耗時較長，反而會被單一槽位卡住。<strong><Term id="double-buffering" first /></strong>則輪流使用核心裡的兩個緩衝槽 **Buf A** 與 **Buf B**，讓裝置填寫其中一個槽位時，CPU 同時複製並處理另一個槽位。
+
+| 比較項目 | 核心緩衝區（Buffer） | 核心快取（Cache） |
+|---|---|---|
+| 角色定位 | 資料在裝置與應用程式之間搬運時的暫存中繼站 | 保存後端儲存資料的高速 RAM 副本 |
+| 資料唯一性 | 經常保存傳輸中**唯一**一份資料 | 乾淨的 <Term id="page" first />只是後端儲存的副本，隨時可汰換 |
+| 遺失風險 | 丟棄尚未寫出的緩衝區會造成資料遺失 | 丟棄乾淨快取只會造成下次重新向裝置讀取 |
+
+## Spooling 與裝置保留
+
+印表機或磁帶機無法同時把兩個行程的輸出交錯印在同一張紙上。若只讓行程直接取得獨占鎖定，後面排隊的行程都得苦苦阻塞（block）直到整份文件印完。
+
+<strong><Term id="spooling" /></strong>（多工緩衝，*Simultaneous Peripheral Operations On-Line*）先將各行程的輸出分別寫入磁碟上的 <strong><Term id="spool-file" first /></strong>，再把任務描述子放進 spool 目錄佇列。呼叫端寫完磁碟檔就立刻恢復執行，而特權的 **spooler**（多工緩衝常駐程式）則依序從佇列取出檔案餵給印表機。
+
+## 錯誤處理
+
+線路雜訊、CRC（cyclic redundancy check，循環冗餘檢查）檢查失敗或暫時性忙碌等短暫異常，通常能由驅動程式自動重試復原；若發生壞磁區或拔除等永久錯誤，裝置會回報詳細的 **Sense 代碼**，核心記錄日誌後向使用者空間回傳 `-1`（`errno = EIO`）。
+
+<Note kind="tip" title="動手試試">
+載入「**高複製成本**」範例：你會看見**單重緩衝**（`48 ms`）竟然比**無緩衝**（`45 ms`）還慢，而**雙重緩衝**透過兩槽並進壓低到 `36 ms`。接著在「**快取與錯誤處理**」頁籤載入「**I/O 瓶頸與持續性錯誤**」（連續 3 次錯誤，超過允許的 2 次重試），觀察重試耗盡後回傳 `-1 (errno = EIO)` 的流程。
+</Note>
+
+## 實際系統
+
+- **Linux `blk-mq`（自 Linux 3.13 引入，5.0 起全面預設）**：以每個 CPU 核心專屬的軟體提交佇列與多組硬體派送佇列取代舊版單一全域請求鎖，徹底釋放使用 NVMe（Non-Volatile Memory Express）介面、具有多個硬體佇列的 SSD（solid-state drive，固態硬碟）的並行能力。
+- **裝置電源管理**：閒置的裝置會進入低耗電狀態（硬碟停止轉動，SSD 或網路卡進入睡眠，Linux 的 runtime power management 會讓閒置裝置暫停運作），而喚醒裝置要花時間與電力。因此核心會把 I/O 集中起來：<Term id="dirty-page" first />先在記憶體中保留一段時間，背景寫入也延後，讓一次集中的傳輸完成工作，裝置就能睡得更久。這在筆電與手機上特別重要。
+- **統一 page cache**：Linux 與現代 BSD 將傳統區塊緩衝與檔案快取整合為單一 <Term id="page-cache" first />，避免同一磁碟區塊在 RAM 裡重複存兩份（見 <LessonLink id="fs-performance" />）。
+- **CUPS 與硬體 Sense 復原**：列印系統如 CUPS 會把待印檔案暫存於 `/var/spool/cups`；而 Linux 的 SCSI（Small Computer System Interface，小型電腦系統介面）驅動程式解讀 Sense Key（如 `MEDIUM_ERROR`、`ABORTED_COMMAND`），NVMe 驅動程式則解讀每個完成佇列項目中的狀態碼類型（Status Code Type）與狀態碼（Status Code），據此決定要重試命令，或讓請求失敗並向上回報 `EIO`（壞磁區的重新配置交由磁碟機韌體自己處理）。下一課 <LessonLink id="io-request-lifecycle" /> 將串起一次 `read()` 橫跨整套 stack（堆疊）的完整生命週期。

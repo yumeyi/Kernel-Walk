@@ -1,0 +1,26 @@
+## 全部複製的問題
+
+`fork()` 建立的子行程，一開始是父行程位址空間（address space）的副本。把每個 <Term id="page" first /> 都複製一遍既慢又浪費，尤其是子行程常常馬上呼叫 `exec()`，把副本直接丟掉。即使子行程繼續執行，通常也只會寫入繼承來的記憶體中的一小部分。
+
+## 先共用，第一次寫入才複製
+
+**寫入時複製**（copy-on-write，COW）把複製往後延。`fork()` 時核心只複製 <Term id="page-table" first />：父子行程現在映射到*同樣的 <Term id="frame" first />*。原本可寫的 page 在**兩個行程中都被標為唯讀**並加上寫入時複製的旗標，每個 frame 的**參照計數**（reference count）增加。讀取不需要額外成本。
+
+任何一個行程第一次*寫入*這樣的 page 時，會碰到唯讀位元而引發保護錯誤（protection fault，也就是標記為保護違規的 page fault）。核心認得自己的寫入時複製旗標，然後：
+
+- 如果 frame 的參照計數大於 1，就把 page **複製**到新的 frame，讓寫入者的項目指向它並設為可寫，同時降低舊 frame 的計數；
+- 如果計數已經是 1（另一個行程已經複製過或已結束），就只是**讓項目重新變成可寫**：不需要複製。
+
+接著重試寫入並成功。沒有人寫入的 page 永遠不會被複製，而本來就唯讀的程式碼 page 則一直共用下去。
+
+<Note kind="tip" title="動手試試">
+執行「fork 之後，兩個行程都寫入 page 2」，觀察 frame 2 的參照計數：1 → 2（fork）→ 1（B 複製），而 A 之後的寫入不需要複製。再比較「fork 後立刻結束：完全不必複製」與「立即複製的 fork 會複製」這個計數器。最後執行「寫入程式碼 page 是錯誤，不是複製」：同樣的錯誤，答案卻不同。
+</Note>
+
+## 需求填零
+
+從未碰過的匿名記憶體（anonymous memory，heap（堆積）、stack（堆疊））根本沒有 frame。第一次存取會發生 <Term id="page-fault" first />，核心配置一個 frame 並**填滿 0**（需求填零，zero-fill-on-demand）：程式可以假設新取得的記憶體都是 0，核心也不能洩漏其他行程的舊資料，而且完全不必讀磁碟。這與 <LessonLink id="demand-paging" /> 是同一條 <Term id="demand-paging" first /> 的路徑，只是沒有磁碟讀取。
+
+## 實際系統
+
+Linux、BSD 與 macOS 的 `fork()` 使用寫入時複製；它們與 Windows（映射區段的寫入時複製檢視，`PAGE_WRITECOPY`；Windows 沒有 `fork()`）也都把它用在私有檔案映射（<LessonLink id="memory-mapped-files" />）。以 `MAP_SHARED` 映射的 page 不採用寫入時複製：它們在 `fork()` 之後仍然共用且可寫。每個共享的 frame 都需要參照計數，Linux 把它記在 frame 的描述子（`struct page`）中。複製是在 page fault 處理常式中一次一個 page 進行，所以延遲表現為偶爾變慢的寫入，而不是一次很慢的 `fork()`。`vfork()` 更進一步，連 page table 都不複製：父行程被暫停，子行程借用它的位址空間（且不得修改），直到呼叫 `exec()` 或 `_exit()`。寫入時複製也是檔案系統（file system）快照功能（<LessonLink id="cow-log-structured-fs" />）與輕量虛擬機器（virtual machine）複製的基礎。

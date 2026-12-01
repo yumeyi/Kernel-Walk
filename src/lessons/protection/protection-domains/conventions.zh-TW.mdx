@@ -1,0 +1,3 @@
+- 動作上限為 40 步，呼叫 stack（堆疊）最多 6 層，起始為使用者 Alice（`euid = 1000`）在 **ring 3** 執行的 `shell`。
+- protection ring（保護環）採四層階梯（核心資料 `kmem` 位於 ring 0、驅動程式 `drv` 位於 ring 1、函式庫 `lib` 位於 ring 2、使用者 `user` 位於 ring 3）：在某一層執行的程式碼，可以存取同一層或更外層（編號較大）的物件；gate（閘）呼叫（`syscall` 進 ring 0、`driver` 進 ring 1）只能從該層或更外層呼叫，不能往外移動；`exec` 只允許在 ring 3 執行。
+- 檔案存取採簡化的<Term id="dac" first />模型：有效 UID（user ID，使用者編號）為 0 或為檔案擁有者時才允許存取（不含群組位元），且只有 `passwd` 具 setuid-root 屬性（將 `euid` 切換成 0 而仍留在使用者模式 ring 3）。

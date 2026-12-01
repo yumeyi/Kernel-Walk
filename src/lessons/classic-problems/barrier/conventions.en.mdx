@@ -1,0 +1,4 @@
+- Three threads, two rounds; one round = compute, then the barrier.
+- Mesa semantics: a woken thread must re-acquire the mutex (and re-checks its `while` condition) before it continues.
+- A thread’s *round* counter increases when it has left the barrier. The invariant is that no thread ever completes two more rounds than another.
+- The `my` value (generation seen on arrival) is private to each thread and displayed on its card.

@@ -1,0 +1,32 @@
+## Creating a process: fork()
+
+On UNIX every process except the first is created by another process with **`fork()`**. The kernel makes an almost exact **copy** of the caller: same code, copies of the data, stack and heap (cheaply, with copy-on-write — <LessonLink id="copy-on-write">Copy-on-Write</LessonLink>), the same open files. Both continue after the call. The program tells them apart by fork’s return value: **0 in the child** and the **child’s PID** (process ID) **in the parent**. (The child also has its own PID and parent PID, and does not inherit pending signals, `fcntl` record locks or timers.) The new process joins a **process tree**: parent, children, grandchildren; the root is `init` (PID 1, today usually systemd).
+
+Because each fork doubles the number of processes that execute it, `for (i = 0; i < n; i++) fork();` creates 2ⁿ − 1 new processes and any code after the loop runs 2ⁿ times. Slide *n* in the first scenario and count.
+
+<Note kind="tip" title="Try this">
+Set n = 3 and step through the loop: the first iteration forks once, the second twice, the third four times. Then predict the number of output lines before you reach the end.
+</Note>
+
+## Running another program: exec()
+
+`fork()` alone only duplicates. To run a **different program**, the child calls one of the **`exec()`** family, which **replaces** the process’s address space with a new program’s code and data. The PID is unchanged and exec **does not return** (unless it fails). A shell runs a command by `fork()`, then `exec()` in the child, and `wait()` in the parent (second scenario). Why are these separate? The child can adjust things between fork and exec — redirect files, change the environment — which is how `ls > out.txt` works.
+
+## Ending a process: exit() and wait()
+
+A process ends by calling `exit(status)` (or returning from `main`), or by being killed (<LessonLink id="signals">Signals</LessonLink>). The kernel frees its memory and open files, but the **parent may still want the exit status**, so a small process-table entry stays behind until the parent calls **`wait()`**. A parent that calls `wait()` while a child runs **blocks**; the child’s `exit` wakes it.
+
+The children in the code panel call `_exit()` rather than `exit()`: it ends the process at once, without running `atexit` handlers or flushing the stdio buffers inherited from the parent, so output buffered before `fork()` is not written twice (a child that prints after the fork must `fflush(stdout)` before `_exit`).
+
+- A terminated process whose parent has not yet called `wait()` is a **zombie** (`Z` in `ps`). Its address space is already freed; only a process-table entry (the kernel’s task structure, holding the exit status) remains; a parent that never waits leaks them.
+- A process whose **parent exits first** is an **orphan**. The kernel re-parents it to `init` (or a *subreaper*), which calls `wait()` forever, so orphans are reaped when they finish.
+
+UNIX does **not** kill children when a parent exits (no “cascading termination”) — though a terminal closing can send them a hang-up signal.
+
+## Parent and child are separate
+
+After the fork, parent and child have **separate address spaces**: a variable changed in one is unchanged in the other. They share open files (and so the file offset: <LessonLink id="open-file-tables">Open-File Tables</LessonLink>) and any memory the parent had explicitly mapped as shared before the fork; everything else is private. To exchange data they must use IPC (interprocess communication; see <LessonLink id="pipes">Pipes</LessonLink> and <LessonLink id="shared-memory">Shared Memory</LessonLink>). Printed output from several processes interleaves unpredictably, since the scheduler decides who runs when (<LessonLink id="cpu-scheduler">CPU Scheduling</LessonLink>).
+
+## On real systems
+
+Linux implements both fork and thread creation with `clone()` (<LessonLink id="linux-clone">Linux Tasks & clone()</LessonLink>); modern code often prefers `posix_spawn` or `vfork`-style calls to avoid copying large address spaces just to exec. Windows has no fork: `CreateProcess()` builds a new process with a given program directly. Orphan handling and subreapers matter in containers, where PID 1 inside the container must reap zombies (<LessonLink id="containers">Containers</LessonLink>).

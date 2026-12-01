@@ -1,0 +1,35 @@
+## Why SJF needs prediction
+
+Shortest-Job-First (SJF), when all jobs are ready together, and its preemptive form Shortest-Remaining-Time-First (SRTF) minimize average <Term id="waiting-time" /> when exact CPU burst lengths are known (<LessonLink id="cpu-scheduler">CPU scheduling simulator</LessonLink>). On a real operating system, however, the kernel cannot know in advance how many instructions a ready process will run before its next I/O call or exit.
+
+Because programs tend to repeat similar computation phases, the next CPU burst is usually close in length to recent ones. Instead of storing an unbounded history list for every process, the scheduler maintains a single running estimate `τ`.
+
+## Exponential averaging
+
+After a process finishes its `n`-th CPU burst of actual length `tₙ`, the scheduler updates its next estimate `τₙ₊₁` using <Term id="exponential-averaging" />:
+
+`τₙ₊₁ = α · tₙ + (1 − α) · τₙ`
+
+Here `tₙ` is the latest measurement, `τₙ` is the previous prediction (summarizing all earlier bursts), and `0 ≤ α ≤ 1` controls how strongly the newest burst pulls the forecast. Only one number (`τ`) needs to live inside each <Term id="pcb" />.
+
+## Choosing `α`
+
+- **`α = 0`**: `τₙ₊₁ = τₙ = τ₀`. Recent observations are ignored completely and the initial guess never changes.
+- **`α = 1`**: `τₙ₊₁ = tₙ`. Only the very last burst counts; a single outlier immediately skews the next estimate, and fluctuating bursts (`4, 6, 3, 5`) are always one step behind.
+- **`α = 0.5`** (textbook choice): balances responsiveness against stability so one abnormal burst only shifts the forecast partially, while sustained regime changes (such as `5 → 15`) catch up within a few bursts.
+
+## Expanding the recurrence
+
+Substituting `τₙ`, `τₙ₋₁`, … backward reveals why the method is called *exponential* averaging:
+
+`τₙ₊₁ = α tₙ + (1 − α)α tₙ₋₁ + … + (1 − α)ʲα tₙ₋ⱼ + … + (1 − α)ⁿ⁺¹ τ₀`
+
+Because `0 ≤ 1 − α < 1` (for `α > 0`), each step into the past shrinks the weight geometrically, and all weights still sum to `1`. The initial guess `τ₀` fades away as `(1 − α)ⁿ⁺¹`: after *k* measured bursts its weight is `(1 − α)ᵏ`.
+
+<Note kind="tip" title="Try this">
+Load **Short bursts, then long ones (α = 0.5, τ₀ = 12)** and watch how `τ` falls from the initial guess toward the short bursts (`12 → 8 → 7 → 5 → 5`) and then climbs smoothly once the bursts grow to about `15` (`10 → 13 → 14`). Then switch to **Smoothing an outlier spike (α = 0.25)** and drag `α` up to `1` to see the jump at `t₃ = 25`.
+</Note>
+
+## On real systems
+
+Modern schedulers rely on the same exponentially weighted moving average (EWMA) principle rather than raw burst lengths. Linux’s **PELT** (Per-Entity Load Tracking, introduced in Linux 3.8) samples runnable time in `1024 µs` windows and applies geometric decay with a **32 ms half-life** so CPU utilization adapts smoothly as tasks wake, sleep, or migrate across cores (<LessonLink id="linux-cfs">Linux CFS & EEVDF</LessonLink>).

@@ -1,0 +1,27 @@
+## 磁碟很慢，記憶體不慢
+
+一次磁碟存取要花毫秒，在 SSD（solid-state drive，固態硬碟）上是幾十微秒；一次記憶體存取只要奈秒。最有效的檔案系統（file system）最佳化，就是**把最近使用過的區塊留在記憶體中**，避免碰裝置。模擬器讓一串區塊存取經過大小可調的 LRU（least recently used，最近最少使用）快取，時間計算的是「程式在等什麼」：命中 1 單位，必須等待的磁碟存取 10 單位。
+
+## 緩衝快取與統一的 page cache
+
+**緩衝快取**（buffer cache）存放磁碟區塊。早期 UNIX 系統把它與虛擬記憶體（virtual memory）分開；如果檔案同時被記憶體映射（<LessonLink id="memory-mapped-files">記憶體映射檔案</LessonLink>），它的資料就會存兩份：`mmap` 用的在 <Term id="page-cache" first />、`read()` 用的在緩衝快取，而且兩份必須保持一致。**統一的 page cache** 把檔案資料當成虛擬記憶體的 <Term id="page" first />來快取，`read()`、`write()` 與 `mmap()` 共用同一份，檔案 page 也在同一套置換政策下與程式記憶體競爭 <Term id="frame" first />，細節見<LessonLink id="page-replacement">page replacement</LessonLink>。Linux、現代 BSD 與 Windows 都使用統一的快取。
+
+## 最佳化讀取
+
+- **預讀（read-ahead）。** 存取模式看起來是循序時，在背景先取得接下來的幾個區塊，程式要用時它們已經在記憶體裡。磁碟做的工作一樣（或更多），但程式不必再等待。猜錯會浪費 I/O，所以視窗大小會動態調整。
+- **用後即丟（free-behind）。** 循序掃描時，剛讀完的區塊不會很快再被用到，LRU 卻會保留它、並逐出*之後還會用到*的區塊。Free-behind 讓用完的區塊立刻被丟掉。（有些系統改用能抵抗掃描的置換政策。）
+
+## 最佳化寫入
+
+- **同步寫入**，也就是 <Term id="write-through" first />，在 `write()` 返回之前就到達磁碟：安全但慢。
+- **非同步寫入**，也就是 <Term id="write-back" first />，又稱延遲寫入，會把快取中的區塊標為*髒*並立刻返回，之後由背景寫回。對同一個區塊的重複更新會**合併**成一次磁碟寫入，系統也能把寫入排序以減少 <Term id="seek-time" first />。代價是：有一段時間，已確認的資料只存在於記憶體中，當機就會遺失。需要耐久性的應用程式要呼叫 `fsync()`，檔案系統則用<LessonLink id="journaling">日誌</LessonLink>保護自己的 <Term id="metadata" first />。
+
+<Note kind="tip" title="動手試試">
+載入「熱門區塊 + 大型掃描」，取消勾選*用後即丟*：掃描會把熱門區塊擠出去，命中數隨之下降。再到「有與沒有的比較」頁籤，比較「重複改寫區塊」在 write-through 與 write-back 策略下的差異。
+</Note>
+
+## 實際系統
+
+Linux 的 page cache 對每個開啟的檔案做自適應預讀，約 30 秒後或 <Term id="dirty-page" first />累積太多時（`vm.dirty_*` 設定）寫回 dirty page，也提供 `O_DIRECT` 繞過快取（資料庫自己管理快取）與 `posix_fadvise()` 提供提示。磁碟控制器與 SSD 韌體（firmware）裡也有同樣的想法。
+
+`O_DIRECT` 有附帶條件。緩衝區位址、檔案位移與長度通常都必須是裝置邏輯區塊大小（常見 512 位元組或 4 KiB）的倍數，否則呼叫會以 `EINVAL` 失敗（有些檔案系統則改用一般的緩衝 I/O）。它不做預讀也不合併請求，所以小量的直接讀寫很慢，應用程式也得自己做快取。資料庫願意接受，是因為它本來就有自己的緩衝池（buffer pool）：如果再經過 page cache，每個常用的區塊就會在記憶體中存兩份（雙重快取，double caching），核心寫回的時機也會和資料庫自己的安排互相干擾。直接 I/O 也不等於持久化：資料仍可能停在磁碟機的揮發性快取中，要等 `fsync()`（或 `O_DSYNC`）把它寫下去。

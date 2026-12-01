@@ -1,0 +1,38 @@
+## Across the I/O software and hardware stack
+
+Earlier lessons introduced hardware buses and device registers (<LessonLink id="io-hardware" />), interrupts (<LessonLink id="interrupts" />), I/O methods (<LessonLink id="io-methods" />), and the <LessonLink id="kernel-io-subsystem" />. This walkthrough puts all four layers together by following a single blocking `read(fd, buf, 4096)` call end to end:
+
+1. **User space**: the application issues a synchronous system call trap into the kernel.
+2. **Kernel I/O & <Term id="page-cache" first />**: VFS (virtual file system) translates the file offset into a logical block number and checks whether that block is already resident in RAM.
+3. **Device driver & <Term id="isr" first />**: on a miss, the driver maps a kernel page frame for <Term id="dma" first /> (DMA) and writes command registers over MMIO (memory-mapped I/O).
+4. **Device controller & bus**: the hardware DMA engine transfers data into RAM independently while another process uses the CPU, then asserts an IRQ (interrupt request) when finished.
+
+## Tracing a cache miss with DMA and blocking
+
+When block `42` is absent from the page cache, `sys_read()` allocates a page frame and an `io_req_t` descriptor, calls `driver_submit()`, and puts caller `P1` to sleep on a **<Term id="wait-queue" first />** (`wait_event()`). Because `P1` is now `BLOCKED`, the scheduler performs a <Term id="context-switch" first /> to runnable process `P2` in user space.
+
+Meanwhile, the controller fills its local buffer, runs DMA across the memory bus directly to RAM, and asserts `IRQ 14` upon completion. That number is the legacy line of IDE (Integrated Drive Electronics) disks, used here as a simple example; NVMe (Non-Volatile Memory Express) drives use MSI-X (extended message-signaled interrupts) instead. That asynchronous interrupt suspends `P2` for a moment (it stays the current process; an interrupt is not a context switch) and invokes `disk_isr()`, which reads status, sends an **end of interrupt (EOI)** to the interrupt controller (reading the status register has already acknowledged the device), marks `req.done = 1`, and calls `wake_up()` to make `P1` runnable again. Once rescheduled, `sys_read()` caches block `42`, copies 4096 bytes into `P1`'s user buffer, and executes `sysret`.
+
+## Fast path vs. hardware fault path
+
+| Path | Mode switches | Context switches | DMA transfers | CPU copies | `read()` return |
+|---|---|---|---|---|---|
+| DMA miss (`blk 42`) | 4 | 2 (`P1 → P2 → P1`) | 1 | 1 | `4096` |
+| Page-cache hit (`blk 42`) | 2 | 0 | 0 | 1 | `4096` |
+| Media fault (`blk 99`) | 4 | 2 (`P1 → P2 → P1`) | 0 (aborted) | 0 | `-1` (`errno = EIO`) |
+
+If block `99` triggers an uncorrectable ECC (error-correcting code) error inside the controller, DMA aborts and `IRQ 14` still fires with `ERR_BIT` set. Recording `req->err = -EIO` in the ISR (interrupt service routine) lets `sys_read()` skip `page_cache_insert()` and `copy_to_user()`, guaranteeing neither the page cache nor `P1`'s buffer is tainted with bad data.
+
+<Note kind="tip" title="Try this">
+Step through **Cache miss + DMA + IRQ**, watching step 5 (`P1` blocks and `P2` runs in user mode) overlap with step 6 (the **DMA → RAM** transfer, which bypasses the CPU). Then switch to **Page-cache hit fast path** to see mode switches drop from `4` to `2` with `0` context switches, and compare with **Permanent media error → EIO** where `Cache` stays `MISS` at return.
+</Note>
+
+## The performance takeaway
+
+Notice that even a successful DMA cache miss still performs **1 CPU copy** (`copy_to_user()`) inside the kernel to move data from the shared page-cache frame into the process’s private `buf` array, plus **4 user ↔ kernel transitions**. Only two of those belong to the system call itself (entering and leaving the kernel); the other two come from blocking (the CPU runs P2 meanwhile) and from the disk interrupt. (This assumes the woken P1 preempts P2 on the way out of the interrupt; if P2 first returns to user mode, two more transitions occur.) `mmap()` removes this copy; `sendfile()` keeps the data inside the kernel and saves system calls, but still makes one CPU copy unless the network card can gather the data by scatter-gather DMA (true **zero-copy**); **interrupt coalescing** reduces interrupts: the subject of <LessonLink id="io-performance" />, which counts only the system-call transitions.
+
+## On real systems
+
+- **Linux VFS & `filemap_read()`**: POSIX `read()` enters `ksys_read()` → `vfs_read()` → `generic_file_read_iter()` → `filemap_read()`, returning immediately from XArray/folio page-cache lookups on a hit or submitting `bio` requests into `blk-mq` queues on a miss.
+- **Page-cache insertion order**: Linux actually adds a locked, not-yet-uptodate folio to the page cache *before* submitting the read, so concurrent readers of the same block wait on that folio instead of issuing a second I/O; this lesson inserts the page after completion to keep the steps simple.
+- **DMA & NVMe completions**: the NVMe driver for PCIe (Peripheral Component Interconnect Express) devices maps each request for DMA (with `blk_rq_map_sg()` up to Linux 6.16, with the `blk_rq_dma_map_*` iterator since 6.17), and its **MSI-X** interrupt handler drains the completion queue and completes the finished requests in a batch; dedicated polled queues (`poll_queues`, used by `io_uring`’s `IOPOLL`) skip the interrupt entirely. Completion then calls `wake_up()` on the waiters.

@@ -1,0 +1,25 @@
+## A program between you and the hardware
+
+An **operating system (OS)** is the software that manages a computer’s hardware and provides a base on which application programs run. There is no single exact definition: the one program that always runs is the **kernel**, and around it come system programs (shells, daemons, libraries) that may or may not be counted as “the OS”. What matters is the job.
+
+## The layers
+
+Users want to get things done; **application programs** do the work; the **operating system** controls and shares the hardware among them; the **hardware** supplies the CPU, memory, storage and devices. Programs never touch the disk controller directly — they ask the OS (see <LessonLink id="dual-mode">Dual-Mode Operation</LessonLink> and <LessonLink id="system-call-path">The System-Call Path</LessonLink>). Click each layer in the explorer.
+
+## Three roles
+
+1. **Resource allocator.** The CPU, memory, disk space and devices are scarce and many programs want them. The OS decides who gets what, when — efficiently and fairly (<LessonLink id="scheduling-basics">Scheduling Basics</LessonLink>).
+2. **Control program.** It watches over running programs and the devices they use, stopping mistakes and misuse before they spread, so one program cannot corrupt another or hang the machine.
+3. **Abstraction layer.** It hides the complexity of hardware behind simple concepts — files instead of disk blocks, processes instead of a shared CPU, address spaces instead of physical memory (<LessonLink id="address-spaces">Address Spaces</LessonLink>). This is also what makes programs portable between machines.
+
+<Note kind="tip" title="Try this">
+Open the **Questions** tab and run through all four. Notice that “the OS” answers different questions depending on which role you look from.
+</Note>
+
+## What “good” means depends on the machine
+
+A phone OS optimizes battery and responsiveness; a server OS throughput and uptime; an embedded one tiny size and predictable timing. The rest of the course takes the roles apart: how the OS shares the CPU (<LessonLink id="cpu-scheduler">CPU scheduling</LessonLink>), memory (<LessonLink id="paging-translation">paging</LessonLink>) and storage (<LessonLink id="file-concept">files</LessonLink>), and how it protects them.
+
+## On real systems
+
+Linux, Windows, macOS, Android and iOS all follow this model with different internals. In Linux, “the OS” in everyday speech is a **distribution**: the Linux kernel plus GNU or other user-space tools. Windows and macOS ship kernel, libraries, window system and applications together, which is why the boundary is blurry.

@@ -1,0 +1,33 @@
+## 搬移一台正在執行的機器
+
+VM（virtual machine，虛擬機器）只是狀態（<LessonLink id="vm-concepts" />），所以可以搬到另一台實體主機（host）——為了維護、負載平衡（load balancing）或整併。在 VM **執行中**搬移，並且不讓使用者察覺任何中斷，就是**即時遷移**（live migration）。困難在記憶體：VM 可能有數十 GB，而客體（guest）在我們複製的同時還一直在改它。
+
+## Pre-copy
+
+標準的做法是 <strong><Term id="pre-copy" first /></strong>。開啟「典型」情境並逐步執行：
+
+1. **第 1 輪**在客體繼續執行的同時，把*所有*記憶體複製到目的地。<Term id="hypervisor" first /> 記錄客體在這段期間寫了哪些 <Term id="page" first />，稱為 <Term id="dirty-page" first /> 追蹤：使用 hypervisor 自己的修改位元（dirty bit）或寫入保護，概念上類似 <Term id="page-replacement" first /> 所用的修改位元（<LessonLink id="page-replacement" />）。
+2. **第 2 輪**只複製第 1 輪期間被改寫的 page；**第 3 輪**複製第 2 輪期間被改過的；依此類推。
+3. 當剩下的 dirty page 集合小到夠了（*門檻*），VM 就被**暫停**：最後的 page 與 CPU、裝置狀態被送出（**stop-and-copy**）。
+4. VM 在**目的地繼續執行**，網路被導向目的地。只有第 3 與第 4 步算**停機時間**——通常是數十到數百毫秒。
+
+如果客體以速率 *d* 改寫記憶體，網路以 *b* 傳送，每一輪都比上一輪小一個因子 *r* = *d* / *b*，所以資料量是等比級數：當 *r* < 1 時，總量約為 *M* / (1 − *r*)。在典型情境中 *r* = 0.2：4096、819、164、33 MB。
+
+## 什麼時候不會收斂
+
+開啟「改寫記憶體的速度比網路還快」：當 *r* ≥ 1，每一輪發現的新髒記憶體，和它剛傳完的一樣多。遷移必須放棄，並暫停客體做一次很長的複製——停機時間達數秒。「忙碌的客體」收斂得太慢（*r* = 0.9），撞到輪數上限。補救的辦法在「Auto-converge」中展示：讓客體的 CPU 慢下來，使它改寫得更少、壓縮 page、使用更快的連線，或改用 <strong><Term id="post-copy" first /></strong>：先搬 CPU 狀態，讓客體在目的地執行，再依需要透過網路抓取每個缺少的 page。post-copy 每個 page 只搬一次，只要主機不失效就一定能完成，但 <Term id="page-fault" first /> 要等網路，而且中途任一台主機失效都會失去 VM，因為兩邊都沒有完整的副本；網路中斷時，QEMU 會讓兩端暫停，等待恢復後繼續遷移。
+
+| | Pre-copy | Post-copy | Stop-and-copy |
+|---|---|---|---|
+| 停機時間 | 收斂時很短 | 非常短 | 整個複製過程 |
+| 總時間 | 比資料量所需更長 | 約等於資料量所需 | 等於資料量所需 |
+| 目的地失效 | 來源端仍有 VM | VM 遺失 | 來源端仍有 VM |
+| 問題 | 無法收斂 | 切換後 page fault 很慢 | 暫停很久 |
+
+<Note kind="tip" title="動手試試">
+在「輸入」頁籤中，把改寫速率從 0 拉到 1200 MB/s，觀察輪數與停機時間：改寫速率越接近頻寬，每一輪縮小得越少、需要的輪數越多；撞到輪數上限之後，改寫速率越接近頻寬，停機時間就增加得越快（864 MB/s 時約 80 ms，950 MB/s 時約 0.9 s）；改寫速率達到頻寬時，pre-copy 根本無法收斂。
+</Note>
+
+## 實際系統
+
+VMware vMotion、KVM/QEMU（`migrate`，搭配 `auto-converge` 與 `postcopy-ram`）、Hyper-V 即時遷移與 Xen，都使用 pre-copy 的變體。雲端用即時遷移來修補主機，而不必重新啟動客戶的 VM。條件包括：相容的 CPU（遮蔽功能後的共同基準）、共享或一併遷移的儲存，以及快到足以應付改寫速率的網路。一種相關但不同的技術——容器（container）的 checkpoint/restore（CRIU）——搬移的是行程樹，它倚賴舊主機的核心狀態。

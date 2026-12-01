@@ -1,0 +1,30 @@
+## Why order matters on a spinning disk
+
+Serving a disk request takes three things: moving the arm to the right cylinder (**seek time**), waiting for the right sector to rotate under the head (**rotational latency**), and transferring the data. On a hard disk the seek is usually the largest part, and it is proportional (roughly) to the *distance* the arm travels. When several requests are queued, the order in which they are served changes the total distance, and therefore throughput. The simulator uses head movement, in cylinders, as the cost.
+
+Scheduling decisions only matter when requests are queued. If the disk is nearly idle, the order is trivial; the more load, the more there is to gain.
+
+## The algorithms
+
+| Algorithm | Rule | Strength | Weakness |
+|---|---|---|---|
+| **FCFS** (first-come, first-served) | oldest first | fair, trivial | long zig-zags |
+| **SSTF** (shortest seek time first) | nearest cylinder first | big saving | can cause <Term id="starvation" /> of far requests |
+| **SCAN** (elevator) | sweep one way to the end of the disk, then back | bounded wait, good under load | a request just behind the head can wait up to almost two full sweeps; the sweep goes to the end even if no request is there |
+| **C-SCAN** | sweep one way only; jump back to the start | more uniform wait | the return trip is pure overhead |
+| **LOOK** | like SCAN, but turns at the last request | no wasted trip to the end | a request just behind the head can still wait up to almost two sweeps |
+| **C-LOOK** | like C-SCAN, but turns at the last request and jumps back to the farthest pending request on the other side (the lowest one when sweeping up) | more uniform wait, no wasted trip to the end | the jump back is still pure overhead |
+
+SCAN and C-SCAN finish the sweep to the end of the disk even if no request is left there. The names SCAN and C-SCAN are used for the strict versions that go to the physical end; in practice SCAN and C-SCAN almost always mean LOOK and C-LOOK, and some books use the names interchangeably. This course follows the strict definition: SCAN and C-SCAN always travel to the end of the disk, LOOK and C-LOOK do not.
+
+<Note kind="tip" title="Try this">
+Load the mixed queue (130, 41, 176, 62, 104, 19, 151, 90; head 85) and run every algorithm, then open the **Compare** tab: FCFS 703, SSTF 248, SCAN (down first) 261, LOOK (down first) 223. SSTF is greedy, not optimal: it first chases the nearby requests up to 176 and then has to travel all the way back down to 19, so LOOK beats it. Then load *Requests clustered near the head*: SCAN runs to cylinder 199 for nothing, LOOK does not.
+</Note>
+
+## Fairness and starvation
+
+SSTF behaves like SJF (shortest job first): it minimizes seek time greedily and can starve far requests when new ones keep arriving near the head. The sweeping algorithms bound the wait to a small number of sweeps, as long as new requests do not keep arriving at the current cylinder (variants that freeze the queue during a sweep prevent that). Real schedulers add explicit deadlines so that no request waits too long.
+
+## On real systems
+
+For a fast disk, the OS is not the only one reordering: modern drives have their own command queues and know the true geometry, so they can also optimize rotational delay: SATA (Serial Advanced Technology Attachment) drives use native command queuing (NCQ), and SCSI (Small Computer System Interface) drives use tagged command queuing (TCQ). Linux’s block layer offers **mq-deadline** (sorted by sector, with expiry times so that no request starves), **BFQ** (fairness between processes, often used for desktops with hard disks) and **Kyber**. The kernel picks the default by the number of hardware queues, not by the medium: a device with a single hardware queue, such as a hard disk or a SATA SSD (solid-state drive), gets mq-deadline, while a multi-queue device such as an NVMe (Non-Volatile Memory Express) SSD gets **none**; flash has no seek time, so reordering by position would gain nothing there anyway. The older CFQ (Completely Fair Queuing) and the single-queue schedulers were removed in Linux 5.0.

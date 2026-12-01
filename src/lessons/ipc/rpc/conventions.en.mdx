@@ -1,0 +1,3 @@
+- Capped at 20 calls against a single server integer `counter` starting at `0`, with client request IDs allocated sequentially from `1`.
+- Fault injection picks one of three fixed message sequences: clean (2 messages), lost request (3 messages with one retry), or lost reply (4 messages with one retry using the same request ID; at-most-once answers from the reply cache while at-least-once re-executes).
+- The **Byte order** widget illustrates big- vs. little-endian interpretation on 32-bit unsigned integers (`0..0xffffffff`) without full struct marshaling.

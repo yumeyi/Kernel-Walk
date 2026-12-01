@@ -1,0 +1,35 @@
+## What `open()` really does
+
+`open("/home/me/a.txt")` looks like one call, but the kernel has to turn text into a file it can read. The work splits into two parts: **path resolution** and **setting up the open file**.
+
+## Path resolution
+
+Start at the root directory and, for each component, search the current directory for the next name (see <LessonLink id="directory-structures">Directory Structures</LessonLink>):
+
+1. read the directory’s **inode** to learn where its data blocks are,
+2. read a **directory block** and search it for the name (before searching each directory the kernel also checks that the caller has search permission on it, the `x` bit, or `open()` fails with `EACCES`),
+3. take the inode number found and repeat with it.
+
+For `/home/me/a.txt` that is three directories deep. With nothing cached, every step is a disk read; the **directory cache** (dentries) and the **buffer cache** turn most of them into memory lookups. The simulator counts the disk reads for you.
+
+## Setting up the open file
+
+The kernel loads the file’s own inode, checks **permissions** against the caller (the simulator and the code panel show only this final check), then creates a **system-wide open-file entry** (offset 0, pointer to the inode) and installs it in the process’s descriptor table (<LessonLink id="open-file-tables">Open-File Tables</LessonLink>). The descriptor is the return value; **no file data has been read yet**.
+
+## What `read()` does
+
+With the descriptor, `read()` needs no more path walking: it finds the open-file entry, turns the byte **offset into a logical block** (offset ÷ block size), asks the inode for the **disk block** (<LessonLink id="inode">the inode’s pointers</LessonLink> or an indirect block), fetches it through the cache, copies the requested bytes to the user buffer and advances the offset.
+
+<Note kind="tip" title="Try this">
+Run the three cache states to the end and compare the “Disk reads” counter: 8, 1 and 0. Then step through **Cold caches** and watch the directory cache fill up.
+</Note>
+
+## Why this matters
+
+- Deep paths cost lookups, which is why programs keep descriptors open and use `openat()` relative to a directory descriptor.
+- The first access to a file is much slower than later ones — a benchmark must say whether the cache was cold.
+- Writes follow the same path, then additionally allocate blocks (<LessonLink id="free-space">Free-Space Management</LessonLink>) and update the inode.
+
+## On real systems
+
+Linux walks the path in the **dentry cache** with lock-free RCU (read-copy-update) lookups where possible, falling back to the file system only on a miss. The virtual file system (VFS) layer, covered in <LessonLink id="vfs" />, makes the same walk work for any file-system type, and negative dentries cache names that do not exist.

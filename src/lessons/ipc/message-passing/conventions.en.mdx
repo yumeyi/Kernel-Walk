@@ -1,0 +1,3 @@
+- Capped at 40 actions with one sender `P` and two receivers `Q`, `R` (`direct` addressing communicates only with `Q` and rejects `R`, while `indirect` shares mailbox `MB`).
+- Link capacities are `0` (rendezvous), `2`, or unbounded (visibly capped at 12 slots on screen); multiple receivers blocked on `MB` wake in FIFO (first in, first out) order.
+- Kernel buffer-copy latencies and scheduler timings are omitted in favor of message delivery, drops, and blocking states.

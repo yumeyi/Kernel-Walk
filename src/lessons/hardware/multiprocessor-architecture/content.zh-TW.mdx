@@ -1,0 +1,32 @@
+## 為什麼需要多個處理器
+
+單 CPU 核心的速度在 2000 年代不再快速成長，所以電腦改為增加 **CPU 核心**（core）。**多處理器**系統在同一個作業系統下有多個 CPU（或同一個晶片上的多個 CPU 核心）。好處是吞吐量（throughput）更高，而且某個故障時還能降級運作。代價是共享：CPU 核心共用主記憶體（main memory）與作業系統的資料結構，所以作業系統需要鎖（<LessonLink id="mutex-spinlock">互斥鎖與自旋鎖</LessonLink>）、每個 CPU 核心的排程（<LessonLink id="multiprocessor-scheduling">多處理器排程</LessonLink>），以及硬體上的快取一致性（cache coherence）。
+
+在**對稱多處理**（SMP）中，每個 CPU 核心都能執行核心與使用者程式碼，所有 CPU 核心地位相同。在**非對稱**設計中，由一顆主處理器分派工作給其他處理器（別和異質多核心設計如 big.LITTLE 混淆：那些 CPU 核心都執行同一個作業系統與核心程式碼，所以仍然是 SMP）。
+
+## 一致性問題
+
+每個 CPU 核心有自己的快取（<LessonLink id="storage-hierarchy">儲存階層</LessonLink>）。如果 CPU 核心 1 快取了一個變數，CPU 核心 2 之後寫入它，CPU 核心 1 的副本就過期了。硬體必須確保沒有 CPU 核心讀到過期的資料。多數系統採用**窺探**（snooping）協定：每個快取都監看共用匯流排，並對其他快取的要求作出反應。
+
+## MESI
+
+在 <Term id="mesi" first />協定中，每個快取把每條 cache line（快取行）記錄在四種狀態之一：
+
+- **Modified（M）**：唯一的副本，而且比記憶體新；
+- **Exclusive（E）**：唯一的副本，與記憶體相同；
+- **Shared（S）**：可能在多個快取中，與記憶體相同；
+- **Invalid（I）**：沒有有效的資料。
+
+規則都出自同一個原則：*CPU 核心只有在持有唯一有效的副本時才能寫入一條 cache line。* 所以寫入狀態為 S 的 cache line 時，要先廣播升級要求使其他副本失效；寫入狀態為 E 的 cache line 可以**悄悄**變成 M，不需要匯流排流量；讀取另一個快取中狀態為 M 的 cache line 時，對方要先把資料寫回，兩邊都變成 S。逐步執行各情境，觀察「匯流排交易數」。
+
+<Note kind="tip" title="動手試試">
+載入「乒乓：兩個 CPU 核心不斷寫入」，並與「只有一個 CPU 核心」比較。前者每次寫入都要付出匯流排流量。當兩個 CPU 核心碰的是同一條 cache line 裡的不同變數時，這就是**偽共享**（false sharing），一種經典而悄悄發生的效能問題，用 padding（填補）就能解決。
+</Note>
+
+## UMA 與 NUMA
+
+**UMA**（均勻記憶體存取）中，每顆 CPU 存取所有記憶體的成本都一樣。大型機器則是 **NUMA**（非均勻）：每個 CPU 插槽有自己的記憶體，存取另一個插槽的記憶體要穿過互連線，花的時間比較長。作業系統的記憶體配置器與排程器（scheduler）應該讓執行緒靠近它的記憶體（「UMA 與 NUMA」頁籤會顯示平均值）。
+
+## 實際系統
+
+x86 CPU 使用 MESI 的變體（Intel 多了 Forward 狀態，稱為 MESIF；AMD 使用 MOESI）；大型伺服器改用以目錄為基礎的一致性，而不是窺探，因為共用匯流排無法擴充。Linux 透過 `numactl` 與 `/sys/devices/system/node` 公開 NUMA 拓樸，並盡量把記憶體配置在執行緒所在的節點上。

@@ -1,0 +1,37 @@
+## Two ways to build on a network
+
+When several computers are connected, the operating systems can treat the network in two different ways.
+
+A **network operating system** gives each user access to other machines through services — remote login, file transfer, file sharing — but each machine runs its own operating system, and **the user knows which machine is which**. Practically every general-purpose OS is a network OS: you `ssh` to a named host or `scp` a file to another.
+
+A **distributed operating system** goes further: it presents a collection of machines as **one** system. Users and programs do not need to know where a file lives, which processor runs a job, or how many copies of the data exist. The machines have become invisible.
+
+## What a network OS offers
+
+Open **Network operating system**. Remote login runs your commands on another machine; remote file transfer copies whole files; mounted remote file systems (<LessonLink id="distributed-file-systems" />) make remote files look local. Each step lowers the user’s awareness of the network a little, but names, mounts and failures still show.
+
+## Transparency and migration
+
+Open **Distributed operating system**. The goal is **transparency**, of several kinds: location, migration, replication, concurrency and failure. To achieve it, a system moves things between machines:
+
+| What moves | Idea | Typical case |
+|---|---|---|
+| **Data** | bring the data to where the computation is | file caching, copying needed blocks |
+| **Computation** | send the request to where the data is | RPC (remote procedure call; <LessonLink id="rpc" />), a database query |
+| **A process** | relocate a running program | load balancing, near the data |
+
+The best choice depends on sizes: ship the computation if the data is big and the result small; ship the data if the computation is heavy and the data small. Process migration is the most general and the most difficult, because a process depends on kernel state of its old machine; moving a whole VM (virtual machine; <LessonLink id="live-migration" />) avoids this.
+
+## Rules of thumb
+
+- Transparency is a goal with costs: hiding the network hides latency and failure, and programs written as if the network did not exist behave badly when it does.
+- Real systems offer *some* transparencies at some layer — a distributed file system, an RPC library, a cluster manager — rather than one grand distributed kernel.
+- “Distributed” does not mean “fast”: communication is orders of magnitude slower than local memory.
+
+<Note kind="tip" title="Try this">
+Use the **Questions** tab: ssh (network), the SQL question (computation migration) and the transparency question (what cannot be hidden). Then look at **In practice today** for what survives in real systems.
+</Note>
+
+## On real systems
+
+Research systems in the 1980s and 1990s explored the full idea — Amoeba, Sprite, Plan 9 — and influenced today’s systems. Plan 9’s everything-is-a-file-over-the-network idea lives on in 9P, used by the Windows Subsystem for Linux (WSL) and QEMU’s virtfs, and the idea behind both Plan 9’s and Linux’s `/proc`, processes as files, first appeared in 8th Edition Unix. Production systems assemble the experience in layers: NFS and SMB (Server Message Block) for files, RPC frameworks and service meshes for calls, Kubernetes or Slurm for placing work, and databases that replicate for you. Each hides part of the network, and each leaks the rest.

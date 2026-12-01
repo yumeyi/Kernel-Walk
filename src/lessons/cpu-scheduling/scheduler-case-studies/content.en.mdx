@@ -1,0 +1,44 @@
+## Comparing OS scheduler philosophies
+
+While Linux’s CFS (Completely Fair Scheduler) and EEVDF (Earliest Eligible Virtual Deadline First) manage normal tasks via virtual runtime and virtual deadlines (<LessonLink id="linux-cfs">Linux CFS & EEVDF</LessonLink>), Windows and Solaris use **multi-level numeric priority bands** with explicit feedback mechanisms to balance real-time responsiveness, kernel daemons, interactive UI work, and batch computation.
+
+## Windows: 32 priority levels and dynamic boosts
+
+The Windows kernel scheduler dispatches strictly by highest priority across **32 numeric levels (`0–31`)** divided into three bands:
+
+- **Real-time (`16–31`)**: threads in `REALTIME_PRIORITY_CLASS`. Their priority is **fixed** — Windows never dynamically boosts or decays them, and they preempt all variable-class user and system threads.
+- **Variable (`1–15`)**: normal user threads. Each thread starts with a **base priority** calculated from its process priority class (`IDLE` `4`, `BELOW_NORMAL` `6`, `NORMAL` `8`, `ABOVE_NORMAL` `10`, `HIGH` `13`) plus its relative thread priority (`−2..+2`). Two relative levels are exceptions that pin the base priority: `IDLE` sets it to `1` and `TIME_CRITICAL` to `15`. In `REALTIME_PRIORITY_CLASS` the class base is `24`, and the same two levels give `16` and `31`.
+- **Zero-page thread (`0`)**: a background kernel thread that zeroes freed memory pages only when no other thread (`1–31`) is ready.
+
+When a variable-class thread completes a wait (disk I/O, network packet, or keyboard/mouse input), Windows grants a temporary **priority boost** (the increment depends on the device: `+1` for disk, `+2` for network or serial, `+6` for keyboard or mouse, `+8` for sound; capped strictly at `15` so it never enters `16–31`). As the thread runs and expires quanta, its priority decays by `1` per quantum until returning to its base priority.
+
+## Solaris: six classes mapped to 170 levels
+
+Solaris separates **class-specific policies** from **global dispatch**, mapping its six scheduling classes (`TS`, `IA`, `FSS`, `FX`, `SYS`, `RT`) onto levels `0–159` of one `0–169` global priority space; the top ten levels belong to interrupt threads. The bands:
+
+1. **Interrupt threads (`160–169`)**: the highest band. This is not a scheduling class; it is reserved for kernel threads that handle device interrupts.
+2. **Real-Time (`100–159`)**: guaranteed response ahead of kernel system daemons.
+3. **System (`60–99`)**: fixed-priority kernel threads (paging, filesystem flushing).
+4. **Fair-Share (`FSS`) / Fixed (`FX`) / Time-Sharing (`TS`) / Interactive (`IA`) (`0–59`)**: user processes.
+
+## The Solaris `TS` dispatch table
+
+For standard time-sharing (`TS`) and interactive (`IA`, such as foreground windowing) threads, Solaris adjusts priority and time quantum via a **lookup dispatch table**:
+
+- **Lower priority = longer quantum** (`200 ms` at priority `0`, down to `20 ms` at `59`): CPU-bound jobs sink down the table as their quanta expire, receiving longer uninterrupted slices with fewer context switches.
+- **Waking from sleep jumps high** (`50–59`): an interactive thread that blocked for keyboard or network input immediately receives high priority with short quanta (`20–40 ms`) when it wakes up.
+- The real table has one row per priority; the stage lists only every fifth row, as textbooks print it. Priorities between those rows still follow the full table (for example `58` drops to `48` when its quantum expires).
+
+## Three real systems side by side
+
+| System | Priority range | Default normal mechanism | Interactive handling |
+|---|---|---|---|
+| Linux (6.6+ EEVDF) | `0–99` real-time, `100–139` normal (`nice −20..+19`) | Virtual runtime + virtual deadline | Eligible short slices win early `vd` |
+| Windows | `0–31` (`1–15` variable, `16–31` real-time) | Per-level queues + dynamic feedback | Boost on wait completion (capped at `15`) |
+| Solaris | `0–159` classes (`TS/IA`, `SYS`, `RT`), `160–169` interrupt threads | Class dispatch tables | Jump to `50–59` on sleep wakeup |
+
+The numbers run in opposite directions. In Linux’s internal scale a smaller number is more urgent (0 is the most urgent real-time level), although `sched_setscheduler()` takes real-time priorities 1–99 where a larger number is more urgent; in Windows and Solaris a larger number is always more urgent.
+
+<Note kind="tip" title="Try this">
+In **Windows** mode, set class to **NORMAL (8)**, click **Keyboard/UI wait done (+6)** to watch current priority jump to `14`, then click **Quantum expired** repeatedly until it stops decaying at base `8`. Switch to **HIGH (13)** and verify `+6` caps at `15`. Then switch to **Solaris** mode and alternate clicking **Quantum expired** vs **Wake from I/O sleep** in the TS (time-sharing) table.
+</Note>

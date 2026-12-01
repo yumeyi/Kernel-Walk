@@ -1,0 +1,27 @@
+## The allocation problem
+
+A file system hands out disk space in **blocks**. A file of *n* blocks must be recorded somewhere so that the *k*-th block can be found later, and that record is the **allocation method**. Three things compete: how fast sequential and random reads are, how well free space is used, and how much metadata is needed. This lesson replays the same operations on a small disk of 32 blocks under five methods.
+
+## The methods
+
+| Method | What the directory/inode stores | Strength | Weakness |
+|---|---|---|---|
+| **Contiguous** | start block and length | fastest: address = start + *k*; trivial sequential access | external fragmentation; growing a file may need a copy; file size must be known |
+| **Extent** | a few (start, length) pairs | contiguous speed with flexibility (ext4, NTFS, XFS, Btrfs) | more complex; many small extents hurt |
+| **Linked** | first (and last) block; each block holds the next block’s number | no external fragmentation; easy growth | random access reads *k* + 1 blocks; one lost pointer loses the rest; pointer takes space in each block |
+| **FAT** (File Allocation Table) | first block; the chain lives in that table | linked flexibility with cheap random access if the FAT is cached | the table must be cached in memory to be fast (large for big disks); FAT is vulnerable to damage |
+| **Indexed** | one index block that points to all data blocks | direct access to any block with two reads; no external fragmentation | an index block even for tiny files; limited file size per index block |
+
+Press *Compare* to replay your operations under every method. With the *Delete files in the middle* preset: free space is split into runs of 7, 7 and 6 blocks, so contiguous allocation fails to create a 10-block file although 20 blocks are free, while all the other methods succeed. Load *One 9-block file*, then read block 8 under each method and watch the numbers of disk accesses.
+
+## Growing a file
+
+A contiguous file can grow in place only if the blocks right behind it are free. Otherwise the file must be **copied** to a larger run (try the third preset); this is why contiguous allocation works well for write-once media or when sizes are known, and why real file systems that allocate extents (such as ext4 and XFS) add *delayed allocation* and *preallocation* to keep files in few, long runs. The other methods take any free block. In the index scheme a file is limited by the index block (10 pointers in this demo); real systems chain several index blocks or build a tree, as the Unix inode does with direct, single-, double- and triple-indirect pointers (see <LessonLink id="inode">The Inode</LessonLink>).
+
+<Note kind="tip" title="Try this">
+Run the *Delete files in the middle* preset under *Contiguous* and then *Linked*. Then create a few files by hand, delete every other one, and compare the fragmentation numbers. Finally try *Indexed* with an 11-block file.
+</Note>
+
+## On real systems
+
+The FAT family (FAT12/16/32, exFAT) is still the format of memory cards and many USB drives. FAT32 appeared with Windows 95 OSR2 (1996); MS-DOS and early Windows used FAT12/16. Unix file systems use inodes with direct and indirect index blocks (ext2/ext3); ext4 extends this with **extents**, which cut metadata for large files dramatically, XFS and Btrfs were designed around extents from the start, and NTFS uses runs (“data runs”) as well. <LessonLink id="copy-on-write">Copy-on-write</LessonLink> file systems such as ZFS and Btrfs never overwrite live data or metadata in place, apart from the root pointer that commits each update (Btrfs can also turn off copy-on-write for a file’s data with `chattr +C`; see <LessonLink id="cow-log-structured-fs">COW and Log-Structured File Systems</LessonLink>).

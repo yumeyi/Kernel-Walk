@@ -1,0 +1,37 @@
+## Domains: who can do what, right now
+
+A process runs in a **<Term id="protection-domain" />**: the set of objects it may touch, each with the operations allowed on it. Domains answer *what can this code do at this moment?* — and they can change as a process moves from one task to another. The domain is not always a whole user or process; it can also be a procedure or a layer of code. Following <LessonLink id="protection-principles" />, the smaller the domain, the better.
+
+Two classic ways to realize domains are shown in the simulator.
+
+## Protection rings
+
+Open the **Rings: fault, then enter through a call gate** scenario. The hardware numbers the privilege levels, and ring 0 is the most privileged. The rule is simple: code in ring *r* may use data in ring *r* or any outer ring — a lower number means more power. A <Term id="protection-ring" first /> therefore forms a hierarchy: every domain is a subset of the more privileged ones.
+
+To raise its privilege, code may not simply jump inward. It must use a <Term id="call-gate" first /> (on x86: a hardware gate, the `syscall` instruction or an interrupt), which fixes the entry point and lets the kernel check the arguments. When the call returns, the earlier ring comes back.
+
+| Action | Ring 3 | Inside the syscall gate (ring 0) |
+|---|---|---|
+| Touch user data | allowed | allowed (through `copy_from_user()`) |
+| Touch kernel data | fault | allowed |
+| Jump into ring 0 directly | fault | — |
+
+With supervisor mode access prevention (SMAP), which Linux enables on x86 CPUs that support it, a direct ring-0 access to a user page faults; the kernel opens that window only inside helpers such as `copy_from_user()` (<LessonLink id="exploit-mitigations" />).
+
+Which of the four x86 rings real systems actually use is explained in <LessonLink id="dual-mode" />: in practice only ring 0 (kernel) and ring 3 (programs).
+
+## UNIX domains: user ID and setuid
+
+In UNIX the domain of a process is largely its **user ID**: the effective uid is what file permission checks use. Every file has an owner, so the domain is “all the files this uid may open”. The domain changes when a program with the **<Term id="setuid" /> bit** runs: the process gets the file owner’s uid as its effective uid, while the real uid stays that of the caller. Open the **setuid** scenario: alice cannot read the root-only `shadow` file, but while `passwd` (setuid root) runs she can — and only through the code of `passwd`, which edits her own entry and nothing else.
+
+<Note kind="warn" title="Do not confuse the two">
+root (uid 0) is a *software* notion — it bypasses the file-permission check. Ring 0 is a *hardware* mode. A setuid-root program still runs in ring 3 and reaches the kernel through system calls, as the simulator shows when it touches kernel data.
+</Note>
+
+## On real systems
+
+x86-64 offers rings 0–3, but Linux, Windows and macOS use only ring 0 and ring 3; hardware virtualization adds a more privileged “root” mode beneath ring 0. setuid exists on all UNIX-like systems; Linux can also split root’s power into **capabilities** and drop the rest, so that a program like `ping` needs only one of them — or, with `net.ipv4.ping_group_range`, none (<LessonLink id="sandboxing" />). The simulator’s rings follow the classic MULTICS-style model; on x86-64 with paging, a user-mode access to kernel memory is stopped by the page table’s user/supervisor bit and raises a *page fault*, while a general-protection fault comes from segment, gate and privileged-instruction checks. Both are CPU faults with separate kernel handlers, and for a user process both end with `SIGSEGV`.
+
+<Note kind="tip" title="Try this">
+In the **Nested rings** scenario, enter the driver gate and then the system-call gate; the rejected last call shows that a gate never leads outward — only a return does.
+</Note>

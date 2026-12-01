@@ -1,0 +1,23 @@
+## 同樣的問題，不同的答案
+
+每個檔案系統（file system）都必須回答同樣的問題：磁碟區（volume）的描述放在哪裡、如何找到檔案的區塊、空閒空間在哪裡追蹤、如何查找名稱、當機之後會怎樣？三種廣泛使用的設計，展示了答案可以多麼不同。分別選擇每一種，依它們在磁碟上出現的順序點選各個區域；用**並排比較**看摘要。
+
+## ext4：UNIX 的傳承
+
+ext4 經由 ext2／ext3 承襲自 UNIX 檔案系統。磁碟區被切成**區塊群組**，每個群組有自己的區塊 bitmap（位元圖）、inode bitmap 與 inode 表，使檔案的 inode、區塊與目錄彼此靠近（<LessonLink id="fs-structures">檔案系統結構</LessonLink>）。檔案以 **extent** 描述，取代較舊的區塊指標樹（<LessonLink id="inode">UNIX inode</LessonLink>）；目錄可用雜湊（hash）樹索引（<LessonLink id="directory-implementation">目錄實作</LessonLink>）；當機則由 <Term id="metadata" first />**日誌**處理（<LessonLink id="journaling">日誌</LessonLink>）。它保留 UNIX 權限、硬連結（hard link）與符號連結（symbolic link）。
+
+## FAT：簡單而可攜
+
+FAT（File Allocation Table）是三者中最古老的，至今仍普遍用於隨身碟、SD 卡與開機分割區（partition）。開機磁區（boot sector）之後是 **FAT 本身**：每個叢集（cluster）一個項目，存放檔案的下一個叢集，也就是把指標移到一張表裡的鏈結配置（<LessonLink id="allocation-methods">配置方法</LessonLink>）。目錄項目（directory entry）存放檔案的名稱、屬性、第一個叢集與大小；沒有 inode、沒有權限、沒有日誌。這種簡單讓它在各處都容易實作，代價是脆弱與限制（FAT32 單一檔案最大 4 GiB − 1 位元組）。
+
+## NTFS：一切都是檔案
+
+NTFS 維護一份**主檔案表（MFT）**，每個檔案與目錄都是其中一筆由**屬性**組成的記錄。小檔案完全存放在自己的 MFT 記錄裡；大檔案則保存一串 run（extent）。連檔案系統自己的 metadata，像配置 bitmap 與日誌（`$LogFile`），也都是一般的檔案。目錄是 **B-tree**，每個物件都有 <Term id="acl" first />，額外的屬性提供 alternate data stream（替代資料流）、壓縮與加密（encryption）。Metadata 日誌保護一致性。
+
+<Note kind="tip" title="動手試試">
+開啟「問題」頁籤，再比較「並排比較」中的「配置方法」、「空閒空間」與「當機安全」列：每種設計都落在本章各種技術的不同組合上。
+</Note>
+
+## 實際系統
+
+exFAT 取代 FAT 用於大型卸除式媒體（沒有 4 GiB 限制、以 bitmap 配置、仍然沒有日誌）。Linux 三者都能掛載；透過 VFS（virtual file system，虛擬檔案系統，見<LessonLink id="vfs" />），應用程式分不出它們。更新的設計（<LessonLink id="cow-log-structured-fs">Btrfs、ZFS、APFS</LessonLink>）則不再就地更新資料與 metadata（只有根指標，也就是 superblock 或 uberblock，會就地改寫；Btrfs 也可用 `chattr +C` 讓個別檔案不採寫入時複製）。

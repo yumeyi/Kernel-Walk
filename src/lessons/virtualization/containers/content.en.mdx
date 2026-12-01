@@ -1,0 +1,47 @@
+## Virtualizing the operating system
+
+A virtual machine virtualizes the *hardware*: every guest brings its own kernel (<LessonLink id="vm-concepts" />). A **<Term id="container" />** virtualizes the *operating system*: many isolated user-space environments share **one kernel**. To the kernel a container is just a process (or a group of them) whose view of the system and whose resources have been restricted. This is called OS-level virtualization, and the ideas are old — see the predecessors in the explorer — but Linux containers made it ubiquitous after 2013.
+
+## What a container is made of
+
+Open **What a container is made of**. A Linux container is not a single feature but a recipe of independent kernel mechanisms:
+
+| Mechanism | Controls | Question it answers |
+|---|---|---|
+| Namespaces (pid, mnt, net, uts, ipc, user, cgroup, time) | what the process can *see* | “what machine do I think I am on?” |
+| Control groups | how much it can *use* | “how much CPU, memory, I/O?” |
+| Image layers (a union file system) | its *files* | “what is my root file system?” |
+| Capabilities, seccomp, security modules | what it may *do* | see <LessonLink id="sandboxing" /> |
+
+Namespaces are created with the same `clone()`/`unshare()` calls used for threads and processes (<LessonLink id="linux-clone" />). Cgroups apply resource limits and fair sharing, much like the schedulers of the scheduling chapter, to groups rather than single processes. **Image layers** are read-only and shared; a thin writable layer on top uses copy-on-write (the same idea as <LessonLink id="copy-on-write" /> and the copy-on-write file systems of <LessonLink id="cow-log-structured-fs" />).
+
+Select **What “docker run” does** to see these assembled: create namespaces, create a cgroup, `pivot_root` into the image, drop privileges, apply filters, `exec`.
+
+## Containers versus virtual machines
+
+Open **Containers vs virtual machines**.
+
+| | Virtual machine | Container |
+|---|---|---|
+| Virtualizes | hardware | the OS (user space) |
+| Kernel | one per guest | shared with the host |
+| Start-up | seconds to minutes | milliseconds |
+| Overhead | memory for each kernel | very small |
+| Isolation | strong | weaker: shared kernel |
+| Different OS inside | yes | no: same kernel family |
+
+The choice is about trust and flexibility. Containers are ideal for packaging an application with its dependencies and running many copies; VMs (virtual machines) suit workloads that need another OS or strong isolation. Many systems combine them: containers inside VMs, or containers each wrapped in a lightweight VM.
+
+## Rules of thumb
+
+- A container is not a security boundary by default; it becomes one with the layers of <LessonLink id="sandboxing" /> and, for hostile code, a VM.
+- Containers are meant to be disposable and reproducible: keep state in volumes, not in the writable layer.
+- The first process in a PID (process ID) namespace is PID 1 and must reap orphans (<LessonLink id="process-lifecycle" />).
+
+<Note kind="tip" title="Try this">
+Use the **Questions** tab: start with “What actually makes a process a container?”, then the memory-limit question, then the multi-tenant question. They go from mechanism to resource control to trust.
+</Note>
+
+## On real systems
+
+Docker (2013) popularized images and registries; the Open Container Initiative standardized them, and runtimes such as containerd, CRI-O and runc implement them. Kubernetes schedules containers across clusters. Windows has its own containers (process-isolated and Hyper-V-isolated). Lightweight VMs such as AWS Firecracker and Kata Containers give each container or function its own tiny VM, trading some start-up time and memory for hardware-level isolation.

@@ -1,0 +1,28 @@
+## Programmers use APIs, the kernel provides system calls
+
+An **API** (application programming interface) is the set of functions a programmer calls: the C library’s `printf`, `malloc`, `fopen`; POSIX; the Win32 API. A **system call** is a request to the kernel (<LessonLink id="system-call-path">The System-Call Path</LessonLink>). They are different things, and the relationship is many-to-many:
+
+- Some API functions **are** thin wrappers around one system call (`getpid`, `close`); others add user-space work around a single one (`fopen` allocates a `FILE` and then makes one `openat`).
+- Some need **several** (the first `fread`, the first `malloc`).
+- Some need **none**: they run entirely in user space (`abs`, `memcpy`, a small `malloc`), or, like `time`, use the vDSO (virtual dynamic shared object), code the kernel maps into every process.
+- And the same call can differ depending on state (buffering, the first call vs. later).
+
+Pick functions in the simulator and read the strace-style output. The numbers are from glibc on x86-64 Linux; run `strace ./yourprogram` to see your own.
+
+## Why libraries sit in between
+
+1. **Convenience and portability.** `printf` formats numbers, `fopen` hides descriptors, and the same C code works on any OS that has a C library; the system-call numbers and conventions differ between systems. POSIX and Win32 are stable APIs, while Linux’s system-call set can grow independently.
+2. **Performance.** A system call costs hundreds of nanoseconds; an ordinary function call costs a few. A library **batches** work: `printf` collects text and calls `write()` once per line or per 4 KiB (see “printf to a file”); `malloc` obtains a big region from the kernel (`brk` or `mmap`) and divides it in user space, which is why 1,000 small `malloc` calls cause a handful of system calls, not 1,000. Large blocks (above about 128 KiB by default) get their own `mmap`, so `free` can `munmap` them and really return the memory. (The threshold is dynamic: after such a block is freed, glibc raises it to that block’s size, so a later allocation of the same size may come from the heap instead.)
+3. **Interface stability.** Applications depend on the API; the library can change which system calls it uses.
+
+<Note kind="tip" title="Try this">
+Compare **printf to a terminal** (one write per line) with **printf to a file** (no `write` until the buffer is flushed; the first call only checks the file with `newfstatat`). Then look at the **All functions** tab: which calls cost the most and which cost almost nothing?
+</Note>
+
+## Measuring it yourself
+
+`strace -f ./a.out` prints every system call a process makes; `strace -c` summarizes counts and time; `ltrace` shows library calls. Seeing which calls dominate is often the quickest way to find out why a program is slow — for example thousands of tiny `read()` calls that should be buffered.
+
+## On real systems
+
+glibc is not the only C library (musl, bionic on Android), and each may make different calls. The **vDSO** (<LessonLink id="system-call-path">The System-Call Path</LessonLink> shows the normal path) serves `clock_gettime`, `gettimeofday` and `time` without entering the kernel. `mmap`-ed allocations are also why memory seems to return to the OS after freeing big arrays but not small ones — at least until glibc raises the threshold (<LessonLink id="demand-paging">Demand Paging</LessonLink>). The next chapter looks at how the kernel itself is organized (<LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>).

@@ -1,0 +1,5 @@
+- One producer P (two rounds) and two consumers C1, C2 (one item each) share a one-slot buffer; the invariant is that `count` stays between 0 and 1.
+- Mutex unlock lets the first queued thread *retry*; it does not hand the lock over, so a newly arriving thread can get it first (barging), as with real mutexes.
+- Before `wait`, the loop evaluates its wait test (such as `count == 0`): if the test is false, the thread continues without sleeping.
+- In the Hoare version the signaller waits on an *urgent* queue and resumes as soon as the monitor is released.
+- Java’s `synchronized` with `wait/notify`, and the pthread functions, correspond to the Mesa version.

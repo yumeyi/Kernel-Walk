@@ -1,0 +1,35 @@
+## An index that fits the common case
+
+Most files are small, but a few are huge. The **UNIX inode** (see <LessonLink id="fs-structures">File-System Structures</LessonLink>) handles both with a **multilevel index** held in a fixed-size record — an extension of the indexed allocation in <LessonLink id="allocation-methods">Allocation Methods</LessonLink>:
+
+- *D* **direct pointers** point straight at data blocks (typically 12).
+- One **single-indirect** pointer points at a block full of pointers to data blocks.
+- One **double-indirect** pointer points at a block of pointers to such blocks.
+- One **triple-indirect** pointer adds one more level.
+
+Small files use only direct pointers, so reading them needs no extra index I/O; big files pay with one extra read per indirection level.
+
+## The arithmetic
+
+If a block holds *B* bytes and a pointer is *P* bytes, one indirect block holds *p* = *B* ÷ *P* pointers. The number of data blocks reachable is
+
+*D* + *p* + *p*² + *p*³
+
+and the maximum file size is that times *B*. For 4 KiB blocks and 4-byte pointers, *p* = 1024: 48 KiB direct, then 4 MiB, 4 GiB and 4 TiB — dominated by the triple-indirect level.
+
+To **find the block holding an offset**, divide by the block size to get the logical block number *k*, then subtract each level’s capacity until *k* fits. The remainder, divided and reduced modulo *p*, gives the index in each indirect block on the way down. The calculator shows this path.
+
+<Note kind="tip" title="Try this">
+Load the **Small blocks: 1 KiB, 4-byte pointers** example and slide the offset: the same file size now needs a deeper level. Then pick 2-byte pointers: now the pointer width is the limit, since 16 bits can name only 65,536 blocks on the whole volume, and the formula shows that cap. It is an upper bound: the index blocks need numbers too, so one file always gets fewer data blocks. Finally load **Wide pointers: 64 KiB blocks, 8-byte pointers** and note how enormous the limit gets: tens of pebibytes, far beyond any real file. With 8-byte pointers the pointer scheme is no longer the bottleneck; real file systems are bounded by other choices instead — ext2/ext3 use 4-byte (32-bit) block numbers, and ext4 replaced this scheme with extents (48-bit physical block numbers; a single file is still capped at 16 TiB with 4 KiB blocks because its logical block numbers are 32-bit).
+</Note>
+
+## Costs and trade-offs
+
+- **Random access** to a block costs 1 to 4 reads (plus the inode). Caching the index blocks (<LessonLink id="fs-performance">File-System Performance</LessonLink>) makes the extra levels nearly free.
+- **Space overhead** is tiny: about one index block per *p* data blocks. The calculator counts them exactly for a file that ends at the chosen offset.
+- Sparse files are natural: a zero pointer means “hole, no block allocated”.
+- Truncating or deleting a big file must free many blocks, which is where extents (below) are cheaper.
+
+## On real systems
+
+ext2/ext3 use exactly this layout (15 pointers: 12 direct + 3 indirect); Seventh Edition UNIX (1979) had the same structure with 13 (10 direct + 3 indirect), while the 1974 design kept 8 block addresses that, for a large file, all pointed to indirect blocks. ext4 replaces it by **extent trees** — each entry describes a run of contiguous blocks — which shrinks metadata for large files. The root of the tree (up to four extents) sits in the inode itself; larger files grow the tree into separate blocks, and inodes without the extents flag still use the old block map. Many other file systems (XFS, Btrfs, NTFS) also use extents; FAT (File Allocation Table) instead chains clusters in a table. See <LessonLink id="fs-case-studies">ext4, FAT and NTFS</LessonLink>.

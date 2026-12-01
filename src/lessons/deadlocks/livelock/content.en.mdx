@@ -1,0 +1,40 @@
+## Busy, but going nowhere
+
+In a **deadlock** the threads are blocked and stop. In a **livelock** they keep running, changing state in response to one another, but make **no progress**. The standard picture is two people meeting in a narrow corridor: both step to the same side to let the other pass, then both step to the other side, and so on, forever, each perfectly polite and nobody getting through.
+
+Livelock is a *liveness* failure like starvation or deadlock (see <LessonLink id="liveness">Liveness</LessonLink>), but it is harder to spot, because the CPU stays busy and nothing hangs visibly.
+
+## How to build one from a deadlock fix
+
+The previous lessons showed a way to avoid a deadlock by breaking *hold and wait*: take the first lock, **try** the second without waiting, and if it fails release the first and retry (<LessonLink id="deadlock-conditions">Deadlock and its Four Conditions</LessonLink>). Each thread now behaves exactly as a polite pedestrian. Load the first preset:
+
+1. Tick 0: T1 takes `a`, T2 takes `b`.
+2. Tick 1: each tries the other’s lock; both fail.
+3. Tick 2: each releases its first lock (it gives way).
+4. Tick 3: each backs off for one tick.
+5. Tick 4: the situation is identical to tick 0.
+
+The two threads are **identical and run in lock step**, so every decision is mirrored. The simulator notices when exactly the same situation comes back and declares a livelock: with these rules it repeats forever. (On a real machine the timing would never be that exact, but the same effect appears under heavy load, where two threads keep invalidating each other’s work.)
+
+## Breaking the symmetry
+
+This back-off livelock needs symmetry. Anything that makes the threads behave differently resolves it:
+
+- **Randomized back-off**: wait a random time before retrying. One thread will probably come back first and take both locks. Try the *Random* preset and change the seed: the number of failed attempts varies, but it ends quickly. Ethernet and Wi-Fi use *exponential* random back-off after a collision (the range doubles each time) for the same reason.
+- **Asymmetry**: give the threads different delays, priorities or ids, so one always wins ties (the *T1: 1 tick, T2: 2 ticks* back-off: T2 waits longer).
+- **A global lock order** avoids the whole problem, because nobody needs to back off (see <LessonLink id="deadlock-prevention">Deadlock Prevention</LessonLink>).
+
+## Where livelock shows up
+
+- Retry loops with compare-and-swap or transactional memory under heavy contention (a lock-free algorithm guarantees that *some* thread makes progress, but plain retry loops can still waste a lot of work).
+- Network protocols and cache-coherence protocols with retries.
+- **Receive livelock**: a server that spends all its time handling interrupts for incoming packets and never gets to process them. The cure (polling, interrupt coalescing) is part of the I/O lessons.
+- Distributed systems where nodes keep restarting each other’s elections.
+
+<Note kind="tip" title="Try this">
+Run the *Random back-off* preset with seeds 1, 2 and 3 and compare the number of failed attempts and the finishing times. Then switch to *Fixed* and see the livelock banner appear after four ticks.
+</Note>
+
+## On real systems
+
+Production code avoids the problem by design: ordered locking, blocking mutexes whose queues are fair, or retry loops with a random or exponential back-off (spinlock implementations use `pause`-based back-off, and Linux’s `ww_mutex` orders transactions by a reservation ticket and resolves conflicts with the Wound-Wait or Wait-Die rule, chosen per lock class, so conflicts among many locks are resolved deterministically). Databases resolve conflicts by aborting a transaction and retrying after a random delay.

@@ -1,0 +1,24 @@
+## From CPU to device
+
+A <Term id="device-driver" first /> never touches a disk platter or a network wire. It talks to a **<Term id="device-controller" first />**, the electronics that operate a port, a bus or a device. The CPU’s loads, stores and I/O instructions travel over the **bus**: today usually PCIe (Peripheral Component Interconnect Express) links joined by switches, with slower buses such as USB or SATA (Serial Advanced Technology Attachment) behind controllers. The controller speaks the device’s own protocol on the other side, moves bulk data to and from memory by DMA (direct memory access), and tells the CPU about finished work with an <Term id="interrupt" />. Select a topic above the diagram and click the boxes; the Questions tab gives a guided tour.
+
+## Registers: the controller’s front door
+
+A controller shows the CPU a handful of **<Term id="device-register" first />s**, each typically one to four bytes wide:
+
+- the **status** register, read by the host: busy, data-ready, error;
+- the **control** register, written by the host: start a command, choose the mode;
+- the **data-in** register, read by the host to get input;
+- the **data-out** register, written by the host to send output.
+
+The classic handshake for sending one byte is: (1) the driver reads status until busy is clear (<Term id="polling" first />, a form of <Term id="busy-waiting" />); (2) it writes the byte to data-out; (3) it sets the write bit and the command-ready bit in the control register; (4) the controller sees the bit, sets busy, performs the transfer, and clears busy (and the command-ready bit) when done. Instead of spinning in step 1 or waiting for completion in step 4, a driver can sleep until the controller’s interrupt arrives, which is the topic of the next lesson. Real layouts differ per device and are in its datasheet; many controllers also have FIFOs (first-in, first-out buffers), so that reading data-in *consumes* a byte.
+
+<Note kind="tip" title="Try this">
+Open the Controller registers topic and ask “In what order does a driver use the registers to send one byte?”. Follow the arrows: which two registers are written by the driver, and which one tells it when it may write again?
+</Note>
+
+## Two ways to address the registers
+
+How does the CPU name a register? **<Term id="port-mapped-io" first cap />** gives I/O its own small address space of **ports** (on x86, 16-bit port numbers, 65,536 of them) and special instructions, `IN` and `OUT` (`inb()` and `outb()` in Linux drivers). They are privileged, so user processes cannot use them unless the kernel allows it. **<Term id="memory-mapped-io" first cap />** (MMIO) instead places the registers in the ordinary physical address space: a range of addresses belongs to the controller rather than to RAM, and plain loads and stores reach it. That needs no new instructions, lets C code use a pointer, and lets the page tables protect each device, at the cost of address space. x86 supports both; ARM and RISC-V have only memory-mapped I/O. PCIe devices expose their registers through base address registers (BARs) that firmware or the OS maps into the address space. Frame buffers of graphics cards are mapped the same way, so the CPU can write pixels directly.
+
+A device register is not memory, so memory optimizations are dangerous. The mapping must be **uncacheable**, otherwise a cached read returns old status; the pointer must be `volatile`, otherwise the compiler may read it once and loop forever; and barriers keep writes in order, because writing the “go” bit before the data would start a command with stale data. Linux wraps all this in `ioremap()` with `readl()`/`writel()`.

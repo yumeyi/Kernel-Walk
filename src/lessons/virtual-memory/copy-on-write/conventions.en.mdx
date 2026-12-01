@@ -1,0 +1,4 @@
+- One parent (A) and at most one child (B). The address space has 6 pages: 0–1 code (read-only), 2–3 data, 4–5 heap not yet touched. Memory has 8 frames.
+- A write to a read-only page that is *not* flagged copy-on-write is a real error (SIGSEGV).
+- A read of an untouched heap page allocates a private zero-filled frame. Linux instead maps one shared, read-only zero page for reads, and a later write then takes the copy path.
+- The simulator has no TLB (translation look-aside buffer). In a real system the parent’s entries become read-only at `fork()`, so the TLB entries for them must be flushed, which is one of the costs of COW (copy-on-write).

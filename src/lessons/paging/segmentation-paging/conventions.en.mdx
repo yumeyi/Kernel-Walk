@@ -1,0 +1,3 @@
+- All tables are synthetic: frame numbers are derived from the indexes, so the same scenario always gives the same numbers.
+- Only the fields needed for translation are shown. Segment types, the privilege check of RPL (requested privilege level) and DPL (descriptor privilege level) against the current privilege level, the hidden descriptor cache, the TLB (translation look-aside buffer) and PAE (Physical Address Extension) or large pages are left out.
+- Addresses are written in hexadecimal. A memory access means one read of memory. The count assumes a cold segment-register load followed at once by the access, and ignores the address translation of the GDT (global descriptor table) read itself.

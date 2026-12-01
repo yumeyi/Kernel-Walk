@@ -1,0 +1,27 @@
+## How should an OS be built?
+
+An operating system is millions of lines of code. How it is organized decides its speed, its reliability and how easy it is to change. Five structures recur; the simulator sends one `read()` request through each and counts what it costs.
+
+## The designs
+
+- **Monolithic.** The entire OS is a single program in kernel mode. Components call each other as ordinary functions in a shared address space — the fastest design, with a large amount of code that must be trusted: a bug in any driver can crash everything. Traditional UNIX and the Linux core are monolithic.
+- **Layered.** The OS is a stack; layer *n* uses only layer *n − 1*. This makes debugging and verification layer by layer easy, but it is hard to decide what goes in which layer, and every request pays for crossing and re-checking each layer. Pure layering is rare in kernels; network protocol stacks are layered.
+- **Microkernel.** Only the minimum stays in kernel mode: address spaces, scheduling and **message passing** (IPC, interprocess communication; see <LessonLink id="message-passing">Message Passing</LessonLink>). File systems, drivers and network stacks are **servers**, ordinary user processes. A crashed driver is just a dead process. The price is performance: a request becomes messages, each costing mode switches, copying and an address-space switch. Examples: QNX, seL4, MINIX 3, the L4 family, Fuchsia’s Zircon.
+- **Modular.** A monolithic kernel whose parts (file systems, drivers) are **loadable modules** linked in on demand (<LessonLink id="kernel-modules">Loadable Kernel Modules</LessonLink>). Run-time cost is the same as monolithic, but the kernel can be small at boot and extended without rebooting. A buggy module still runs in kernel mode and can crash the system.
+- **Hybrid.** Kernels such as the Windows NT family and Apple’s XNU (Mach + BSD) combine ideas: monolithic-style speed with kernel components organized like a microkernel’s servers, communicating by structured packets (Windows’ I/O request packets), but all in kernel mode.
+
+<Note kind="tip" title="Try this">
+Compare **Monolithic** and **Microkernel** with the **File data already in the page cache** box both on and off, then open the **Comparison** tab. The microkernel’s extra cost grows with every server the request touches.
+</Note>
+
+## Trade-offs
+
+**Speed vs. isolation** is the core tension. A function call costs a few nanoseconds, a mode switch around a hundred, and an address-space switch several hundred more, mostly through its effect on the TLB (translation look-aside buffer) and caches. Isolation turns calls into messages. Research microkernels (L4) showed that IPC can be made very fast, and high-assurance systems such as seL4 have been formally verified *because* the kernel is small; mainstream desktop and server systems chose speed and compatibility.
+
+Modern systems also move risk out of the kernel in other ways: user-space file systems (FUSE) and network drivers (DPDK, Data Plane Development Kit), sandboxing and virtual machines (<LessonLink id="containers">Containers</LessonLink>).
+
+## On real systems
+
+Linux = monolithic with loadable modules; Windows NT family and macOS/iOS = hybrid; Android uses the Linux kernel; Fuchsia (Zircon) and QNX = microkernels.
+
+A **unikernel** goes the other way: the application is linked with a *library OS* (only the drivers, network stack and file-system code it needs) into one image that runs in a single address space, usually as a virtual machine on a hypervisor. There are no user/kernel crossings, and the image is small and boots fast; the price is that it runs a single application, and debugging and monitoring tools that expect processes and a shell are missing. Examples are MirageOS and Unikraft; the idea goes back to the exokernel and library-OS research of the 1990s. The next lessons look at modules in detail and at four real systems side by side (<LessonLink id="os-case-studies">Case Studies</LessonLink>).

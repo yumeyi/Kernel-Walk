@@ -1,0 +1,5 @@
+- D1 owns the object, never expires and cannot be revoked.
+- Under indirection the owner’s grant creates a new table entry; a copy made by a non-owner shares its source’s entry. The textbook form of indirection (as in the CAL system) gives all capabilities for an object one table entry, so it is listed as not allowing selective revocation; giving every grant its own entry, as here, is what makes it selective per entry.
+- Under keys there is one master key per object; revoking replaces it, and the owner re-stamps its own capability.
+- Under reacquisition “Time passes” expires every capability except the owner’s; a holder on the denied list cannot renew. The denied list is the owner’s policy; a domain that was never granted anything directly by the owner (such as one that received a copy) can still reacquire unless it is on that list.
+- Revoking changes who may *start* using the object; it does not undo work a holder has already done.

@@ -1,0 +1,36 @@
+## 「虛擬機器」的另外兩種意思
+
+虛擬化（<LessonLink id="vm-concepts" />）給客體（guest）作業系統一份*同類*電腦的副本。另外兩個相關的想法，執行的是並非為眼前這台機器所寫的程式碼：**模擬**（不同的 CPU）與**應用程式虛擬機器**（為了可攜性而設計的虛構機器）。兩者都倚賴同樣的直譯與翻譯技術。
+
+## 模擬
+
+在探索器中開啟「模擬」。模擬器以軟體重現一顆 CPU（也可能包含它的裝置），讓為另一種指令集寫的程式碼能夠執行。最簡單的做法是**直譯**：在迴圈中取指、解碼並執行每條客體指令——精確而可攜，但比原生慢數十倍。**動態二進位翻譯**（dynamic binary translation）在執行時把客體程式碼區塊轉換成主機（host）程式碼並快取起來，技巧與 <LessonLink id="trap-and-emulate" /> 相同，只是跨越了指令集；**事先翻譯**（ahead-of-time translation，例如 Apple 的 Rosetta 2）則把整個程式翻譯一次。**使用者模式**（user mode）的模擬器只翻譯一個程式，並把它的系統呼叫（system call）轉交給主機核心（<LessonLink id="system-call-path" />）；**全系統**模擬器還要模型化 MMU（memory-management unit，記憶體管理單元）、中斷與裝置，所以外來的作業系統也能開機。
+
+| 技術 | 速度 | 典型用途 |
+|---|---|---|
+| 直譯 | 最慢（慢數十倍） | 簡單的模擬器、除錯器 |
+| 動態二進位翻譯 | 在原生速度的幾倍之內 | QEMU TCG（Tiny Code Generator）、遊戲機模擬器 |
+| 事先翻譯 | 翻譯之後接近原生 | Apple Rosetta 2 |
+
+## Java 虛擬機器
+
+開啟「Java 虛擬機器」（JVM，Java virtual machine）。它是一種**應用程式**虛擬機器（virtual machine）：它虛擬化的是*執行環境*，而不是一台電腦。編譯成 **bytecode**（位元組碼）的程式，可以在任何有 JVM 的主機上執行。JVM 看起來很像一個小型作業系統：
+
+- **class loader** 依需求載入類別並連結它們，就像動態載入器（loader）對共享函式庫（shared library）所做的（<LessonLink id="linking-loading" />）；
+- **bytecode 驗證器**在程式碼執行之前檢查型別安全——這是由*語言執行環境*而非硬體提供的保護，再加上執行時期的陣列邊界檢查（`ArrayIndexOutOfBoundsException`），Java 程式碼才無法讓緩衝區溢位（<LessonLink id="buffer-overflow" />）；
+- **直譯器**與 **JIT 編譯器**（just-in-time compiler，執行時才編譯）執行程式碼，並把熱門的部分編譯；哪些部分熱門，由 **profiling**（剖析：計算每個方法與迴圈執行的次數）找出——也就是把模擬技術套用在一台抽象機器上；
+- **垃圾回收器**在作業系統的虛擬記憶體（virtual memory）之上管理 heap（堆積）。
+
+## 經驗法則
+
+- 虛擬化需要*相同*的指令集；否則就是模擬。
+- 透過虛擬機器取得可攜性，要付出啟動時間與記憶體的代價，但換來安全與「寫一次，到處執行」。
+- 以語言為基礎的沙箱，強度取決於它的執行環境；執行不受信任的程式碼時，要搭配作業系統的隔離（<LessonLink id="sandboxing" />）。
+
+<Note kind="tip" title="動手試試">
+開啟「問題」頁籤：QEMU 的問題與 JIT 的問題，答案其實是換了衣服的同一個——翻譯一次並快取。比較「動態二進位翻譯」與「直譯器與 JIT 編譯器」。
+</Note>
+
+## 實際系統
+
+QEMU 可以模擬數十種架構，而在相同架構上則使用 KVM 而不是翻譯。Apple 的 Rosetta 2 為 Apple Silicon 翻譯 x86-64 應用程式；Windows on Arm 翻譯 x86 與 x64 應用程式；Android 原本使用 Dalvik 虛擬機器，現在則在 Android Runtime（ART）中以事先編譯與 JIT 並用。在 Java 之外，WebAssembly 是帶有嚴格驗證器的可攜 bytecode，由瀏覽器與獨立的執行環境執行。

@@ -1,0 +1,34 @@
+## 唯一的核心抽象：`task_struct`
+
+許多作業系統會為行程與執行緒分別建立不同的核心資料結構。Linux 則採用另一種設計：核心裡的每一個執行單元——無論是獨立行程，或是多執行緒（multithreading）程式中的一條執行緒——都用同一個 `struct task_struct` 表示，並走過同一條核心建立路徑（`copy_process()`）。
+
+`clone()` 系統呼叫（system call）並不把「新行程」與「新執行緒」當成非黑即白的二分法，而是接受一組旗標位元遮罩。每個旗標各自決定新 `task_struct` 內的指標要**指向父任務同一份核心描述結構**，還是**取得一份獨立副本**。
+
+## 五個核心 `clone()` 旗標
+
+- **`CLONE_VM`**：共用 `mm_struct`（虛擬記憶體描述子與 <Term id="page-table" first />，見<LessonLink id="thread-concept">執行緒共用什麼</LessonLink>）。若未設定，核心會為子任務建立獨立的 `mm_struct` 並採用<Term id="copy-on-write" first />映射，讓父子各自的記憶體寫入互不干擾（<LessonLink id="copy-on-write">寫入時複製</LessonLink>）。
+- **`CLONE_FS`**：共用 `fs_struct`（根目錄、目前工作目錄與 `umask`）。啟用後，子任務呼叫 `chdir()` 也會同步改變父任務的工作目錄（working directory）。
+- **`CLONE_FILES`**：共用 `files_struct`（開啟檔案描述子表）。任一方呼叫 `close()` 或 `dup2()`，另一方會立刻看見同號描述子的變化。
+- **`CLONE_SIGHAND`**：共用 `sighand_struct`（以 `sigaction()` 設定的訊號處置方式）。不過每個任務自己的訊號遮罩依然保持私有。
+- **`CLONE_THREAD`**：將子任務放入父任務所屬的執行緒群組（`tgid`）。雙方呼叫 `getpid()` 會回傳相同值，同時各自保有獨立的執行緒編號（TID，thread ID），由 `gettid()` 回傳。
+
+就算把上述五個共用旗標全數開啟，CPU 暫存器（register）、使用者與 kernel stack（核心堆疊）、TID、TLS（thread-local storage，執行緒區域儲存）指標與訊號遮罩仍永遠是每個任務私有的。私有的意思是每個任務各有一份，不代表那一份指向新的地方：子任務一開始沿用父任務的暫存器值，所以用 `CLONE_VM` 建立的執行緒需要自己的 stack，也要傳 `CLONE_SETTLS` 給它自己的 TLS 區域；沒有這個旗標，它的 TLS 指標仍指向父任務那一塊。
+
+## 核心合法性檢查與 `EINVAL`
+
+核心內部結構彼此相依，因此 32 種旗標組合並不是全部合法。`kernel/fork.c` 的 `copy_process()` 會以 `-EINVAL` 拒絕兩種不合法的組合：
+
+1. 設定 `CLONE_SIGHAND` 卻未設定 `CLONE_VM`：訊號處理常式與位址空間（address space）密不可分，Linux 要求兩者共用同一份記憶體，才能共用處理表。
+2. 設定 `CLONE_THREAD` 卻未設定 `CLONE_SIGHAND`：POSIX 規範同一執行緒群組內所有執行緒必須共用相同的訊號處置方式。
+
+因此，`CLONE_THREAD` 遞移地要求同時開啟 `CLONE_SIGHAND` 與 `CLONE_VM`。
+
+<Note kind="tip" title="動手試試">
+點選上方的「單獨 CLONE_THREAD → EINVAL」預設情境，觀察核心驗證警告與 `clone_demo.c` 中反白的錯誤檢查路徑，接著點選「補齊必要旗標」，看看按鈕如何在不動到 `CLONE_FS` 與 `CLONE_FILES` 的情況下補齊最低必要條件。
+</Note>
+
+## 實際系統：`fork()`、NPTL、`clone3()` 與 namespace
+
+當**五個旗標全關**時，`clone()`（搭配 `SIGCHLD` 結束訊號）的語意即等同於 `fork()`。當**五個旗標全開**時，建立出來的就是一對一核心執行緒——自 Linux 2.6 起成為標準的 glibc **NPTL**（Native POSIX Thread Library）正是以這五個旗標為核心（另外加上 `CLONE_SETTLS`、`CLONE_CHILD_CLEARTID` 等與執行緒區域儲存及 TID 相關的旗標）呼叫 `clone()`（glibc 2.34 起改用旗標相同的 `clone3()`）來實作 `pthread_create()`（<LessonLink id="threading-models">多執行緒模型</LessonLink>）。
+
+較新的 Linux 核心（5.3 起）另提供可擴充的 `clone3()` 系統呼叫，透過 `clone_args` 結構把旗標欄位擴大為 64 位元（舊的 32 位元 `clone()` 旗標已經用完），並安全地明確傳入 stack（堆疊）大小。除了執行緒共用旗標之外，`clone()` 還支援 `CLONE_NEW*` 旗標（如 `CLONE_NEWPID`、`CLONE_NEWNS`、`CLONE_NEWNET`）來隔離各個 <Term id="namespace" first />——這正是 Linux 容器技術的底層基礎（<LessonLink id="containers">容器</LessonLink>）。

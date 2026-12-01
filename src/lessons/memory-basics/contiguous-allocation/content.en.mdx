@@ -1,0 +1,33 @@
+## Contiguous allocation
+
+In the simplest scheme each process occupies **one contiguous region** of physical memory, protected by a base and a limit register (see <LessonLink id="address-spaces">Address Spaces</LessonLink>). Memory is divided into **variable-sized partitions**: when a process arrives, the OS looks for a **hole** (a free region) that is big enough, carves the process out of it and leaves the remainder as a smaller hole. When a process terminates, its block becomes a hole again, merged with free neighbors.
+
+## Placement policies
+
+Several holes may fit a request. The **dynamic storage-allocation problem** is which one to use:
+
+| Policy | Rule | Tendency |
+|---|---|---|
+| **First fit** | the lowest-address hole that is big enough | fast; leaves small holes at the low end |
+| **Best fit** | the smallest hole that is big enough | wastes the least on each request, but leaves many tiny, useless holes; must search the whole list |
+| **Worst fit** | the largest hole | leaves a large leftover; in practice tends to be worse than first or best fit |
+| **Next fit** | first fit, but start where the previous search ended | spreads allocations around memory |
+
+In practice, worst fit is usually weaker than first fit and best fit, and first fit tends to use memory about as well as best fit while searching less. Use the first preset (holes of 200, 600, 350, 250 and 700 KB, requests 349, 515, 155 and 429 KB) and the **Compare** tab: first, next and worst fit cannot place the last request; only best fit places all four. Change the order of the requests and the answer changes — no policy is always best.
+
+## Fragmentation
+
+- **<Term id="external-fragmentation" cap />**: there is enough free memory *in total*, but it is split into holes too small for the request. Load *External fragmentation*: 50 KB are free in two holes of 25 KB, and a 40 KB request fails. Knuth’s **50-percent rule** says that, after the system settles, for *N* allocated blocks about *N*/2 holes exist; if holes are on average as large as blocks, that is about one third of memory.
+- **Internal fragmentation**: memory reserved beyond what was asked. A request of 17 KB in 16 KB units reserves 32 KB, wasting 15 KB. The simulator draws it in red. Variable partitions have none by themselves; real allocators round to a unit (and paging always does).
+
+**Compaction** solves external fragmentation by sliding the blocks together so that all free space forms one hole. It is only possible if programs can be relocated at run time (execution-time address binding), and it costs a lot of copying. Another answer is to allow a process’s memory to be **non-contiguous**: that is paging (<LessonLink id="paging-translation">Paging Address Translation</LessonLink>).
+
+<Note kind="tip" title="Try this">
+Load *Holes of 200, 600, 350, 250, 700 KB…* (the X1–X4 blocks are memory already in use that separates the holes) and run all four policies, watching where each request lands. Then load *External fragmentation*: try to allocate 40 KB, press *Compact*, and allocate again. Finally, use *Free* and *Allocate* by hand and watch the holes-per-block ratio drift toward 0.5.
+</Note>
+
+## On real systems
+
+General-purpose operating systems stopped using contiguous allocation for processes long ago, but the same problem returns *inside* memory managers: the kernel must find contiguous physical pages for DMA (direct memory access) buffers and huge pages (Linux uses a buddy allocator and a compaction daemon), and `malloc` implementations manage a heap of variable-size blocks with free lists and best-fit-like policies (see <LessonLink id="kernel-memory-allocation">Kernel Memory Allocation</LessonLink>).
+
+Inside a user-level `malloc` (glibc’s, for example) the picture is the one in the simulator. Each block starts with a small header that records its size, so `free(p)` needs nothing but the pointer. Free blocks are chained into a free list by pointers stored inside the free blocks themselves, so the list costs no extra memory. A request placed in a larger free block **splits** it, and `free` **coalesces** a block with free neighbors, as holes merge here. Real allocators also keep separate lists per **size class** (small requests of one size come from their own list, much like the kernel’s slab caches) and per-thread **arenas** to avoid lock contention. Freed memory usually stays in the process’s heap for later `malloc` calls: `free()` returns it to the kernel only in some cases, such as a large block that `malloc` obtained with its own `mmap()` or free space at the top of the heap.

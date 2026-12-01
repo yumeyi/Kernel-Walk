@@ -1,0 +1,41 @@
+## 每個證明背後的假設
+
+Peterson 演算法（<LessonLink id="software-mutual-exclusion">軟體解法</LessonLink>）與其他教科書上的證明，都假設**循序一致性**（sequential consistency，SC）：任何執行的結果，都彷彿所有 CPU 的所有記憶體操作，依照遵守各 CPU 程式順序的*同一個*全域順序執行。沒有任何高效能的真實 CPU 會免費給你這個保證。
+
+為什麼？每個 store 都要等到抵達記憶體（或共用快取）才繼續，CPU 會被拖慢。所以 CPU 把 store 放進一個私有的小型 **store buffer** 就繼續往下做，稍後才把它寫出去。編譯器也一樣，只要單一執行緒看不出差別，就會移動與合併存取。
+
+## 模擬器中的 store buffer
+
+在「*Store buffer（x86-TSO）*」模型中（TSO，*total store order*，是 x86 的記憶體模型），每顆 CPU 有一個 FIFO（first in, first out，先進先出）緩衝區：
+
+- **store** 進入該 CPU 自己的緩衝區，要按「清空」才會到達記憶體；
+- **load** 先看自己的緩衝區（*store forwarding*），否則讀記憶體；
+- 「*循序一致*」模式讓 store 直接寫入記憶體，供對照。
+
+經典的測試是 **store buffering**：一顆 CPU 執行 `x = 1; r = y`，另一顆執行 `y = 1; r = x`。在 SC 下至少有一個 load 一定看到 1。載入第一個範例：兩個 store 都躺在各自的緩衝區，兩個 load 都讀記憶體，結果都得到 **0**：load 實際上移到了 store 之前。驗證器列出所有結果：SC 下有三種，有 store buffer 則有四種。
+
+## Peterson 演算法壞掉了
+
+Peterson 的進入區正是這個模式：store `flag[i]`、store `turn`，然後 *load* 對方的旗標。有了 store buffer，兩個執行緒都可能讀到對方舊的旗標（仍是 0），而一起走進臨界區（critical section）。載入「在有 store buffer 的 CPU 上跑 Peterson」範例，看橫幅；驗證器會自己找出這個排程，並顯示演算法在 SC 模型中是正確的。
+
+## Fence
+
+**記憶體屏障**（memory barrier，fence）是限制重排序的指令。x86 的 `mfence` 會等到 store buffer 清空，所以每個先前的 store 都在後面任何 load 之前變得可見。把 fence 選項開啟，驗證器就找不到違規了（0/0 的結果也消失）。屏障有不同的強度，許多情況下較便宜的就夠用：
+
+- **完整**屏障：沒有任何東西能跨越它重排序（`mfence`、ARM 的 `dmb ish`、Linux 的 `smp_mb()`）。
+- **Release／acquire**：帶 *release* 的 store 會讓先前所有的存取在它之前變得可見；帶 *acquire* 的 load 發生在後面所有存取之前。訊息傳遞（先發布資料，再設定旗標）需要的正是這一對。
+- 鎖的上鎖與解鎖操作包含正確的屏障，所以用<Term id="mutex" first />保護的資料不需要額外的屏障。
+
+## 真實 CPU 的記憶體模型
+
+- **x86-TSO** 只重排序 store → load（如模擬所示）。store 之間保持順序，load 之間也保持順序。
+- **ARM 與 POWER** 是*弱順序*：獨立的 load 與 store 也可能重排序，所以連訊息傳遞（message passing）測試（`x = 1; y = 1` 與 `r1 = y; r2 = x`）也可能出現 r1 = 1 而 r2 = 0。模擬器的「訊息傳遞」程式顯示這在 x86 上不會發生；在 ARM 上則會發生，除非使用 release/acquire。
+- **編譯器**也會重排序。在 C 中，`volatile` 並不是執行緒之間的記憶體屏障。請使用 C11 的原子操作（`_Atomic`、`atomic_thread_fence`），或在 Linux 核心中使用 `READ_ONCE`／`WRITE_ONCE` 與 `smp_mb()`、`smp_rmb()`、`smp_wmb()`。
+
+<Note kind="tip" title="動手試試">
+在 SC 模型下執行「Store buffering」，看你能不能手動找到 0/0。接著切到 store buffer 並找到它。再加上 `mfence` 重試：哪個按鈕被停用了？為什麼？
+</Note>
+
+## 實際系統
+
+x86 CPU 實作的是 TSO；完整屏障的額外成本，是編譯器與函式庫（library）對循序一致的 store 使用帶 `lock` 前綴的指令或 `xchg`（兩者都隱含完整屏障）的原因。ARM 有比完整 fence 便宜的 release/acquire 指令（`stlr`／`ldar`），RISC-V 則在其原子指令上用 `.aq`／`.rl` 位元表達同樣的概念。Linux 核心把規則寫在 `Documentation/memory-barriers.txt` 與形式化的 *Linux 核心記憶體模型*（memory model）中。`herd7` 依記憶體模型算出這類 litmus 測試允許哪些結果，`litmus7` 則在真實硬體上執行它們。

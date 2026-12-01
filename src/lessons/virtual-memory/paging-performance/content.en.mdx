@@ -1,0 +1,39 @@
+## Why a rare event dominates
+
+With <Term id="demand-paging" /> (see <LessonLink id="demand-paging">Demand Paging & Page Faults</LessonLink>), most memory accesses hit a page that is already in RAM and take the normal memory access time **ma**. A few touch a page that is not resident: the CPU traps, the kernel reads the page from storage, updates the page table and restarts the instruction. That costs the **page-fault service time pft**.
+
+If *p* is the probability that an access faults, the average cost of an access is the **effective access time** (EAT):
+
+```
+EAT = (1 − p) · ma + p · pft
+```
+
+The two times differ by a factor of tens of thousands (nanoseconds versus milliseconds on a hard disk), so the second term wins even when *p* is tiny. With ma = 100 ns and pft = 5 ms, one fault per 2,000 accesses already gives EAT ≈ 2.6 µs: memory behaves about 26 times slower than it really is.
+
+## Setting a budget
+
+Turn the formula around to ask how rare faults must be. For a slowdown of at most *d* (10% → *d* = 0.1):
+
+```
+(1 − p) · ma + p · pft ≤ ma · (1 + d)   ⇔   p ≤ ma · d / (pft − ma)
+```
+
+For the hard-disk numbers that is p < 2 × 10⁻⁶ — fewer than one fault per 499,990 accesses. Programs only manage this because of **<Term id="locality" />**: they keep using the same small set of pages for long stretches.
+
+## What goes into pft
+
+Servicing a fault involves three main parts:
+
+1. handling the trap (save state, find the page on storage, pick a free frame);
+2. reading the page from storage — by far the largest part on a hard disk (seek + rotation + transfer);
+3. restarting the faulting process.
+
+Steps 1 and 3 take on the order of a few microseconds of CPU work. On an SSD (solid-state drive) or an NVMe (Non-Volatile Memory Express) drive the read drops to tens of microseconds, which is why the **SSD** example tolerates a much higher fault rate. If the victim page chosen for replacement is dirty and must be written out first, pft roughly doubles.
+
+<Note kind="tip" title="Try this">
+Start from the hard-disk example and drag the fault rate until the budget turns green. Then switch to the SSD example: how much more often can faults happen for the same 10% target?
+</Note>
+
+## What the model leaves out
+
+This is an average over accesses. It ignores <LessonLink id="tlb">TLB (translation look-aside buffer) misses</LessonLink>, the time other processes get to run while a fault is serviced, and queueing at the storage device. It is still the right first estimate, and it explains why operating systems work so hard to keep page faults rare: good <LessonLink id="page-replacement">page-replacement algorithms</LessonLink>, enough frames per process, and avoiding <Term id="thrashing" /> (see <LessonLink id="thrashing">Thrashing & Working Sets</LessonLink>).

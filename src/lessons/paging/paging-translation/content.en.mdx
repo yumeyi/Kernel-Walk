@@ -1,0 +1,31 @@
+## The idea
+
+Contiguous allocation forces a process into one hole of physical memory. **Paging** removes that constraint: physical memory is cut into fixed-size **frames**, the logical address space into **pages** of the same size, and any page may be placed in any frame. A per-process <Term id="page-table" /> records where each page lives. Because every frame is interchangeable, there is no *external* fragmentation; the price is *internal* fragmentation in a process’s last page, and an extra table lookup on every memory access.
+
+## Translating an address
+
+The page size is a power of two, so the split is just a matter of bits. For a logical address of *m* bits and a page size of 2ⁿ bytes:
+
+- the **low n bits** are the **offset** *d* (the byte inside the page),
+- the **high m − n bits** are the **page number** *p* (the index into the page table).
+
+The hardware, the MMU (memory-management unit), then:
+
+1. checks that the address is inside the address space,
+2. reads page table entry *p*; if its **valid** bit is 0, it raises a page fault,
+3. takes the **frame number** *f* from the entry,
+4. forms the physical address by putting *f* in the high bits and copying *d* unchanged: **f × page size + d**.
+
+The size of the frame number field decides how much physical memory can be addressed; the size of the page number decides how long the page table is. With 4 KB pages and 32-bit addresses, there are 2²⁰ pages; a 40-bit physical address gives 2²⁸ frames, as with ARMv7-A’s LPAE (Large Physical Address Extension). The lesson <LessonLink id="page-size">Page Size</LessonLink> discusses how to choose the page size.
+
+## What the page table entry holds
+
+Real entries hold more than a frame number: a **valid/present** bit, permission bits (read, write, execute), a **dirty** and an **accessed** bit set by the hardware, and sometimes cache-control bits.
+
+<Note kind="tip" title="Try this">
+Load *1 KB pages* and step through the four addresses. Watch which bits change and which are copied. Then load the *tiny pages* preset: address 100 hits an invalid page and 130 is outside the address space, which are two different traps. Finally load *sharing*: two pages of one page table map to the same frame (aliasing). Shared libraries and shared memory work the same way, except that the pages belong to the page tables of *different* processes.
+</Note>
+
+## On real systems
+
+On x86-64 with 4 KB pages, a 48-bit virtual address (4-level paging) has a 12-bit offset and a 36-bit page number (45 bits with 5-level paging), which is split into several indexes (see <LessonLink id="hierarchical-paging">Hierarchical Page Tables</LessonLink>); the page-table base is held in the CR3 register. ARM64 and RISC-V use similar multi-level layouts.

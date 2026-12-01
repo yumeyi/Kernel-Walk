@@ -1,0 +1,35 @@
+## Why combine disks
+
+A single disk is slow compared with the CPU and can fail. A **redundant array of independent disks (RAID)** combines several disks into one logical device to get **speed** (many disks work in parallel) and **reliability** (extra data lets the array survive a failure). The operating system or a controller does the bookkeeping. Pick a level and a number of disks above the diagram and step through the examples; each column in the diagram is a disk, each row a **stripe**.
+
+Two ideas build every level:
+
+- **Striping**: consecutive blocks are spread over the disks, so large transfers and many independent requests use all disks at once.
+- **Redundancy**: a **mirror** (a second copy) or **parity** (extra information from which a lost block can be recomputed).
+
+## The levels
+
+- **RAID 0**: striping only. Fastest and uses all the capacity, but one failed disk loses the data of the whole array.
+- **RAID 1**: mirroring. Every block is written to two disks; a read can use either. Half the capacity is usable, and it survives one failure in each mirror pair.
+- **RAID 10** (1+0): striped mirrors. Capacity and failure behavior are those of RAID 1, with striping on top. It is good for small writes and fast to rebuild. (RAID 0+1, two striped sets mirrored, looks similar but is weaker: one failure takes out a whole stripe set, and the rebuild copies a whole set. In 1+0 only the partner disk is copied, and several failures in different pairs are survived.)
+- **RAID 5**: striping with one **parity** block per stripe, **rotated** over the disks so that no disk is a bottleneck. The parity block is the **XOR** (exclusive OR) of the data blocks of its stripe. Usable capacity is (*N* − 1)/*N*; it survives one failure.
+- **RAID 6**: two parity blocks (*P* and *Q*, the second computed with different weights in a finite field, a Reed–Solomon code), capacity (*N* − 2)/*N*, and it survives two failures. Large disks make a second failure during a rebuild likely enough to matter.
+- Minimum disks: 2 for RAID 0 and RAID 1, 3 for RAID 5, 4 for RAID 6 and RAID 10.
+
+<Note kind="tip" title="Try this">
+Run “RAID 5: a small write costs 4 I/Os” step by step and count the reads and writes. Then compare with “RAID 10: mirrored pairs”.
+</Note>
+
+## The small-write problem
+
+Parity must always match the data. Changing one block would seem to require reading the whole stripe, but XOR allows a shortcut: *new parity = old parity XOR old data XOR new data*. So a small write on RAID 5 is **read-modify-write**: read the old data and the old parity, write the new data and the new parity: **4 I/Os** for one logical write (6 on RAID 6, 2 on RAID 10). Writing a whole stripe at once avoids the reads. Even while degraded, a write whose data and parity disks are healthy works the same way; if the target disk is the failed one, the new value is folded into the parity only (reconstruct-write). Controllers hide the penalty with battery-backed write caches and by collecting writes into full stripes.
+
+Read-modify-write also opens the **write hole**. The new data and the new parity go to different disks and cannot be written atomically, so if power fails after one lands but not the other, the parity no longer matches the stripe. Nothing shows the damage until a disk fails and the stale parity reconstructs a wrong block. Arrays close the hole by logging the update first — in battery- or flash-backed controller memory, or in a journal such as the write journal and partial parity log of Linux md (the software-RAID driver) — or, like ZFS RAID-Z, by never updating a stripe in place: every write goes to a new, full stripe (copy-on-write).
+
+## Failure and rebuild
+
+After a failure the array is **degraded** but still works. A read of a block on the failed disk is **reconstructed** from the survivors: on RAID 5, the XOR of the other blocks in the stripe (as many reads as there are surviving disks); on a mirror, from the partner. A write has to keep the parity correct without the missing disk. If the target block is on the failed disk, its old value cannot be read, so the controller does a **reconstruct-write**: it reads the other surviving data blocks of the stripe and writes their XOR with the new data as the new parity — the new value then exists only in the parity. When a replacement disk is installed, **rebuild** recomputes every block of the new disk the same way. During the rebuild the array is vulnerable: another failure on RAID 5 (or on the partner of a mirror) loses data, and the extra load can make a weak disk fail. A **hot spare** starts the rebuild at once.
+
+How reliable is that? Disk makers quote a **mean time to failure** (MTTF), and replacing and rebuilding a disk takes a **mean time to repair** (MTTR). The fraction of time a component is up, its **availability**, is MTTF / (MTTF + MTTR): with our example numbers, MTTF = 100,000 hours and MTTR = 10 hours, that is 100,000 / 100,010 ≈ 99.99%. A mirrored pair loses data only if the second disk fails while the first is being repaired. If failures are independent and MTTR ≪ MTTF, the pair’s **mean time to data loss** (MTTDL) is about MTTF² / (2 · MTTR) = 100,000² / 20 = 5 × 10⁸ hours, roughly 57,000 years. In practice that figure is optimistic: disks from the same batch tend to fail close together, and the rebuild itself loads the surviving disk, so failures are correlated and real arrays lose data much sooner.
+
+The next lesson, <LessonLink id="error-detection">error detection and correction</LessonLink>, covers how the array knows a block is wrong in the first place. Note also that RAID is **not a backup**: it does not protect against deleted files, bugs or a fire, and some file systems add their own checksums and redundancy (see <LessonLink id="fs-case-studies">file-system case studies</LessonLink>).

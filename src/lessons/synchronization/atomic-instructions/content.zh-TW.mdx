@@ -1,0 +1,32 @@
+## 為什麼需要硬體協助
+
+像 Peterson 這樣的軟體演算法（見<LessonLink id="software-mutual-exclusion">軟體解法</LessonLink>）只靠一般的 load 與 store，但它們速度慢、只適用於已知數量的執行緒，而且在現代 CPU 上需要<Term id="memory-barrier" first />。比較簡單的解決辦法是提供一條指令，把對同一個記憶體位置的讀與寫**合成一個不可分割的步驟**，其他 CPU 無法插進中間。所有主流架構都提供這樣的指令。
+
+激發它們的失敗嘗試是 `while (lock) ; lock = 1;`。檢查與設定是兩個步驟。試試「**先檢查再設定**」範例：兩個執行緒在任何一個寫入之前都讀到 `lock == 0`，於是一起進入。橫幅會顯示違反互斥，「**驗證器**」也會自動找出同樣的排程。
+
+## 各種指令
+
+- **<Term id="test-and-set" />**：以原子方式讀出旗標的舊值並把它設為 1，回傳舊值。回傳 0 表示拿到鎖；回傳 1 表示別人持有。釋放鎖就是寫入 0。
+- **swap**（交換）：以原子方式交換暫存器（register）與一個記憶體字。把 1 放進暫存器再交換：如果換回的是 0，就拿到鎖了（x86 的 `xchg`）。
+- **<Term id="compare-and-swap" />（CAS）**：以原子方式把記憶體字與預期值比較，只有相等時才換成新值，並回傳舊值（或是否成功）。`compare_and_swap(&lock, 0, 1)` 就是取得鎖。CAS 比 test-and-set 更通用：它是無鎖資料結構的基本元件（見<LessonLink id="lock-free">無鎖程式設計</LessonLink>）。有些架構（ARM v8.1 之前、POWER，以及未實作 2023 年批准之 Zacas 擴充的 RISC-V）改提供 **load-linked／store-conditional**，CAS 可以用它建構。
+- **fetch-and-add**：以原子方式加上一個值並回傳舊值，也能讓各執行緒拿到不同的號碼。
+- **原子變數（atomic variables）**：在只有單一計數器、旗標或參照計數（reference count）需要保護時，許多語言直接提供不可分割的型別（例如 C11 的 `<stdatomic.h>` `atomic_int`/`atomic_bool` 與 C++ 的 `std::atomic<T>`），把底層 `fetch_add`、`compare_exchange` 等硬體原語包裝起來，使單一變數的遞增與狀態切換不需動用互斥鎖（mutex）也不會有資料競爭。
+
+這些指令還必須同時扮演記憶體屏障，或至少搭配正確的順序語意使用，才能讓臨界區（critical section）內的存取不會移到鎖的外面（<LessonLink id="memory-barriers">記憶體模型與記憶體屏障</LessonLink>）。
+
+## 從自旋鎖到公平鎖
+
+以 test-and-set、swap 或 CAS 實作的**自旋鎖**保證互斥（mutual exclusion）與前進性（progress），但不保證**有限等待**（bounded waiting）：鎖被釋放時，誰先執行指令誰就贏，所以某個執行緒可能被無限期跳過。模擬器會計算 T1 自旋期間其他執行緒進入的次數；驗證器顯示最壞情況。
+
+教科書以兩種常見方式補上有限等待：
+
+- **有限等待 test-and-set**：各執行緒共用 `waiting[n]` 陣列與 `lock`。等待中的執行緒 `i` 先將 `waiting[i] = true`，接著循環檢查 `while (waiting[i] && test_and_set(&lock)) ;`，進入後立刻設 `waiting[i] = false`（否則之後離開的執行緒可能把鎖交給已經不在等待的它，從此沒有人釋放這把鎖）；釋放鎖的執行緒以環狀順序掃描 `j = (i + 1) % n`，找到第一個還在等待的人就把 `waiting[j] = false` 直接讓渡進入權（若無人等待才將 `lock = false`）。這保證任何等待者最多被插隊 *n* − 1 次。
+- **票號鎖**（ticket lock，又稱排號自旋鎖）：用 fetch-and-add 讓每個到達的執行緒取得下一個票號，並等到 `serving` 等於自己的票號，進入順序嚴格依到達順序。它的弱點是所有等待者都在同一個變數上自旋，競爭時 cache line（快取行）會在 CPU 之間來回跳動；以佇列為基礎的鎖（MCS lock，以 Mellor-Crummey 與 Scott 命名）讓每個等待者在自己的變數上自旋。
+
+<Note kind="tip" title="動手試試">
+執行「Test-and-set 不保證公平」，看 T1 自旋時，T2 與 T3 不斷搶先進入：T1 開始自旋之後共發生三次進入（T2 的第一次進入發生在那之前）。再切到票號鎖，比較驗證器顯示的「T1 自旋期間，其他執行緒最多進入的次數」。
+</Note>
+
+## 實際系統
+
+Linux 在 x86 上的自旋鎖原本是不公平的簡單鎖（2.2 是 `lock btsl` 的 test-and-set，2.4 起改為對鎖位元組做原子遞減），直到 2.6.25（2008）加入**票號鎖**才變得公平；自 Linux 4.2 起，x86 上的 Linux 使用**佇列自旋鎖**（MCS 風格的設計）：排在最前面的等待者在鎖字組上自旋，其餘各自在自己的 per-CPU 佇列節點上自旋。glibc 的 `pthread_mutex_t` 等使用者空間互斥鎖，在快速路徑上對 <Term id="futex" first /> 字做 CAS，只有發生競爭時才呼叫核心。自旋鎖適合核心中很短的臨界區（並關閉搶占或中斷），其他情況則很浪費；見 <LessonLink id="mutex-spinlock">互斥鎖與自旋鎖</LessonLink>。

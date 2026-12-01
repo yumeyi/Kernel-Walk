@@ -1,0 +1,33 @@
+## Beyond the algorithm
+
+Choosing a replacement algorithm and a number of frames is not the whole story. Three further considerations decide how well <Term id="demand-paging" /> works in practice: how the program is written, what the kernel must do while a device is writing to memory, and how much memory the TLB (translation look-aside buffer) can cover.
+
+## Program structure
+
+Demand paging is meant to be invisible, but a program that ignores <Term id="locality" /> can pay dearly. Take an array stored **row by row**. Walking it row by row touches each page once; the neighbors of an element are on the same page. Walking it **column by column** jumps to another row at every step, and when a row fills a page or more, that is another page every time. With too few frames, each access then evicts the page that the next column will need again.
+
+Take `int a[1024][1024]` with 4 KB pages: each row is exactly one page. With one frame, the row loop causes 1,024 faults and the column loop 1,048,576. The simulator uses smaller numbers so that you can follow every fault, but the pattern is the same: column order causes as many times more faults as there are columns (elements in a row), up to the number of elements that fit in one page (1,024× for that array, 16× in the default example). Switch to “Column order, but every page fits in memory” to see the other side: once all pages stay resident, the order no longer matters for faults.
+
+<Note kind="tip" title="Try this">
+Run “Row order” and “Column order” and compare the totals under the stage. Then raise the number of frames in the Inputs tab step by step. (The array has 16 pages.) At what number of frames do the two orders stop differing?
+</Note>
+
+Practical consequences: loop order and data layout are performance decisions; blocking (tiling) loops keep a small set of pages in use at a time; a hash table scatters references (poor locality), a stack or an array scan keeps them close; and a compiler or linker can improve code locality by putting functions that call each other on the same page. The same reasoning applies one level down, to cache lines and to the TLB.
+
+## I/O interlock and page locking
+
+When a device transfers data by **DMA** (direct memory access), it writes directly to a physical address, without the CPU and without the MMU (memory-management unit). Only an IOMMU (I/O memory management unit), if the system has one, translates the device’s addresses. Suppose process A issues a read into one of its pages and goes to sleep. A has not touched the buffer since, so under LRU (least recently used) it looks idle. If process C then faults and the global replacement picks that frame, the page is replaced; when the transfer completes, the device writes into a frame that now belongs to C. C’s data is destroyed and A’s data is lost.
+
+The fix is a **pin** (lock) bit per frame. The kernel sets it before starting the transfer, the replacement algorithm skips pinned frames, and the kernel clears it when the transfer ends. Run both examples in the “I/O interlock” topic to see the two outcomes. Pinning has other uses: the kernel itself, page tables, and a page just brought in for a low-priority process (otherwise a high-priority process could evict it before it executes a single instruction, and the I/O would have been wasted). An alternative is to do I/O only into kernel buffers and copy to the user page afterwards, at the price of an extra copy. Linux pins DMA targets by raising the page’s reference count (for example with `pin_user_pages()`). Too many pinned frames hurt every other process, so the number is limited. User programs can ask that pages stay resident (never paged out) with `mlock()`; that prevents swapping but not migration, so drivers still pin DMA buffers with `pin_user_pages()`.
+
+## TLB reach
+
+<Term id="tlb" /> hit rates matter as much as page-fault rates (see <LessonLink id="tlb" />). The **<Term id="tlb-reach" />** is the amount of memory whose translations the TLB can hold at once:
+
+```
+reach = number of entries × page size
+```
+
+A TLB with 64 entries and 4 KB pages reaches only 256 KB. A working set larger than the reach keeps missing, and every miss costs a page-table walk. Two ways to raise the reach: add entries (expensive, the TLB is a fast associative memory), or use **larger pages**. With 2 MB pages the same 64 entries cover 128 MB.
+
+Most systems therefore support several page sizes (x86-64: 4 KB, 2 MB, 1 GB). On Linux, **HugeTLB** pages are reserved explicitly, and **Transparent Huge Pages** let the kernel back large regions with huge pages automatically. The trade-offs are the ones you know from <LessonLink id="page-size" />: more internal fragmentation, longer to zero or copy a page, and coarser granularity for protection and swapping. A page size that suits a database may not suit a small process, which is why the OS offers both.

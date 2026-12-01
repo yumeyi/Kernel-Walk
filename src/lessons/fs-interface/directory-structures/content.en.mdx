@@ -1,0 +1,23 @@
+## What a directory is for
+
+A **<Term id="directory" />** turns file names into files: it is a table of (name, file) entries that the operating system uses to find a file, and it also organizes files for people. The design question is *which shape the collection of directories may take*. Each shape in the simulator adds a capability — and a cost.
+
+## The five shapes
+
+1. **Single-level.** One directory for everything. Easy to implement, but names must be unique across all users, and a long list is hard to search or group.
+2. **Two-level.** A master directory lists one directory per user. Names only need to be unique within a user, and the search path can start in the user’s own directory. There is still no grouping inside a user directory and no way to nest.
+3. **Tree.** Directories contain directories. A **path** names a file by the chain of directories leading to it: an **absolute path** starts at the root (`/usr/bin/ls`); a **relative path** starts at the **current directory**, which saves typing and lets a program work wherever its directory is mounted. Every file has exactly one parent, so there is one name and deleting is simple (a directory must be empty first, or `rm -r` removes the tree).
+4. **Acyclic graph.** A file or directory may be reachable by several names (**links**), which is how two users share one file *without* copying it. The graph must stay acyclic so that traversals terminate. Deleting a name now must not destroy a file that has other names, so the file keeps a **link count** and is freed when it reaches 0 (see <LessonLink id="links">Links</LessonLink>).
+5. **General graph.** Any link is allowed. Cycles break simple tree walks (a search can loop forever, so it needs a visited set or depth limit) and break reference counting: the members of a cycle count each other, so nothing is freed after the last outside name is removed. A **garbage collector** — mark everything reachable from the root, sweep the rest — solves it, but scanning a disk is slow.
+
+<Note kind="tip" title="Try this">
+Pick **General graph** and step to the end: after `rm /a` the directory is unreachable but still has a link count of 1, until the garbage collection step frees it. Then pick **Acyclic graph** and see `link /proj/up → /` rejected.
+</Note>
+
+## Path resolution
+
+To open `/usr/bin/ls` the kernel starts at the root directory, finds the entry `usr` in it, loads that directory, finds `bin`, loads it, and finds `ls`. Each component costs at least one directory lookup, and often a disk read — which is why operating systems cache directory entries (see <LessonLink id="fs-open-read-path">The open()/read() Path</LessonLink>). Relative paths do the same walk from the current directory.
+
+## On real systems
+
+UNIX and Windows use trees, with extra links added in a controlled way: **hard links** to files (not to directories, apart from the `.` and `..` entries the kernel maintains) and **symbolic links** that are just names stored in a file and are resolved at lookup time, which can form loops — kernels stop after a fixed number of symlink expansions (40 on Linux, `ELOOP`). That keeps the on-disk structure effectively acyclic while still allowing sharing. Directory implementation (lists, hash tables) is covered in <LessonLink id="directory-implementation">Directory Implementation</LessonLink>.

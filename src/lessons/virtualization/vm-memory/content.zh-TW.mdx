@@ -1,0 +1,32 @@
+## 承諾的比擁有的多
+
+主機（host）的 RAM 是 <Term id="hypervisor" first /> 所共用的最稀少的資源。因為客體（guest）很少用完它被設定的所有記憶體，也很少與其他客體在同一時刻用完，hypervisor 可以承諾給虛擬機器（virtual machine，VM）**比主機實際擁有更多的記憶體**。這就是**記憶體超額配置**，也是整併（<LessonLink id="vm-concepts" />）能夠獲利的原因。風險也很明顯：如果客體真的用掉它們被承諾的量，主機就會用完，必須有東西讓步。
+
+開啟「超額配置」情境：四台 VM 被承諾了主機記憶體的 150 %，但即使到最後一步，主機也只用了 3072 MB，不到記憶體的四成，因為主機只在客體第一次碰到某個 guest-physical <Term id="page" first /> 時才為它配置實體記憶體（<LessonLink id="hardware-virtualization" /> 說明過如何靠 EPT（extended page tables）violation 做到）。
+
+## 當主機用完了
+
+開啟「每台都忙起來」。當主機實際配置的記憶體總量超過主機的 RAM，主機就必須把其中一部分**交換**到磁碟（<LessonLink id="swap-space" />）。但主機看不到客體*內部*：客體記憶體對它而言只是匿名 page。它可能逐出客體馬上要用的 page，或客體自己接下來也要換出（swap out）的 page：客體要把那一頁寫進自己的交換空間時，主機得先從主機的交換空間把它讀回來（「雙重 paging」）。所有客體都變慢，而且沒有人選擇該犧牲哪些 page。
+
+## Ballooning
+
+開啟「Ballooning 收回……」。第一部分顯示一個悄悄存在的問題：當客體在內部*釋放*記憶體，主機仍然繼續為那些 page 保留實體記憶體，因為它看不出它們已經空閒——「已配置」的數字並沒有縮小。**balloon（記憶體氣球）驅動程式**是客體內的一個小型半虛擬化驅動程式（<LessonLink id="paravirtualization" />）。主機需要記憶體時，就請驅動程式「充氣」：驅動程式在客體內配置 page 並把它們固定住，再通報給主機，主機就能收回它們的實體記憶體。客體能用的記憶體變少了；如果它的工作集（working set）仍然放得下，就不會變慢，放不下的話，就由*客體*自己交換——也就是知道哪些 page 是冷的那一方。
+
+## Page sharing
+
+開啟「KSM 合併相同的 page」。執行相同作業系統的 VM 會有許多相同的 page（核心映像、函式庫、全零 page）。hypervisor 掃描記憶體，找出內容相同的 page，把它們映射到單一份唯讀副本（**KSM**，**Kernel Samepage Merging**，是 Linux 的做法；VMware 稱為 transparent page sharing）。對合併 page 的寫入會產生私有副本，就像寫入時複製（見記憶體那一章），所以隨著客體改變它們的 page，節省的量會縮小。
+
+| 技術 | 節省什麼 | 代價 | 誰決定哪些 page |
+|---|---|---|---|
+| 超額配置 | 本身不節省——倚賴閒置的記憶體 | 交換的風險 | — |
+| Ballooning | 客體不需要的記憶體 | 需要客體配合；太激進時客體會交換 | 客體 |
+| Page sharing | 重複的 page | 掃描的 CPU、寫入時複製（copy-on-write）、旁路風險 | hypervisor |
+| 主機交換 | 任何東西，作為最後手段 | 非常慢，而且是盲目的 | 主機 |
+
+<Note kind="tip" title="動手試試">
+執行「Ballooning 收回……」：在四台客體的工作集都縮小之後，即使每個客體都又閒置下來，主機仍在交換——記憶體在客體內部是空閒的，主機卻仍為它保留實體記憶體。最後四步把它修好：每一步替一個客體的 balloon 充氣，做完前兩步主機就不再交換。
+</Note>
+
+## 實際系統
+
+VMware ESXi 結合了 transparent page sharing、ballooning、記憶體壓縮與主機交換，隨著壓力上升大致依序使用它們（跨 VM 的 page sharing 因旁路攻擊疑慮，自 2014 年起預設關閉，同一 VM 內的共享仍保留）。KVM 客體使用 virtio-balloon 驅動程式、free-page reporting 與 KSM（在重視安全的雲端中常預設關閉）。許多公有雲為了可預期的效能，完全不對記憶體做超額配置，而是出售專用的記憶體；超額配置主要是私有雲與整併時使用的工具。

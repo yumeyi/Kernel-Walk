@@ -1,0 +1,5 @@
+- A hit costs *t + m*, a miss *t + 2m* (single-level page table).
+- References are written `A1 A2 B1`: the letter is the process (A–D), the number the page. A bare number keeps the previous process.
+- A TLB (translation look-aside buffer) entry’s frame number is a fixed function of process and page; the page table itself is not shown here (see <LessonLink id="paging-translation">Paging Address Translation</LessonLink>).
+- The TLB is fully associative: any entry can hold any page, and FIFO (first in, first out) or LRU (least recently used) chooses the victim among all entries. Real TLBs are usually set-associative, so a page can go only into the few ways of its set.
+- There are no *global* entries for kernel mappings; every entry belongs to the process that loaded it, so a flush removes them all.

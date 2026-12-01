@@ -1,0 +1,2 @@
+- **Array traversal**: stores 4-byte elements in row-major order starting on a page boundary (1–64 rows/cols, 1–16 LRU (least recently used) frames, 64–4096 B pages); the trace caps at 400 steps and collapses consecutive same-page hits into one step while the totals still count every element access.
+- **I/O interlock & TLB reach** (TLB: translation look-aside buffer): I/O interlock runs a fixed 3-frame global LRU trace toggling the DMA (direct memory access) `pin` bit; TLB reach spans 4–4096 entries, page sizes 4 KB / 2 MB / 1 GB, and working sets 1–65,536 MB.

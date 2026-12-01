@@ -1,0 +1,5 @@
+- All three modes describe the same machine: the frames array. The hashed mode builds the nodes of each process from the frames that process owns; chains list nodes in frame order.
+- A page lives in at most one frame (no sharing); a duplicate (pid, page) in the input is dropped.
+- The hash of the hashed mode is *page mod B*; the hash of the anchor table is *(page + pid) mod B*. Real hardware uses better mixing functions; these are chosen so that collisions can be worked out by hand.
+- “Comparisons” counts entries compared with the wanted key. Reading the bucket head is not counted.
+- **Table entries needed** counts one entry per physical frame in the two inverted modes, and one node per resident page, summed over all processes, in the hashed mode. Bucket heads are not counted.

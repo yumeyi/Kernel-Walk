@@ -1,0 +1,3 @@
+- The guest “code” and the interrupt flag are a deliberate simplification of a real virtual CPU (vCPU), which has dozens of registers and flags.
+- The real interrupt flag stays 1 throughout: the hypervisor needs interrupts to keep control of the machine.
+- Real binary translators also handle self-modifying code, jumps and exceptions inside translated blocks.

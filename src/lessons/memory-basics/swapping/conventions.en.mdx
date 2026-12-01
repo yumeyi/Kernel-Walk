@@ -1,0 +1,4 @@
+- A script names the process that runs next; each run gives it 2 s of CPU. If its memory is not resident, the CPU waits for the transfer first.
+- *Whole processes*: a process needs its full size in memory to run. *Pages in use*: it needs only its working set, assumed to be 25% of its size rounded up to a whole MB (at least 1 MB): a 50 MB process needs 13 MB, a 150 MB one 38 MB.
+- When memory is short, the least recently run process is evicted. A process that has run is modified, so evicting it writes it out; bringing it back reads it in.
+- Transfer time is size ÷ rate, with no seek or latency. The first load of a program that has never run is shown separately and is not counted as swapping cost.

@@ -1,0 +1,3 @@
+為讓頻寬與速率便於直接心算對照，本計算器一律採用十進位 SI（International System of Units，國際單位制）單位（`1 MB = 1,000 KB`、`1 GB = 1,000 MB`、`1 s = 1,000,000 µs`），並假設所有 I/O 相關 CPU 工作都集中在**同一顆 CPU 核心**上執行：系統呼叫切換、記憶體複製，以及<Term id="isr" first />上半部與 NAPI（New API）的中斷處理；也未計入 TSO（TCP segmentation offload）等硬體卸載。真實的 Linux 伺服器會用 RSS（receive-side scaling）把封包分散到多個佇列，每個佇列有自己的 MSI-X（extended message-signaled interrupts）中斷向量與中斷親和性，藉此把負載分散到各核心，並搭配 `io_uring` 批次處理。每區塊的成本採簡化算式（例如 `mmap() + write()` 每區塊計 4 次模式切換，`sendfile()` 計 1 次 CPU 複製）。
+
+「單核心最大吞吐量」是這顆核心負載剛好到 100% 時的速率，只是 CPU 的上限：`100% ÷ 負載 × 目標速率`。它不考慮其他限制，所以負載很輕的零複製路徑可能算出每秒數百 GB。實際速率取這個上限、網路卡線路速率（例如 10 或 100 Gbit/s）、PCIe（Peripheral Component Interconnect Express）與記憶體頻寬、磁碟之中最小的一個。

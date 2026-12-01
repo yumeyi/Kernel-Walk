@@ -1,0 +1,37 @@
+## From policy to practice
+
+The chapter so far built the pieces: <LessonLink id="demand-paging" />, <LessonLink id="page-replacement" />, <LessonLink id="frame-allocation" /> and <LessonLink id="thrashing" />. Real systems combine them with engineering that textbooks simplify. Three recurring themes appear in every modern kernel:
+
+- **Approximate LRU** (least recently used) with the hardware accessed bit, because exact LRU is too expensive.
+- **Reclaim ahead of demand** by background threads and free-page pools, so page faults seldom wait.
+- **Keep reclaimed pages around** as long as possible, so a wrong guess costs a cheap soft fault rather than a disk read.
+
+Select the boxes in the diagram and use the *Questions* tab for a guided tour. The notes describe Linux 5.9 and later (6.x/7.x) and Windows 10 and later; details change between versions.
+
+## Linux: two lists and a daemon
+
+Linux keeps pages on **active** and **inactive** lists. New pages (file pages, and since 5.9 anonymous pages too) start on the inactive list and move to the active list only when they are referenced again, so a file that is read once never displaces the working set. Linux keeps three watermarks, high > low > min. When free memory falls below the **low watermark**, the kernel thread **kswapd** scans the inactive tail, drops clean pages, writes dirty anonymous pages to swap (dirty file pages are usually left to the flusher threads) and stops above the **high watermark**. A process that allocates below the **min watermark** performs direct reclaim itself. If nothing can be freed, the OOM (out-of-memory) killer ends a process.
+
+There are separate lists for anonymous and file-backed pages, per node and per memory cgroup, and since 6.1 an optional multi-generational LRU. “Free” memory near zero is normal: the rest is page cache that can be dropped at any time.
+
+## Windows: working sets and page lists
+
+Every Windows process has a **working set**, the pages currently mapped for it. This is not quite Denning’s working set from <LessonLink id="thrashing" /> (the pages used in the last Δ references): Windows counts every mapped page, whether or not it was used recently. When memory is scarce, the working set manager **trims** working sets. A trimmed page does not go to disk immediately: if it is clean, it joins the **standby list**; if dirty, the **modified list**, from which the modified page writer writes it out in batches before moving it to standby. A later access to a page on either list is a cheap **soft fault**. Pages freed outright (for example when a process exits) go to the **free** list, and a low-priority thread turns free pages into **zeroed** pages so that demand-zero faults are quick (a process must never see another process’s old data). Standby pages are not moved to the free list: only when the free and zeroed lists run dry is the oldest page of the lowest-priority standby list repurposed directly.
+
+<Note kind="tip" title="Try this">
+Select the Standby list, then the Modified list, in the Windows view and follow the arrows. Both can give a page back to its process with a soft fault; but when memory runs short, which list's pages can be handed to someone else without first being written to disk?
+</Note>
+
+## Memory compression
+
+Between RAM and disk, modern systems add a middle tier: a **compressed store** in RAM. Linux offers **zswap** (a compressed cache in front of swap) and **zram** (a compressed RAM disk used as swap, with no disk tier unless a writeback device is set up); Windows 10 and later compress modified pages trimmed from working sets into a store instead of writing them to the page file; macOS has a similar compressor. A page that compresses well is kept; one that does not is sent straight to swap on disk by zswap up to 6.17 (since 6.18 zswap keeps it uncompressed in its pool so that writeback stays in LRU order, and with writeback disabled rejects it, leaving it in RAM) or stays uncompressed (zram). Decompressing takes microseconds, a fraction of an SSD (solid-state drive) read and far less than a hard disk seek. The price is CPU time and the memory the store itself uses, so it pays off most on small devices and slow storage.
+
+## Shared pages and promised memory
+
+To evict a page, the kernel must first remove it from every page table that maps it — a page of a shared library may be mapped by hundreds of processes — and then flush the old translation from the translation look-aside buffer (TLB) of every CPU that may cache it (a TLB shootdown, see <LessonLink id="tlb" />). A page table maps virtual to physical, not the reverse, so the kernel needs a way back. Linux keeps a **reverse map** (rmap) from each page to the memory areas that map it. Windows points each physical page’s database entry at one page-table entry (PTE); for a shared page that is a **prototype PTE**, a single entry that stands for the page in all the processes sharing it, and the page leaves memory once every sharer’s working set has dropped it.
+
+The two systems also promise memory differently. Linux **overcommits** by default: a large `malloc()` usually succeeds even when that much memory is not free, because a page is allocated only when it is first touched; if too many promises come due at once, the OOM killer settles the debt (`vm.overcommit_memory = 2` switches to strict accounting). Windows charges private memory against the **commit limit** (roughly RAM plus the page files) when it is committed, so an allocation that does not fit fails at once instead of a process being killed later.
+
+## What the case studies show
+
+The algorithms you saw, FIFO (first in, first out), LRU, second chance, working sets and page buffering, are all present in disguise: the active/inactive lists are a two-level second-chance scheme, trimming is working-set management, the standby and modified lists are <LessonLink id="page-buffering">page buffering</LessonLink>, and kswapd is the background pool. The textbook simulations let you see the idea; the real kernels show how it is tuned to be cheap on every memory access.

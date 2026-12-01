@@ -1,0 +1,31 @@
+## Why a TLB
+
+With paging, every memory reference needs *two* memory accesses: one to read the page-table entry, one for the data (more with multi-level tables). That would halve the speed of memory. The **<Term id="tlb" />** (TLB) is a small, very fast cache inside the MMU (memory-management unit) that remembers recent page → frame translations. On a **hit** the translation costs a TLB lookup (a fraction of a memory access); on a **miss** the hardware or the OS walks the page table and loads the entry.
+
+A TLB typically holds tens to a few thousand entries and compares the candidate entries in parallel: all of them in a fully associative TLB, or the few ways of one set in a set-associative one. It works because programs have <Term id="locality" />: they reuse the same few pages again and again.
+
+## Effective access time
+
+Let *t* be the TLB lookup time, *m* the memory access time and α the **hit ratio**. A hit costs *t + m*; a miss costs *t + 2m* (page-table read plus data), so the effective memory-access time (EMAT) is:
+
+**EMAT = α · (t + m) + (1 − α) · (t + 2m)**
+
+With *t* = 10 ns and *m* = 80 ns: α = 75% gives 110 ns, α = 98% gives 91.6 ns. A hit ratio in the high nineties makes paging almost free. Real TLB hit ratios are typically above 99%, but the miss penalty is much larger with multi-level page tables (up to four extra reads with 4-level paging on x86-64, five with 5-level, partly absorbed by page-walk caches).
+
+## Replacement
+
+When the TLB is full, a miss must evict an entry. The simulator offers **FIFO** (first in, first out) and **LRU** (least recently used). Real TLBs often use pseudo-LRU or random replacement because exact LRU is costly in hardware. Try the *loop over 5 pages* preset: with 4 entries a cyclic pattern one page larger than the TLB defeats both policies (every reference misses), a worst case that also appears in <LessonLink id="page-replacement">page replacement</LessonLink>.
+
+## Context switches
+
+Translations are valid only for one address space. If the TLB holds entries without an owner tag, the OS must **flush** it on every switch to a different process, and the new process starts with a cold TLB. Modern CPUs add an **<Term id="asid" /> (ASID)** to each entry: the TLB hit requires the tag to match the current process, so entries of different processes can coexist and the flush is avoided. x86 calls the tag a PCID (process-context identifier); ARM calls it an ASID. Compare the *two processes alternate* preset with the *same with ASIDs* preset. Kernel mappings that are the same for all processes can be marked *global* and shared in the same way. Changes to a page table (unmapping a page, changing permissions) require the OS to invalidate the matching TLB entries explicitly, on every core that may have cached them (a “TLB shootdown”, explained under *On real systems* below).
+
+<Note kind="tip" title="Try this">
+Run *A loop over 4 pages* and watch the hit ratio climb. Open the **EMAT** tab and compare the measured time with the formula. Then switch the replacement from LRU to FIFO on a sequence such as `1 2 3 4 1 5 1` and see which entry is evicted.
+</Note>
+
+## On real systems
+
+x86-64 CPUs have separate L1 TLBs for instructions and data (tens of entries) and a larger unified L2 TLB (about a thousand or more entries). Huge pages (2 MB or 1 GB) let one TLB entry cover far more memory, which is why databases and virtual machines use them. Software-managed TLBs, as on MIPS or SPARC V9 (UltraSPARC), trap to the OS on a miss and let it fill the entry.
+
+On a multiprocessor, other cores may still hold the old translation after the OS changes a page-table entry; on x86 no hardware keeps the TLBs coherent with the page tables. So the kernel traditionally performs a **TLB shootdown**: it sends an inter-processor interrupt (IPI) to every core that may be using that address space, and each core invalidates the entry (x86 `invlpg`) before the change counts as done. Copy-on-write, `munmap`, `mprotect` and paging a page out all need one, which is why they cost more on machines with many cores. Some processors invalidate the other cores’ TLBs with a broadcast instruction instead of an IPI: ARM64’s broadcast `TLBI` instructions, and `INVLPGB` on recent AMD server processors (Zen 3 and later), which Linux 6.15 and later use for kernel mappings and for processes active on four or more CPUs at once.

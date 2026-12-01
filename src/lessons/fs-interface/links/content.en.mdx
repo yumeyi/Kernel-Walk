@@ -1,0 +1,39 @@
+## Two ways to give a file another name
+
+In an acyclic-graph directory (see <LessonLink id="directory-structures">Directory Structures</LessonLink>) one file can be reachable under several names. UNIX offers two mechanisms with very different behavior.
+
+## Hard links
+
+A **hard link** is simply another directory entry holding the same inode number. The inode keeps a **link count**, the number of names pointing at it. `rm` (the `unlink()` system call) removes one name and decrements the count; **the file is freed only when the count reaches 0** (and no process still has it open, see <LessonLink id="open-file-tables">Open-File Tables</LessonLink>). All names are equal: there is no “original”. A write through one name is seen through all of them, because they are the same inode.
+
+Limits: a hard link cannot cross file systems (inode numbers are per file system) — on Linux not even across two mounts (e.g. a bind mount) of the same file system, `EXDEV` — and Linux does not allow anyone, root included, to hard-link a directory (`link(2)` fails with `EPERM`), because that would allow cycles; some older UNIX systems let only the superuser do it. Apart from its name in its parent, the only hard links to a directory are the `.` and `..` entries that the kernel itself maintains, which is why, on traditional file systems such as ext4, a directory’s link count is 2 plus its number of subdirectories (Btrfs always reports 1).
+
+## Symbolic links
+
+A **<Term id="symbolic-link" />** (symlink) is a new, tiny file whose content is a **path**. When the kernel meets it during <LessonLink id="directory-structures">path resolution</LessonLink>, it substitutes the stored path and keeps going. It can point to a directory, to another file system, or to a path that does not exist.
+
+Because it stores a name rather than an inode, three things follow:
+
+- Deleting or renaming the target leaves a **dangling** link — the symlink still exists, but following it fails with `ENOENT`. Writing through it with `open(O_CREAT)` (for example `echo hi > link`) instead creates a new file at the stored path, and the link works again.
+- The target’s link count never changes; a symlink does not keep anything alive.
+- Links can point at each other. Kernels stop after a fixed number of expansions and return `ELOOP`.
+
+<Note kind="tip" title="Try this">
+Load **cp copies the data, ln shares it** and watch the two inodes: `write a` changes the inode shared by `a` and `b` and leaves the copy `c` alone. Then load **Symbolic link: rm the target and it dangles**.
+</Note>
+
+## Choosing
+
+| | Hard link | Symbolic link |
+|---|---|---|
+| Is | another directory entry for the inode | a file storing a path |
+| Target removed | no effect while links remain | dangles |
+| Target renamed | still works | dangles |
+| Across file systems | no | yes |
+| To directories | not allowed | allowed |
+
+Hard links are cheap and robust for sharing data inside one file system (backup tools use them to share unchanged files between snapshots). Symbolic links are flexible and visible (`ls -l` shows the target), which makes them the usual tool for version switches such as `current -> release-42`.
+
+## On real systems
+
+On Linux, `link(2)` creates hard links and `symlink(2)` symbolic links; the `ln` command uses them (`ln -s` for symbolic). The limit on nested symlink expansions is 40 (`ELOOP`). Short symlink targets (under about 60 bytes on ext4) are stored inside the inode itself (“fast symlinks”). NTFS supports hard links and, in addition, junctions and symbolic links; on file systems without hard links, such as FAT (File Allocation Table), tools that want one must fall back to copying the data. The cycle problem and garbage collection for general graphs are discussed in <LessonLink id="directory-structures">Directory Structures</LessonLink>.

@@ -1,0 +1,34 @@
+## Evolution of Linux fair scheduling
+
+Linux’s default scheduler for normal tasks (`SCHED_NORMAL` / `SCHED_OTHER`) evolved through three major generations:
+
+- **O(1) Scheduler (Linux 2.6.0–2.6.22)**: used active/expired priority arrays for constant-time selection across real-time priorities `0–99` and normal priorities `100–139` (`nice −20..+19`), alongside kernel preemption introduced in 2.6 — but relied on complex heuristics to distinguish interactive from CPU-bound tasks.
+- **<Term id="cfs" /> — CFS (Linux 2.6.23–6.5)**: replaced fixed time slices and heuristics with proportional virtual time (<Term id="vruntime" />).
+- **<Term id="eevdf" /> — EEVDF (Linux 6.6+)**: kept `vruntime` fairness while adding formal latency control via per-task virtual deadlines.
+
+## Virtual runtime and `nice` weights
+
+Under <Term id="cfs" />, each task accumulates <Term id="vruntime" /> at a rate inversely proportional to its weight:
+
+`Δvruntime = Δt × (1024 / weight)`
+
+A default task (`nice = 0`) has weight `1024`, so 1 ms of CPU adds `1.0` ms of `vruntime`. Lower `nice` values (`−20..+19`) map geometrically (~`1.25×` per step) to larger weights (`nice = -5` has weight `3121`, advancing `vruntime` ~3× more slowly and thus earning ~3× more CPU). Rather than a fixed time quantum, CFS divides a target scheduling latency across runnable tasks by weight.
+
+## The sorted runqueue and wakeups
+
+Linux stores runnable fair-class entities in a **red-black tree**. In **CFS**, the tree is keyed by `vruntime` and caches the leftmost node for `O(1)` dispatch; in **EEVDF** since Linux 6.8, the tree is ordered by virtual deadline `vd` and augmented with each subtree’s minimum `vruntime` so the scheduler finds the earliest-`vd` eligible task (`vruntime ≤ V`) in `O(log n)` time. (In 6.6–6.7 the EEVDF tree was still ordered by `vruntime` and augmented with each subtree’s earliest deadline instead; the stage above uses the 6.8 order.)
+
+When a sleeping task wakes up or a new task enters, CFS sets its `vruntime` using the runqueue’s `min_vruntime` (rather than letting an old `vruntime` stay far behind), so interactive tasks respond quickly without starving background jobs.
+
+## EEVDF (Linux 6.6+): eligibility and virtual deadlines
+
+While CFS nailed long-term throughput fairness, tuning interactive latency required ad-hoc wakeup preemption rules. **EEVDF** models scheduling cleanly with two quantities relative to the runqueue’s virtual clock `V`:
+
+1. **Eligibility (`lag ≥ 0`)**: a task is eligible only when it has not yet consumed more than its fair share (`vruntime ≤ V`, i.e., `lag = weight × (V − vruntime) ≥ 0`).
+2. **Virtual deadline (`vd`)**: whenever a task requests a slice of length `r`, its virtual deadline becomes `vd = ve + r × (1024 / weight)`, where `ve` is the virtual time from which the request counts: the task’s `vruntime` when the slice starts (`V` for a task that has just arrived).
+
+Among all **eligible** tasks, EEVDF picks the one with the **earliest `vd`**. Short-slice latency-sensitive tasks naturally finish their quick slice ahead of batch tasks without receiving more total CPU bandwidth. (A task chooses its own slice with `sched_setattr()`’s `sched_runtime` field, supported since Linux 6.12; the “latency-nice” patches proposed earlier were never merged.)
+
+<Note kind="tip" title="Try this">
+Load **CFS nice weights (−5 vs 0 vs +5)** to see how weights `3121 : 1024 : 335` keep `vruntime` aligned across all three tasks. Then switch to **EEVDF custom slice** (`P1` has `slice = 1`, `P2` has `slice = 6` at equal weight) and step through the first ticks: `P1` goes first because its deadline `vd = 1` is earlier than `P2`'s `vd = 6`, then `P2` keeps the CPU for its whole 6 ms slice, and afterwards `P1` runs in 1 ms slices, re-checking eligibility after each one. Short slices change *when* a task runs, not how much: both still end near 50% of the CPU.
+</Note>

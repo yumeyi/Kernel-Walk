@@ -1,0 +1,38 @@
+## 兩個層級的排程競爭
+
+在區分使用者執行緒（user thread）與核心執行緒（kernel thread）的系統中（見<LessonLink id="threading-models">多執行緒模型</LessonLink>），執行緒排程發生在兩個不同層級：
+
+1. **使用者層級函式庫**（library）決定同一個行程內哪一條就緒的使用者執行緒，可以放上該行程可用的輕量級行程（**LWP**）。
+2. **作業系統核心**決定全系統所有行程之中，哪一個 LWP 或核心執行緒能占用實體 CPU 核心。
+
+即使某個行程內部使用使用者空間多工排程，底層核心仍然必須執行全域排程器（scheduler），把硬體 CPU 分配給所有行程。
+
+## 行程競爭範圍（PCS）
+
+在<Term id="pcs" first />下，排程競爭只發生在**單一行程內部**。於多對一（`M:1`）與多對多（`M:M`）系統中，執行緒函式庫維護行程私有的就緒佇列（ready queue），依行程內部的優先權將使用者執行緒分派給自己的 LWP 池。
+
+這帶來一個常被忽略的結果：提高 `T1` 的使用者層級優先權能讓 `T1` 搶先同行程的 `T2` 與 `T3`，但並不會增加行程 A 相對行程 B 所拿到的 CPU 總量——後者取決於行程 A 在核心中擁有多少個 LWP。
+
+## 系統競爭範圍（SCS）
+
+在<Term id="scs" first also="SCS" />下，每條可執行的核心執行緒都在**全系統所有行程之間**共同競爭實體 CPU。在 `1:1` 系統（每次 `pthread_create()` 直接建立一條核心執行緒）中，沒有獨立的使用者空間排程器，所有執行緒一律採用 SCS。
+
+正因為核心以執行緒而非行程為預設排程單位，若沒有額外的群組權重限制，行程 A 開設 3 條就緒執行緒對上行程 B 的 1 條時，行程 A 拿到的 CPU 比例會從 `50%` 升至 `75%`（這也是<LessonLink id="proportional-share">比例分享排程</LessonLink>中公平分享群組與 Linux cgroups 要處理的問題）。
+
+## POSIX `pthread_attr_setscope` API
+
+POSIX 透過 `pthread_attr_setscope(&attr, scope)` 與 `pthread_attr_getscope(&attr, &scope)` 設定與查詢競爭範圍（<LessonLink id="pthreads">Pthreads</LessonLink>），提供兩個常數：
+
+- `PTHREAD_SCOPE_PROCESS`：請求以 PCS（process-contention scope，行程競爭範圍）排程。
+- `PTHREAD_SCOPE_SYSTEM`：請求以 SCS 排程。
+
+POSIX 只要求系統支援其中至少一種（`1:1` 核心通常只支援 SCS），因此呼叫 `pthread_attr_setscope(&attr, PTHREAD_SCOPE_PROCESS)` 回傳 `ENOTSUP` 是完全符合標準的行為。
+
+<Note kind="tip" title="動手試試">
+在 **PCS** 模式下，切換行程 A 的 LWP 數（「**1 個 LWP（M:1）**」與「**2 個 LWP（M:M）**」），觀察行程 A 估計 CPU 比例如何從 `50%` 升至 `66.7%`。接著切換到 **SCS（1:1）**，看看 4 條執行緒（`T1–T4`）如何全部直接進入全域核心排程器（`75%` 對 `25%`），並到「**問題**」頁籤點選 `ENOTSUP` 範例。
+</Note>
+
+## 實際系統
+
+- **Linux（NPTL，Native POSIX Thread Library，原生 POSIX 執行緒函式庫，2.6 起）、Windows 與 macOS**：皆採用 **1:1** 執行緒模型（見<LessonLink id="linux-clone">Linux 任務與 clone()</LessonLink>），因此所有執行緒一律在 **SCS**（`PTHREAD_SCOPE_SYSTEM`）下競爭。在 Linux 與 macOS 上要求 `PTHREAD_SCOPE_PROCESS` 會回傳 `ENOTSUP`。
+- **早期 Solaris 的歷史演進**：Solaris 8 與更早版本曾採用 `M:M` 雙層函式庫，同時支援 PCS 與綁定至系統範圍的執行緒；自 Solaris 9（2002 年）起改預設採用 `1:1`，因為核心建立執行緒成本降低後，雙層排程的複雜度已不再划算。

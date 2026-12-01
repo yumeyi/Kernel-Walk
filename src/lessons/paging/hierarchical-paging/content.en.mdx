@@ -1,0 +1,29 @@
+## Why one flat table is too big
+
+A <Term id="page-table" /> has one entry per virtual page. With a 32-bit address space and 4 KB pages that is 2<sup>20</sup> entries; at 4 bytes each, **4 MB per process** — even for a program that touches a few dozen pages. With a 48-bit address space and 8-byte entries a flat table would need 2<sup>36</sup> entries, **512 GB** per process. Most of an address space is empty (a gap between the heap and the stack is normal), so almost all of that table would describe nothing.
+
+## Page the page table
+
+The fix is to apply paging to the table itself. Split the page number into several indexes. The top index selects an entry in the **root table**; that entry holds the frame of a second-level table; the next index selects an entry in *that* table, and so on. The last level’s entry holds the data frame, and the **offset** is added at the end exactly as in <LessonLink id="paging-translation">Paging Translation</LessonLink>.
+
+Each table is sized to fit exactly one frame: 1024 entries × 4 bytes in the 32-bit scheme (10 + 10 + 12 bits), or 512 entries × 8 bytes on x86-64 (9 bits per level). If an upper-level entry is marked **not present**, none of the tables below it exist — one cleared entry stands for a whole unused region. A small 32-bit process might need the 4 KB root plus two or three 4 KB second-level tables: about 12–16 KB instead of 4 MB.
+
+Run the scenarios and watch the *Tables visited* list: every level is a separate read of physical memory.
+
+<Note kind="tip" title="Try this">
+Compare *x86-64, four levels* with *five levels*. The last four indexes are identical; the extra top index adds one more memory access to every walk — and widens the address space from 256 TB to 128 PB.
+</Note>
+
+## The price: more memory accesses
+
+With *n* levels, a <Term id="tlb" /> (TLB) miss costs *n* page-table reads plus the data access: **n + 1 accesses** instead of 2. This is why hierarchical tables are practical only because of the TLB (see <LessonLink id="tlb">TLB and Effective Access Time</LessonLink>): once the finished translation is cached, the walk is skipped. Hardware also keeps small *paging-structure caches* of upper-level entries so that a miss rarely pays all *n* reads.
+
+## Huge pages and missing entries
+
+If an entry in a PD (page directory) or PDPT (page-directory-pointer table) has the **page-size (PS) bit** set, it is a leaf. The MMU (memory-management unit) only learns this by reading the entry, so the address is first cut as for a 4 KB page. On x86-64 a PD entry maps a **2 MB** <Term id="huge-page" /> and a PDPT entry a **1 GB** one. The walk ends one level early (2 MB, offset 21 bits) or two levels early (1 GB, offset 30 bits) and saves that many memory accesses. One TLB entry then covers 512 times (2 MB) or 262,144 times (1 GB) more memory than a 4 KB entry. When an entry is not present the CPU raises a <Term id="page-fault" /> and the OS decides whether to bring the page in, allocate a zero page, or kill the process.
+
+## On real systems
+
+x86-64 uses four levels for 48-bit virtual addresses — PML4 (page map level 4), PDPT, PD and PT (page table); Intel’s 5-level paging (LA57) extends this to 57 bits; Linux has supported it since 4.14 and uses it only on hardware that offers it, while user space still gets addresses below 2<sup>47</sup> unless it explicitly asks for higher ones with an `mmap` hint. Linux’s generic page-table code names its levels PGD (page global directory), P4D (page level 4 directory), PUD (page upper directory), PMD (page middle directory) and PTE (page-table entry) and folds away the ones an architecture does not have. ARM64 commonly uses two to four levels depending on the granule (4, 16 or 64 KB) and the address width, and a newer extension, LPA2 (larger physical addresses for the 4 and 16 KB granules), extends those granules to 52-bit addresses, which adds a fifth level with 4 KB pages; 16 KB pages still need only four. Hierarchical tables become inefficient for very sparse 64-bit spaces on some architectures, which is why <LessonLink id="hashed-inverted-page-tables">hashed and inverted page tables</LessonLink> exist.
+
+A 64-bit pointer has more bits than the 48 that four levels translate, so x86-64 requires every address to be **canonical**: bits 63–48 must all equal bit 47. That leaves two usable halves, `0` to `0x00007fffffffffff` (Linux gives it to user space) and `0xffff800000000000` upward (the kernel), with a huge non-canonical hole between them. Using an address in the hole never reaches the page tables; it raises a general-protection fault (#GP), or a stack fault (#SS) when the access uses the stack segment (stack operations such as push/pop, or an operand addressed through the stack or frame pointer). With 5-level paging the same rule applies to bits 63–57 and bit 56.

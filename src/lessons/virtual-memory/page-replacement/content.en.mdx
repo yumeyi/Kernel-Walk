@@ -1,0 +1,27 @@
+## The problem
+
+With <Term id="demand-paging" /> a page is brought into memory only when it is used. When a <Term id="page-fault" /> occurs and no frame is free, the OS must pick a **victim** page, write it back if it was modified, and reuse its frame. A **page-replacement algorithm** decides who the victim is. A good choice means the next references hit; a bad one throws out a page that is needed immediately and causes another fault, which costs milliseconds (see <LessonLink id="paging-performance">Paging Performance</LessonLink>).
+
+The input is a **reference string**: the sequence of page numbers a program touches. The goal is the fewest faults for a given number of frames. The simulator shows the contents of every frame after each reference and marks the faults.
+
+## The algorithms
+
+| Algorithm | Victim | Remarks |
+|---|---|---|
+| **FIFO** (first in, first out) | the page that has been in memory longest | trivial to implement; may evict a heavily used page; suffers from Belady’s anomaly |
+| **OPT** (optimal) | the page whose next use lies farthest in the future | provably fewest faults, but needs the future: used only as a yardstick |
+| **LRU** (least recently used) | the page unused for the longest time | good approximation of OPT, since the past predicts the future (<Term id="locality" />); needs hardware support to track exactly |
+| **Clock** (second chance) | FIFO order, but a page with reference bit 1 gets its bit cleared and is skipped | cheap LRU approximation, as used in most real kernels |
+| **Enhanced second chance** | lowest class of (reference, dirty): (0,0) < (0,1) < (1,0) < (1,1) | also prefers pages that need no write-back |
+| **Additional reference bits (aging)** | smallest 8-bit history; a timer shifts each page’s reference bit into its history | approximates LRU at the resolution of the timer |
+| **LFU / MFU** (LFU: least frequently used; MFU: most frequently used) | fewest / most references since the page was loaded | counting rules; rarely used because they ignore recency |
+
+**LRU in hardware or software.** Exact LRU needs either a counter (a timestamp per page) or a stack (move the page to the top on every reference), updated on *every* memory reference, which is too slow without help from the hardware. That is why systems approximate it with the reference bit that the MMU (memory-management unit) sets on each access.
+
+<Note kind="tip" title="Try this">
+Load the Belady string with FIFO, then change the frame count from 3 to 4 in the Inputs tab and compare the faults. The next lesson, <LessonLink id="beladys-anomaly" />, explains why this happens and which policies are immune. Then switch to LRU and OPT. Finally try the loop preset: with a loop over 4 pages and only 3 frames, LRU and FIFO fault on *every* reference, while OPT does much better.
+</Note>
+
+## On real systems
+
+Real kernels approximate LRU. Linux keeps *active* and *inactive* lists per NUMA (non-uniform memory access) node and memory cgroup (per zone before kernel 4.8): a page is promoted when it is referenced again and the oldest inactive pages are reclaimed, which is similar in spirit to second chance. Newer kernels (since 6.1) add the multi-generational LRU (MGLRU) as an option, which keeps several generations of pages. Windows uses working sets with a clock-like algorithm, and macOS uses a similar active/inactive scheme. All of them rely on the hardware-set reference (accessed) bit and dirty bit in the <Term id="page-table" /> entries.

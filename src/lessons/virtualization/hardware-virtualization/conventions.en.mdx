@@ -1,0 +1,3 @@
+- The model is of Intel VMX (Virtual Machine Extensions) terms; AMD’s SVM (Secure Virtual Machine) and Arm’s EL2 (exception level 2) are analogous: AMD’s VMCB (virtual machine control block) plays the same role, and the second-level tables are called “nested page tables” and “stage 2”.
+- Only one guest vCPU (virtual CPU) and one page are shown; real exits happen thousands of times per second and per vCPU.
+- The walk counts the worst case without paging-structure caches.

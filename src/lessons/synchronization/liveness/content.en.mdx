@@ -1,0 +1,27 @@
+## Liveness
+
+Synchronization tools must keep threads from corrupting data (*safety*), but also make sure the system keeps **making progress** (*liveness*). A liveness failure means a thread waits indefinitely. Three kinds appear in these lessons:
+
+- **<Term id="deadlock" cap />**: a set of threads each wait for something only another thread in the set can provide, so none ever proceeds. The deadlock chapter (<LessonLink id="deadlock-conditions">Deadlock Conditions</LessonLink>) and the dining philosophers (<LessonLink id="dining-philosophers">Dining Philosophers</LessonLink>) cover it.
+- **<Term id="starvation" cap />**: the system as a whole makes progress, but one thread never gets the resource it wants because others are always preferred.
+- **Priority inversion**: a special kind of delay in a priority-scheduled system, where a lock turns a priority into the wrong order. This lesson simulates the last two.
+
+## Priority inversion
+
+Take three tasks with priorities H > M > L and one mutex used by H and L. L takes the lock and starts its critical section. H arrives, preempts L, needs the lock and **blocks**. Now L should run to finish quickly — but M arrives, has a higher priority than L and does not need the lock, so it runs, and keeps running. H, the most important task, is indirectly delayed by M, which is less important. How long H waits depends on M, which has nothing to do with the lock, so the delay is unbounded in principle.
+
+This is not a theoretical curiosity. In 1997 the Mars Pathfinder lander kept resetting itself: a low-priority meteorological task held a mutex needed by a high-priority bus-management task, and medium-priority tasks kept preempting the low one until the bus scheduler found that the high-priority task had missed its deadline and reset the computer. The fix, uploaded from Earth, turned on **priority inheritance** for the semaphores used by `select()`, including that one.
+
+With **priority inheritance**, when H blocks on a lock held by L, L temporarily runs with H’s priority. M can no longer preempt it, L finishes its critical section quickly, releases the lock and returns to its own priority, and H continues. Switch the **Remedy** and compare the finishing time of H (12 without, 6 with). A related technique, the *priority ceiling protocol*, assigns each lock the highest priority of its users and also prevents deadlocks among those locks.
+
+## Starvation and aging
+
+In a strict priority scheduler a steady stream of higher-priority work can keep a low-priority task off the CPU indefinitely. The Starvation scenario shows L (needs 3 ticks) waiting until all priority-2 work is done. **Aging** gradually raises the priority of a task the longer it waits; eventually it is the highest and runs. The simulator adds 1 to the priority for every 4 ticks a task waits in the ready queue and keeps the boost once earned; the same idea appears in Unix schedulers that raise the priority of processes that have not run for a while.
+
+<Note kind="tip" title="Try this">
+Step through *Priority inversion* and count the ticks in which H is blocked while M runs. Then turn on inheritance and watch L’s priority in the row label change at the moment H blocks, and drop back after the unlock.
+</Note>
+
+## On real systems
+
+POSIX offers `PTHREAD_PRIO_INHERIT` and `PTHREAD_PRIO_PROTECT` (priority ceiling) for mutexes; Linux implements inheritance in `rt_mutex` and uses it for real-time (`PREEMPT_RT`) kernels, where almost all spinlocks become inheriting mutexes. VxWorks, the system of the Pathfinder lander, has an option for it. General-purpose schedulers such as Linux CFS (Completely Fair Scheduler, 2.6.23–6.5) and EEVDF (Earliest Eligible Virtual Deadline First, since 6.6) avoid starvation among normal tasks by design (every runnable task eventually gets its share, see <LessonLink id="linux-cfs">Linux CFS</LessonLink>). Real-time (`SCHED_FIFO`/`SCHED_RR`) tasks still run ahead of them, so Linux keeps a runaway real-time task from starving everyone else by reserving about 5% of each second (50 ms per 1 s by default) for normal tasks (real-time throttling; since 6.12 a deadline server for the fair class). Windows boosts the priority of threads that have been starved for a few seconds.

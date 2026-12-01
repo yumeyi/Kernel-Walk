@@ -1,0 +1,29 @@
+## 跟著程式結構走的位址
+
+程式不是單純一整排位元組：它有程式碼、全域資料、heap（堆積）、stack（堆疊），也許還有函式庫（library）。<Term id="segmentation" first />讓位址反映這種結構。邏輯位址是一對（**segment number**，**位移**（offset）），每個 <Term id="segment" first />是一塊大小自訂的連續記憶體，並各自獨立地放進實體記憶體（physical memory）。與 <LessonLink id="paging-translation">paging</LessonLink>（分頁）的一維位址不同，segment 是由程式設計師（或編譯器）決定的；沒有任何東西被切成固定大小。
+
+## Segment table
+
+每個行程有一張 **<Term id="segment-table" first />**。第 *s* 項記錄**基底**（base，該 segment 在實體記憶體中的起點）與**界限**（limit，它的大小）。segment table 長度暫存器（segment-table length register，STLR）說明有幾個項目。硬體做三件事：
+
+1. **segment number *s* 是否小於 segment table 長度？** 否則發出位址錯誤。
+2. **位移是否小於界限？** 合法的位移是 0 到界限 − 1。否則發出位址錯誤，而且不會碰到任何記憶體。
+3. **實體位址 = 基底 + 位移。** 一次加法；沒有 frame number，也沒有切分位元。
+
+與<LessonLink id="contiguous-allocation">連續配置</LessonLink>相比：這是同樣的基底與界限的想法，只是行程現在有*很多*組基底與界限，每個 segment 一組。
+
+## 共享與保護
+
+segment 是自然的單位（整個程式碼 segment、整個函式庫），所以共享很容易：兩張 segment table 指向同一個基底，「共享程式碼 segment」範例就是這樣。（若共享的程式碼用（segment，位移）參照自己，每個共用它的行程必須用同一個 segment number；範例中兩者都是 segment 0。）保護位元（讀、寫、執行）可以加在項目上，就像 <LessonLink id="page-protection-sharing">page table</LessonLink> 一樣；界限檢查本身已保證行程跑不出自己的 segment。
+
+## 代價：外部碎片
+
+各 segment 大小不同，所以配置與釋放會在實體記憶體留下空洞，也就是連續配置（contiguous allocation）的<Term id="external-fragmentation" first />又回來了。segment 要成長時可能得搬移。因此實際的系統把兩種想法結合：用 segment 表達邏輯結構，底下用 paging 負責放置（<LessonLink id="segmentation-paging">Segmentation 加 paging</LessonLink>）。
+
+<Note kind="tip" title="動手試試">
+載入「五個 segment」並逐步執行。哪一次存取是因為位移而陷入，哪一次是因為 segment number？接著到「輸入」頁籤修改某個界限，讓（3, 1040）剛好失敗。在「共享程式碼 segment」中，比較 A 與 B 存取 segment 0 和 segment 1 的實體位址；記憶體圖會在同一個位置畫出共享 segment 的兩條長條。
+</Note>
+
+## 實際系統
+
+32 位元的 x86（IA-32）使用 segment 暫存器與描述子表（descriptor table），內含基底、界限與權限欄位，底下再疊上 paging（<LessonLink id="segmentation-paging">Segmentation 加 paging</LessonLink>）。在 x86-64 的長模式（long mode）中，程式碼、資料與 stack segment 的基底與界限被忽略（平坦〔flat〕位址空間）；只剩 FS 與 GS 的基底仍在使用，例如用於<Term id="tls" first />。其他多數現行架構從來沒有 segmentation，Linux 等作業系統也是在 paging 之上採用平坦模型。segment 一詞仍用來稱呼行程映像的各區域（程式碼、資料、stack），而 segmentation fault（`SIGSEGV`）的名稱就源自這段歷史，不過現在是由 page 層級的違規所引發。

@@ -1,0 +1,5 @@
+- The window counts references of one process. At the start the window is shorter than Δ.
+- All processes advance one reference per time step; a finished process’s working set shrinks to nothing as the window passes its last reference.
+- The utilization model, with the working-set size per process and the I/O-wait fraction, is for intuition only.
+- PFF (page-fault frequency) uses LRU (least recently used) inside the allocation, grows at most to 10 frames, and shrinks only idle frames.
+- The PFF fault rate includes the current reference. When it is above the upper bound the new frame is given first, so a faulting page goes into it and nothing is replaced; a frame is taken back after the reference.

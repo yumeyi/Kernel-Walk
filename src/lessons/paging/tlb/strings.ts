@@ -1,0 +1,107 @@
+import { defineStrings } from '@/i18n/I18nProvider';
+
+export const strings = defineStrings({
+  en: {
+    'step.start': 'The TLB has {n} empty entries. Step through the references.',
+    'step.start.one': 'The TLB has 1 empty entry. Step through the references.',
+    'step.empty': 'No references yet: type some in the Inputs tab.',
+    'step.hit':
+      'TLB hit: page {p} → frame {f} is cached. One TLB lookup plus one memory access = {t} ns.',
+    'step.miss':
+      'TLB miss for page {p}: the page table in memory is read (frame {f}) and the translation is loaded into a free entry. Lookup + page-table read + data access = {t} ns.',
+    'step.missEvict':
+      'TLB miss for page {p}: the page table is read (frame {f}). The TLB is full, so {ev} is evicted to make room. Total {t} ns.',
+    'step.flush':
+      'Context switch {from} → {to} without address-space identifiers: every TLB entry could belong to the wrong process, so the whole TLB is flushed.',
+    'mode.label': 'On a context switch',
+    'mode.flush': 'Flush the TLB',
+    'mode.asid': 'Keep entries (ASID tags)',
+    'policy.label': 'Replacement',
+    'policy.fifo': 'FIFO',
+    'policy.lru': 'LRU',
+    'refs.label': 'References (each a process letter and a page)',
+    'ref.hit': 'hit',
+    'ref.miss': 'miss',
+    'tlb.title': 'TLB',
+    'tlb.slot': 'Slot',
+    'tlb.asid': 'ASID',
+    'tlb.loadedBy': 'Loaded by (not stored)',
+    'tlb.page': 'Page',
+    'tlb.frame': 'Frame',
+    'tlb.empty': 'empty',
+    'm.hits': 'Hits',
+    'm.misses': 'Misses',
+    'm.ratio': 'Hit ratio',
+    'm.avg': 'Average access time',
+    'm.flushes': 'Flushes',
+    'm.ns': 'ns',
+    'in.entries': 'TLB entries (1–8)',
+    'in.tlbNs': 'TLB lookup time (ns)',
+    'in.memNs': 'Memory access time (ns)',
+    'in.refs':
+      'Reference string: A1 A2 B1 …  (letter = process A–D, number = page; a bare number keeps the process)',
+    'in.apply': 'Apply',
+    'in.rejected':
+      'Ignored (use an optional process letter A–D followed by a page 0–{max}): {list}',
+    'in.truncated': 'Only the first {max} references are kept.',
+    'panel.emat': 'EMAT',
+    'emat.intro':
+      'Effective memory-access time = α · (t + m) + (1 − α) · (t + 2m), with t = {t} ns and m = {m} ns.',
+    'emat.alpha': 'Hit ratio α',
+    'emat.time': 'EMAT (ns)',
+    'emat.slow': 'Slowdown vs. no paging',
+    'emat.measured': 'Measured on this reference string: α = {a}% → {avg} ns.',
+    'predict.q': 'Reference {ref}: will it be a TLB hit or miss?',
+  },
+  'zh-TW': {
+    'step.start': 'TLB 有 {n} 個空的項目。請逐步執行各個參照。',
+    'step.empty': '還沒有參照：請到「輸入」頁籤輸入。',
+    'step.hit':
+      'TLB 命中：page {p} → frame {f} 已在快取中。一次 TLB 查詢加一次記憶體存取 = {t} ns。',
+    'step.miss':
+      'page {p} 的 TLB 未命中：讀取記憶體中的 page table（frame {f}），並把這筆轉換載入空的項目。查詢 + 讀 page table + 存取資料 = {t} ns。',
+    'step.missEvict':
+      'page {p} 的 TLB 未命中：讀取 page table（frame {f}）。TLB 已滿，所以逐出 {ev} 騰出空間。共 {t} ns。',
+    'step.flush':
+      'context switch {from} → {to}，沒有位址空間識別碼：每個 TLB 項目都可能屬於錯誤的行程，所以整個 TLB 被清空。',
+    'mode.label': 'Context switch 時',
+    'mode.flush': '清空 TLB',
+    'mode.asid': '保留項目（ASID 標籤）',
+    'policy.label': '置換策略',
+    'policy.fifo': 'FIFO',
+    'policy.lru': 'LRU',
+    'refs.label': '參照（每個是行程字母加 page）',
+    'ref.hit': '命中',
+    'ref.miss': '未命中',
+    'tlb.title': 'TLB',
+    'tlb.slot': '位置',
+    'tlb.asid': 'ASID',
+    'tlb.loadedBy': '載入者（未存入 TLB）',
+    'tlb.page': 'Page',
+    'tlb.frame': 'Frame',
+    'tlb.empty': '空',
+    'm.hits': '命中',
+    'm.misses': '未命中',
+    'm.ratio': '命中率',
+    'm.avg': '平均存取時間',
+    'm.flushes': '清空次數',
+    'm.ns': 'ns',
+    'in.entries': 'TLB 項目數（1–8）',
+    'in.tlbNs': 'TLB 查詢時間（ns）',
+    'in.memNs': '記憶體存取時間（ns）',
+    'in.refs': '參照字串：A1 A2 B1 …（字母 = 行程 A–D，數字 = page；只寫數字表示沿用前一個行程）',
+    'in.apply': '套用',
+    'in.rejected': '已忽略（格式為可省略的行程字母 A–D 加上 page number 0–{max}）：{list}',
+    'in.truncated': '只保留前 {max} 個參照。',
+    'panel.emat': 'EMAT',
+    'emat.intro':
+      '有效記憶體存取時間 = α · (t + m) + (1 − α) · (t + 2m)，其中 t = {t} ns、m = {m} ns。',
+    'emat.alpha': '命中率 α',
+    'emat.time': 'EMAT（ns）',
+    'emat.slow': '相對於沒有 paging 的變慢程度',
+    'emat.measured': '這個參照字串的實測：α = {a}% → {avg} ns。',
+    'predict.q': '參照 {ref}：TLB 會命中還是未命中？',
+  },
+});
+
+export type StringKey = keyof (typeof strings)['en'];

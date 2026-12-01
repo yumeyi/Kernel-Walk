@@ -1,0 +1,29 @@
+## 程式與行程
+
+**程式**是被動的東西：磁碟上的一個可執行檔（executable），內含機器碼與初始資料。<strong><Term id="process" first /></strong>則是**正在執行**的程式：程式碼加上它目前的狀態，包括程式計數器（program counter）與暫存器（register）、stack（堆疊）、資料、開啟的檔案。一個程式可以同時以許多行程的形式執行（每個執行 `bash` 的終端機視窗），各自獨立。請開啟「程式與行程」頁籤看對照。
+
+## 位址空間
+
+行程看到的是自己私有的一塊記憶體，也就是它的**位址空間**（address space，見<LessonLink id="address-spaces" />），分成幾個各有用途的區域。在模擬器中逐步執行程式，看它們逐一填入：
+
+- **text**：機器碼，映射成唯讀、可執行，並由執行同一個程式的各行程共用。字串常值等唯讀常數放在它旁邊（現代 x86-64 Linux 執行檔把它們放在另一個唯讀、不可執行的區段 `.rodata`）。
+- **data**：有**初始值**的全域與靜態變數；值存放在可執行檔中。
+- **bss**：從**零**開始（或沒有初始值）的全域與靜態變數。檔案只記錄它們的*大小*；作業系統提供填滿零的 <Term id="page" first />。
+- **<Term id="heap" first />**：在執行時期用 `malloc()`／`new` 取得的記憶體。隨著配置器向核心要更多而往較高位址成長（`brk()` 或 `mmap()`，見 <LessonLink id="api-vs-syscall">API 與系統呼叫</LessonLink>）。
+- **stack**：每個進行中的函式呼叫有一個 **stack frame**（堆疊框）：參數、返回位址與區域變數。在常見的架構上它往較低位址成長，函式返回時縮小。
+
+heap 與 stack 透過它們之間那一大塊沒用到的空間，朝彼此成長。每個執行緒有自己的 stack（還有暫存器與執行緒區域儲存）；程式碼、資料、heap 與開啟的檔案則共用（<LessonLink id="thread-concept">執行緒共用什麼</LessonLink>）。stack 再往上，每個位址空間的頂端放的是核心：核心映射在每個行程裡，但 page table 的使用者／管理者位元（user/supervisor bit）讓使用者程式碼碰不到它；也因為核心本來就在那裡，系統呼叫通常不必切換 page table。例外是受 Meltdown 影響的 CPU：核心 page table 隔離（kernel page-table isolation，KPTI）讓使用者模式看不到核心，每次系統呼叫都要切換 page table（<LessonLink id="system-call-path">系統呼叫的執行路徑</LessonLink>）。
+
+<Note kind="tip" title="動手試試">
+逐步執行到 **free(p)**，注意 stack 上的指標變數 `p` 仍然存著 heap 的位址。它是*懸空指標*：stack 與 heap 是不同的地方，沒有東西會自動幫你重設 `p`。之後再透過它讀寫，就是 *use after free*（釋放後使用）：屬於未定義行為，也是常見的安全漏洞。
+</Note>
+
+## 為什麼布局很重要
+
+- **壽命不同。** stack 上的資料在函式返回時消失；heap 上的資料存在到被釋放（或洩漏）為止；全域變數存在整個執行期間。回傳指向區域變數的指標是經典的錯誤；heap 也有幾個經典錯誤：在 `free()` 之後繼續使用區塊（use after free）、同一個區塊釋放兩次（double free），以及在寫入之前就讀取變數或 `malloc` 來的區塊（讀取未初始化的記憶體，讀到的是原本剛好留在那裡的值）。
+- **依區域保護。** text 不可寫入，stack 不應該可執行（防禦程式碼注入，見<LessonLink id="exploit-mitigations">漏洞緩解機制</LessonLink>），沒有映射的空隙則會讓亂指的指標觸發 segmentation fault。
+- **載入很便宜。** bss 不占檔案空間；text 可以共用，並以 <Term id="demand-paging" first />延遲載入（見<LessonLink id="demand-paging" />）。
+
+## 實際系統
+
+在 Linux 上用 `cat /proc/self/maps` 看一個真實的行程：你會看到 text、data、heap、stack，以及共享函式庫（shared library）與記憶體映射檔案（memory-mapped file）。位址在每次執行都會被隨機化（**ASLR**，address space layout randomization，位址空間配置隨機化），所以模擬器中的數字只是示意。核心把行程的狀態、暫存器、位址空間描述、開啟的檔案等 <Term id="metadata" first />存在**行程控制區塊**（process control block，PCB）中（見<LessonLink id="context-switch">PCB 與 context switch</LessonLink>）。

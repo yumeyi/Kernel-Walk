@@ -1,0 +1,2 @@
+- The simulated `strace` sequences are representative examples from glibc 2.35 on x86-64 Linux (that version implements `fstat()` with `newfstatat(fd, "", …, AT_EMPTY_PATH)`; glibc 2.39 calls `fstat` again) rather than an exhaustive specification; real calls vary with C library implementation, stdio buffering, and allocator state.
+- Timing totals sum fixed order-of-magnitude weights (200 ns per kernel entry and exit, plus a per-function user-space estimate from 1 to 600 ns) and omit blocking I/O waits and page-fault time.

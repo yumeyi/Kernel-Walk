@@ -1,0 +1,4 @@
+- Time advances in discrete integer ticks capped at 600 ticks, with 1 to 8 workers (except *Thread per request*, which creates one thread per request, at most 12) and workload sizes `n` from 1–12 (*Thread pool* and *Thread per request*), 2–24 (*OpenMP parallel for*) or 2–32 (*Fork-join*).
+- Workers are non-preemptive and finish one task before picking the next; random iteration costs use a fixed seed (`7`) for repeatable cross-mode comparisons.
+- Thread creation adds `create` = 0–4 setup ticks in *Thread per request* mode, and *Fork-join* approximates work-stealing deques with a single shared ready queue.
+- *Fork-join* splits a range in half until it is no longer than the **Fork-join threshold**. A leaf range takes as many ticks as it has elements (1 tick each), and each combine step takes 1 tick once both of its halves are done.

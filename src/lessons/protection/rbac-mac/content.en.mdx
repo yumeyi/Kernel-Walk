@@ -1,0 +1,31 @@
+## Beyond “owner decides”
+
+The permission bits of <LessonLink id="file-permissions" /> are **discretionary** access control (DAC): the owner of a file decides who may use it, and any process running as that owner — or as root — can use the right. That is flexible, but it trusts every program a user runs. A browser exploit running as Alice can read all of Alice’s files, and a compromised daemon running as root can read the entire disk.
+
+Two ideas tighten this, and both build on the matrix of the previous lessons (<LessonLink id="access-matrix" />).
+
+## Role-based access control
+
+In **RBAC** (role-based access control) permissions are attached to **roles**, and users are assigned roles. A permission is no longer “Alice may restart the web server” but “the *operator* role may restart it”, and Alice is an operator. When Alice changes jobs, one assignment changes instead of dozens of permissions. Roles can inherit from one another (a manager role includes the clerk role), and *separation of duties* rules forbid one user from holding two conflicting roles.
+
+SELinux adds a twist: a user may enter only the roles assigned to them, and every role may run only in certain **domains**. Together these tell which domain a process may ever be in.
+
+## Mandatory access control and type enforcement
+
+In **MAC** (mandatory access control) a system-wide policy decides, and owners cannot override it. In SELinux every process has a **domain** (a type such as `httpd_t`) and every file a **type** (`httpd_sys_content_t`, `shadow_t`). The policy is a long list of rules like `allow httpd_t httpd_sys_content_t:file { read }`. If no rule matches, the access is denied, whatever the uid.
+
+| Layer | Decides by | Who controls it |
+|---|---|---|
+| DAC | uid, mode bits | the file’s owner |
+| RBAC | user → role → domain | the administrator |
+| MAC: type enforcement | domain × file type × permission | the policy author |
+
+Type enforcement is one way to do MAC. The classic one is **multilevel security** (MLS), used by military and government systems. Every subject has a *clearance* and every object a *classification* — levels such as unclassified < confidential < secret < top secret, often combined with *categories* (compartments). The **Bell–LaPadula** model, which protects *confidentiality*, has two rules: **no read up** (a subject may not read an object above its level) and **no write down** (it may not write to an object below its level, or secrets could leak into low-level files). The **Biba** model is its mirror image for *integrity*: no read down, no write up. SELinux can also enforce MLS with the sensitivity labels that follow the type in a label such as `user_u:role_r:type_t:s0`. Switch the simulator to **Multilevel security (MLS)** to try both models on four levels; the point is the same as with type enforcement — the system, not the owner, decides.
+
+<Note kind="tip" title="Try this">
+Load **Compromised root web server reads the password file**. DAC says yes (root), RBAC says yes — and type enforcement says no. Then load **Type enforcement allows it, but the file mode does not** for the opposite situation. Finally switch to **Multilevel security** and load **Bell–LaPadula: writing up is allowed, reading it back is not**, then change the permission to read: the same pair of levels is now denied.
+</Note>
+
+## On real systems
+
+SELinux (in the Linux kernel since 2.6, 2003) is the policy engine on Red Hat–family systems and Android; AppArmor (Ubuntu, SUSE) expresses a similar idea with path-based profiles; Windows has mandatory integrity levels (since Vista; for example Low, Medium, High and System), which by default apply Biba’s no-write-up rule to files but not no-read-down, and macOS has the sandbox and System Integrity Protection. Linux Security Modules (LSM) are the kernel hooks that let these systems plug in. The first thing administrators often learn is `getenforce`, and `permissive` mode, which logs what would be denied without blocking it, for developing policy.

@@ -1,0 +1,27 @@
+## The problem: who owns the CPU?
+
+Once the OS starts a user program, the program is running and the OS is not. The OS is just code; if the CPU is busy with the program, the OS cannot run. So how does it ever get control back if the program never calls the OS — say, a bug put it in an infinite loop? Without help, it cannot. In the first scenario, B and C wait forever.
+
+## The hardware timer
+
+The answer is a **timer**: a hardware counter that the kernel loads with a number of ticks before it dispatches a user program (<LessonLink id="dual-mode">Dual-Mode Operation</LessonLink>). The counter decrements as time passes; at zero it raises an **interrupt** (<LessonLink id="interrupts">Interrupts</LessonLink>). The CPU switches to kernel mode and jumps to the **timer interrupt handler**, so the OS is back in control no matter what the program was doing. The handler can then decide to run the scheduler (<LessonLink id="cpu-scheduler">CPU scheduling</LessonLink>) and give the CPU to another process. This is **preemption**, and the time between interrupts is the **time slice** or **quantum** (<LessonLink id="quantum-tradeoff">Quantum Trade-off</LessonLink>).
+
+Try the second scenario and different quanta: B and C finish even though A never stops, and A never holds the CPU for more than one slice.
+
+## Protecting the timer
+
+The timer itself must be protected. If a user program could execute `write_timer_register(0)`, it could disable its own preemption. So **loading the timer is a privileged instruction**: attempting it in user mode causes a fault, and the kernel terminates the program (third scenario). This is the general pattern of protection: the hardware offers a mechanism (a timer), the mode bit stops user code from changing it, and only the kernel sets the policy (the quantum).
+
+<Note kind="tip" title="Try this">
+Switch among the three systems and compare the **Outcome** tab: finish times for B and C are “never” without a timer. Then change the quantum and see when B finishes.
+</Note>
+
+## Other uses of the timer
+
+The same hardware also keeps the **time of day** and lets programs sleep or set alarms, and the OS uses it for timeouts of all kinds (network retransmissions, scheduler statistics).
+
+That does not mean one hardware timer per alarm. The kernel keeps every pending software timer (each `sleep()`, each retransmission timeout) in a sorted structure (Linux uses a timer wheel, and a red-black tree for high-resolution timers) and programs the hardware timer to fire once, at the earliest expiry. When it fires, the handler runs every timer that is due and programs the hardware for the next one.
+
+## On real systems
+
+Linux programs a per-CPU timer for **ticks** (`CONFIG_HZ`, commonly 250 or 1000 per second) or runs a “tickless” kernel that programs the next interrupt only when needed, saving power; tickless relies on the one-timer-for-many scheme above, since with nothing due the next interrupt can be far away. On x86 that timer is part of each CPU’s APIC (<Term id="apic" />); other architectures have an architectural timer. A time slice is of the same order as a tick (a few milliseconds), and the scheduler also decides about preemption when a task wakes up, not only on ticks. Real-time systems add finer timers and bounded handlers (<LessonLink id="real-time-scheduling">Real-Time Scheduling</LessonLink>).

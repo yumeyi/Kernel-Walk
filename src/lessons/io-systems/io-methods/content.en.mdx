@@ -1,0 +1,37 @@
+## Three ways the CPU talks to a device
+
+In <LessonLink id="io-hardware" />, the driver talked to a controller one byte at a time by reading `status` and writing `data-out` and `control`. Moving bytes under direct CPU instruction control is called **<Term id="programmed-io" first />** (PIO). Polling and interrupt-driven I/O below are both PIO, because the CPU still moves every byte; they differ only in how the CPU learns that the device is ready. The big question is what the CPU does while the slow mechanical or serial device is actually carrying out each byte:
+
+- **<Term id="polling" first cap />**: the CPU loops on the `status` register (<Term id="busy-waiting" />) until the busy bit clears.
+- **Interrupt-driven I/O**: the CPU sleeps or runs other processes and lets the controller raise an <Term id="interrupt" /> when ready.
+- **<Term id="dma" first cap />** (DMA): a dedicated DMA controller moves an entire buffer between RAM and the device on its own, interrupting the CPU only once at the end.
+
+## Polling, interrupts, and DMA step by step
+
+**Polling** keeps the loop tight inside `write_polling()`. The CPU writes a byte to `data-out`, sets `CMD_READY`, and spins reading `status` until the device finishes. When the device is slow, almost 100% of CPU cycles vanish into empty status checks.
+
+**Interrupt-driven I/O** decouples waiting from the CPU. The driver writes the first byte, enables interrupts and starts the command, and sleeps with `wait_event()` so the scheduler can dispatch another process. When the byte finishes, the hardware asserts the IRQ (interrupt request) line (see <LessonLink id="interrupts" />), preempts whatever is running, and enters the **<Term id="isr" first />** (ISR), here `io_isr()`. If more bytes remain, the ISR writes the next byte; otherwise it wakes the blocked driver.
+
+**DMA** removes per-byte CPU work altogether. The CPU pins the buffer in RAM, writes three numbers to the DMA controller — memory physical address, byte count, and control/direction — and starts it. The DMA engine acts as a bus master, transferring byte after byte directly between memory and the device while decremented byte counts approach zero. Only then does it raise a single completion interrupt.
+
+## Comparing CPU time, latency, and bus traffic
+
+| Method | CPU time for *N* bytes | Interrupts | Best suited for |
+|---|---|---|---|
+| Polling | *N* × (register write + device time per byte) | 0 | Ultra-fast devices (device time shorter than one ISR), tiny transfers, crash dumps |
+| Interrupt-driven | *N* × (register write + ISR overhead) | *N* | Slow or interactive devices that send few bytes (keyboard, serial port) |
+| DMA | DMA setup + one ISR overhead | 1 | Bulk transfers (disk blocks, network packets, audio, graphics buffers) |
+
+Notice the crossover point between polling and interrupts. Per byte, polling wastes the device time, while an interrupt costs the ISR overhead (plus pipeline and cache disturbance). Whenever the device needs less time per byte than one ISR costs, polling also uses **less** CPU time than taking an interrupt. (In this model polling never finishes later than interrupts: the CPU does nothing else while it waits, which is exactly its cost.) DMA turns the CPU cost from *O*(*N*) into *O*(1), though its bus transfers compete with CPU memory accesses for bandwidth, a phenomenon known as **<Term id="cycle-stealing" first />**.
+
+<Note kind="tip" title="Try this">
+Load the **Fast device: polling beats interrupts** preset and look at the Metrics tab: polling takes 12 µs of CPU time while interrupt-driven I/O spends 28 µs. Then switch to **Bulk 12-byte transfer** to see DMA cut CPU time from 108 µs down to 7 µs while also finishing first.
+</Note>
+
+## On real systems
+
+Modern kernels do not pick just one strategy blindly — they combine them dynamically:
+
+- **Hybrid polling & interrupts (Linux NAPI, since Linux 2.4.20 / 2.6)**: At low packet rates, a NIC (network interface card) raises interrupts. Under heavy load, Linux masks NIC interrupts and polls the ring buffer in batches through NAPI (New API) so interrupt storms cannot starve the CPU.
+- **NVMe `io_uring` `IORING_SETUP_IOPOLL` (since Linux 5.1)**: Because SSDs (solid-state drives) on NVMe (Non-Volatile Memory Express) complete a read in tens of microseconds (low-latency media such as Intel’s discontinued Optane in under 10 µs), interrupt entry/exit and waking the sleeping task become a noticeable share of each I/O, and polling the completion queue can win. High-performance storage stacks let dedicated threads poll completion queues directly.
+- **Scatter-gather DMA, IOMMU, and pinning** (IOMMU: I/O memory-management unit): Real descriptors point to lists of non-contiguous physical pages (scatter-gather) rather than one flat array. An IOMMU translates device I/O virtual addresses and isolates devices, while the kernel locks DMA buffer frames in memory (I/O interlock, see <LessonLink id="vm-considerations" />) until the driver unmaps and unpins them after `dma_isr()` wakes it up. See <LessonLink id="io-performance" /> for zero-copy and interrupt coalescing techniques.

@@ -1,0 +1,4 @@
+- Two CPUs, shared memory, one FIFO (first in, first out) store buffer each (TSO, total store order). Drains are separate, user-chosen steps; the verifier explores every order.
+- `mfence` can run only when the CPU’s own store buffer is empty.
+- Peterson’s loop ends in the critical section and then clears the flag, so both threads can finish.
+- Only x86-like behavior is simulated. Weaker models are described in the text.

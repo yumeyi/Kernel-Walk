@@ -1,0 +1,47 @@
+## 虛擬化作業系統
+
+虛擬機器（virtual machine）虛擬化的是*硬體*：每個客體（guest）都帶著自己的核心（<LessonLink id="vm-concepts" />）。**<Term id="container" />**（container）虛擬化的則是*作業系統*：許多隔離的使用者空間環境共用**同一個核心**。對核心而言，容器只是一個（或一群）行程，它對系統的視野與可用的資源受到了限制。這稱為作業系統層級的虛擬化，這些想法很老——請看探索器中的前輩們——但 Linux 容器在 2013 年之後才讓它變得無所不在。
+
+## 容器由什麼組成
+
+開啟「容器由什麼組成」。Linux 容器不是單一功能，而是由一組彼此獨立的核心機制組成的配方：
+
+| 機制 | 控制 | 回答的問題 |
+|---|---|---|
+| Namespace（命名空間：pid、mnt、net、uts、ipc、user、cgroup、time） | 行程能*看到*什麼 | 「我以為自己在哪台機器上？」 |
+| <Term id="cgroup" first /> | 能*用*多少 | 「多少 CPU、記憶體、I/O？」 |
+| 映像檔分層（聯集檔案系統） | 它的*檔案* | 「我的根檔案系統是什麼？」 |
+| Linux capabilities、seccomp、安全模組 | 能*做*什麼 | 見 <LessonLink id="sandboxing" /> |
+
+namespace 是用建立執行緒與行程時同樣的 `clone()`／`unshare()` 呼叫建立的（<LessonLink id="linux-clone" />）。cgroup 對群組而非單一行程施加資源限制與公平分配，很像排程那一章的排程器（scheduler）。**映像檔分層**是唯讀且共享的；最上面一層很薄的可寫層使用寫入時複製（與 <LessonLink id="copy-on-write" /> 以及 <LessonLink id="cow-log-structured-fs" /> 中寫入時複製檔案系統是同樣的想法）。
+
+選擇「『docker run』做了什麼」，看這些怎麼組裝起來：建立 namespace、建立 cgroup、`pivot_root` 進映像檔、丟掉特權、套用過濾器、`exec`。
+
+## 容器與虛擬機器
+
+開啟「容器與虛擬機器」。
+
+| | 虛擬機器 | 容器 |
+|---|---|---|
+| 虛擬化 | 硬體 | 作業系統（使用者空間） |
+| 核心 | 每個客體一個 | 與主機（host）共用 |
+| 啟動 | 數秒到數分鐘 | 毫秒 |
+| Overhead（額外負擔） | 每個客體的核心都要占記憶體 | 非常小 |
+| 隔離 | 強 | 較弱：共用核心 |
+| 裡面能跑不同的作業系統 | 可以 | 不行：同一個核心家族 |
+
+選擇取決於信任程度與彈性。容器很適合把應用程式與它的相依套件打包起來，並執行許多份；VM（virtual machine，虛擬機器）則適合需要另一種作業系統或強隔離的工作負載。許多系統把兩者結合：VM 裡面放容器，或每個容器各包在一台輕量 VM 裡。
+
+## 經驗法則
+
+- 容器預設並不是安全邊界；搭配 <LessonLink id="sandboxing" /> 的各層，並且對惡意程式碼再加上 VM，它才會成為安全邊界。
+- 容器的設計是可拋棄、可重現的：狀態放在 volume，不要放在可寫層。
+- PID（process ID，行程編號）namespace 中的第一個行程是 PID 1，必須回收孤兒行程（<LessonLink id="process-lifecycle" />）。
+
+<Note kind="tip" title="動手試試">
+使用「問題」頁籤：先看「到底是什麼讓一個行程變成容器？」，再看記憶體上限的問題，最後是多租戶的問題。它們從機制，走到資源控制，再到信任。
+</Note>
+
+## 實際系統
+
+Docker（2013）讓映像檔與倉庫普及；Open Container Initiative 把它們標準化，而 containerd、CRI-O 與 runc 這類執行環境則實作它們。Kubernetes 在叢集中排程容器。Windows 有自己的容器（行程隔離與 Hyper-V 隔離兩種）。AWS Firecracker 與 Kata Containers 這類輕量 VM，讓每個容器或函式各有自己的小型 VM，多花一些啟動時間與記憶體，換取硬體層級的隔離。
