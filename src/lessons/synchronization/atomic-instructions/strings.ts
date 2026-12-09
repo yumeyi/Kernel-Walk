@@ -8,10 +8,18 @@ export const strings = defineStrings({
       '{who} runs {fn}() on {var}: it read 0 and wrote 1 in one indivisible step, so {who} now holds the lock.',
     'n.lockSpin':
       '{who} runs {fn}() on {var}: the old value was 1, so the lock is taken and {who} spins. Nothing changes.',
+    'n.lockAcquireBool':
+      '{who} runs {fn}() on {var}: it read false and wrote true in one indivisible step, so {who} now holds the lock.',
+    'n.lockSpinBool':
+      '{who} runs {fn}() on {var}: the old value was true, so the lock is taken and {who} spins. Nothing changes.',
     'n.spinTurn':
       '{who} checks {var} = {v}, still waiting for ticket {mine}, and spins. Nothing changes.',
     'n.spinWhile': '{who} reads {var} = {v} and spins until it becomes 0. Nothing changes.',
     'n.store': '{who}: {var} = {v}.',
+    'n.storeEnterCs':
+      '{who} writes {var} = {v}: that was the last line of its entry section, so {who} is now in the critical section.',
+    'n.storeViolation':
+      '{who} writes {var} = {v} and so enters the critical section while {other} is already inside: mutual exclusion is violated!',
     'n.ticket': '{who} takes ticket {v} (fetch_and_add on {var}).',
     'n.turnPass': '{who} checks {var} = {v}: it can go ahead.',
     'n.add': '{who}: {var} is now {v}; the next ticket holder may enter.',
@@ -54,9 +62,16 @@ export const strings = defineStrings({
       '{who} 對 {var} 執行 {fn}()：在一個不可分割的步驟中讀到 0、寫入 1，所以 {who} 現在持有鎖。',
     'n.lockSpin':
       '{who} 對 {var} 執行 {fn}()：舊值是 1，表示鎖已被拿走，{who} 繼續自旋。狀態沒有改變。',
+    'n.lockAcquireBool':
+      '{who} 對 {var} 執行 {fn}()：在一個不可分割的步驟中讀到 false、寫入 true，所以 {who} 現在持有鎖。',
+    'n.lockSpinBool':
+      '{who} 對 {var} 執行 {fn}()：舊值是 true，表示鎖已被拿走，{who} 繼續自旋。狀態沒有改變。',
     'n.spinTurn': '{who} 檢查 {var} = {v}，還在等自己的票號 {mine}，繼續自旋。狀態沒有改變。',
     'n.spinWhile': '{who} 讀到 {var} = {v}，持續自旋直到它變成 0。狀態沒有改變。',
     'n.store': '{who}：{var} = {v}。',
+    'n.storeEnterCs': '{who} 寫入 {var} = {v}：這是進入區的最後一行，所以 {who} 現在進入了臨界區。',
+    'n.storeViolation':
+      '{who} 寫入 {var} = {v}，於是在 {other} 已經位於臨界區時也進入了臨界區：互斥被破壞了！',
     'n.ticket': '{who} 取得票號 {v}（對 {var} 做 fetch_and_add）。',
     'n.turnPass': '{who} 檢查 {var} = {v}：可以進行了。',
     'n.add': '{who}：{var} 現在是 {v}；下一個票號的持有者可以進入。',

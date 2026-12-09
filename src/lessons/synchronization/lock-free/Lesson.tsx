@@ -53,6 +53,7 @@ export default function LockFreeLesson() {
       stage={
         <div className="flex flex-col gap-3">
           <ScenarioTabs
+            ignoreActive
             label={t('mode.label')}
             value={mode}
             onChange={(m) => {

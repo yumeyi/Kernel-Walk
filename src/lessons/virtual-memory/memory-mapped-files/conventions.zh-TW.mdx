@@ -1,3 +1,6 @@
 - 磁碟上的單一檔案固定為 4 頁（最多 16 個操作）；實體記憶體（physical memory）共有 12 個 <Term id="frame" first />，足以同時容納全部 4 個檔案快取 page 加上最多 8 個私有副本 page，因此不會發生快取逐出。
 - 記憶體映射預設整檔映射（<Term id="virtual-page" first />*i* 固定映射檔案的第 *i* 頁）並以整頁為單位處理；為模擬核心追蹤 <Term id="dirty-page" first /> 的方式，<Term id="page" first /> 在 `msync()` 寫回清乾淨後會重新設回唯讀寫入保護，讓下一次寫入再次觸發錯誤以標記為 dirty page。
 - 模擬器的 `msync` 相當於 `msync(…, MS_SYNC)`：寫回所有 dirty 的快取 page 之後，才執行下一個操作。
+- 版本號代表一次寫入：同一個檔案 page 的每次寫入（寫進 page 快取或私有副本）都得到新的號碼，所以內容不同的兩份資料不會有相同的版本號。
+- 存取未映射的位址會收到 SIGSEGV。真實系統的預設動作會終止行程；模擬器讓腳本繼續，以便示範後續的操作。
+- 這裡的 `msync` 會把這個檔案所有 dirty 的快取 page 寫回，與由誰呼叫無關。真實的 `msync()` 必須指向映射內的位址，否則回傳 `ENOMEM`；`munmap()` 之後的 dirty page 由核心的背景寫回處理。

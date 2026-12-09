@@ -17,6 +17,8 @@ export const strings = defineStrings({
     'stage.ineligible': 'Ineligible (lag < 0)',
     'stage.waiting': 'not arrived (t={t})',
     'stage.nextTag': 'picked',
+    'stage.keptTag': 'mid-slice',
+    'stage.rbTitleKept': 'Runqueue at this tick — no pick: {task} is still inside its slice',
     'step.cfs':
       't = {t}: leftmost {task} ran 1 ms; vruntime {vr0} → {vr} (min_vruntime {vclk0} → {vclk}).',
     'step.cfsWake':
@@ -32,7 +34,11 @@ export const strings = defineStrings({
     'step.eevdfKeepWake':
       't = {t}: {woke} entered at V = {vclk0} but waits: {task} keeps the CPU until its slice ends ({used}/{slice} ms).',
     'step.eevdfWake':
-      't = {t}: {woke} entered at V = {vclk0}; eligible {task} won (vd = {vd}; V {vclk0} → {vclk}).',
+      't = {t}: {woke} entered at V = {vclk0}; eligible {task} won (vd = {vd}) and starts its {slice} ms slice (V {vclk0} → {vclk}).',
+    'step.eevdfWakeDone':
+      't = {t}: {woke} entered at V = {vclk0}; eligible {task} won (vd = {vd}) and runs its whole {slice} ms slice; new deadline vd = {nvd} (V {vclk0} → {vclk}).',
+    'step.eevdfKeepWakeDone':
+      't = {t}: {woke} entered at V = {vclk0}; meanwhile {task} finishes its {slice} ms slice; new deadline vd = {nvd}, so the next tick picks again.',
     'step.idle': 't = {t}: no runnable task yet (CPU idle).',
     'step.done': 'Completed {ticks} ms. Compare run ticks against nice-weight shares.',
     'in.tasks': 'Tasks',
@@ -69,6 +75,8 @@ export const strings = defineStrings({
     'stage.ineligible': '不合格（lag < 0）',
     'stage.waiting': '尚未到達（t={t}）',
     'stage.nextTag': '本次選中',
+    'stage.keptTag': '續用配額中',
+    'stage.rbTitleKept': '本 tick 的就緒佇列——不重新挑選：{task} 的配額還沒用完',
     'step.cfs':
       't = {t}：最左側 {task} 執行 1 ms；vruntime {vr0} → {vr}（min_vruntime {vclk0} → {vclk}）。',
     'step.cfsWake':
@@ -84,7 +92,11 @@ export const strings = defineStrings({
     'step.eevdfKeepWake':
       't = {t}：{woke} 以虛擬時鐘 V = {vclk0} 加入，但要等 {task} 用完配額（{used}/{slice} ms）。',
     'step.eevdfWake':
-      't = {t}：{woke} 以虛擬時鐘 V = {vclk0} 加入；合格任務 {task} 勝出（vd = {vd}；V {vclk0} → {vclk}）。',
+      't = {t}：{woke} 以虛擬時鐘 V = {vclk0} 加入；合格任務 {task} 勝出（vd = {vd}），開始執行它 {slice} ms 的配額（V {vclk0} → {vclk}）。',
+    'step.eevdfWakeDone':
+      't = {t}：{woke} 以虛擬時鐘 V = {vclk0} 加入；合格任務 {task} 勝出（vd = {vd}），一次跑完 {slice} ms 配額；新的截止時間 vd = {nvd}（V {vclk0} → {vclk}）。',
+    'step.eevdfKeepWakeDone':
+      't = {t}：{woke} 以虛擬時鐘 V = {vclk0} 加入；同時 {task} 用完 {slice} ms 配額，新的截止時間 vd = {nvd}，下一個 tick 重新挑選。',
     'step.idle': 't = {t}：目前尚無可執行任務（CPU 閒置）。',
     'step.done': '完成 {ticks} ms 模擬，比較實際取得時間與 nice 權重比例。',
     'in.tasks': '任務設定',

@@ -1,3 +1,6 @@
 - The single disk file holds 4 pages (up to 16 operations), backed by 12 physical frames (capacity for all 4 shared page-cache frames plus up to 8 private copy-on-write frames, so page eviction never occurs).
 - Mappings always span the entire file (`vpn i = file page i`) at whole-page granularity; after `msync()` cleans a dirty cache page, it re-marks the shared PTE (page-table entry) read-only so the next write raises a protection fault to re-dirty the page.
 - The simulator’s `msync` behaves like `msync(…, MS_SYNC)`: it writes every dirty cache page before the next operation runs.
+- A version number stands for one write: every write to a file page, to the page cache or to a private copy, gets a new number, so two different contents never share one.
+- An access to an unmapped address raises SIGSEGV. On a real system its default action terminates the process; the simulator lets the script go on so the later operations can still be shown.
+- `msync` here writes back every dirty cache page of the file, whoever calls it. A real `msync()` needs an address inside a mapping and fails with `ENOMEM` otherwise; after `munmap()` dirty pages are written back by the kernel’s background writeback.

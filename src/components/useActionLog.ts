@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Trace } from '@/engine/trace';
 import { useLessonParam } from './useLessonParam';
+import { presetSettings } from './usePresetSetting';
 import { usePlayer } from './usePlayer';
 
 interface PresetLike<A> {
@@ -32,6 +33,15 @@ interface Discarded<A> {
  * current settings are that preset's. A preset is then shown as active only while it fits, and
  * `detach()` (a setting changed) keeps `?preset=` in the URL as the action sequence in use, so a
  * reload or a shared link shows the same run. Without `fits`, `detach()` drops the preset.
+ *
+ * Lessons whose settings come from `usePresetSetting` pass their URL keys as `manualKeys`
+ * (Fix16 C1):
+ * - a hand-made run (an action, an undo, a load without a preset) pins those settings in the URL,
+ *   and restoring a preset's run that fits unpins them, so a reload shows the same settings;
+ * - such a URL without `preset` opens with an empty log, but only if one of those keys holds a
+ *   valid value (an invalid one is dropped, and the first preset loads);
+ * - a hand-edited `?preset=` whose settings do not fit the ones in the URL is dropped: the page
+ *   opens on the settings with an empty log (these lessons never write such a pair themselves).
  */
 export function useActionLog<A, S, K extends string, M extends string>(
   presets: readonly PresetLike<A>[],
@@ -50,8 +60,18 @@ export function useActionLog<A, S, K extends string, M extends string>(
   const [params] = useSearchParams();
   const ids = presets.map((p) => p.id);
   const [urlPreset, setUrlPreset] = useLessonParam('preset', presets[0]!.id, ids);
-  const [manualStart] = useState(
-    () => !params.has('preset') && manualKeys.some((k) => params.has(k)),
+  // Why the page opened with an empty log: a hand-made setting in the URL, or a preset that does
+  // not fit the settings there. See the doc comment above.
+  const [manualStart] = useState<'' | 'keys' | 'misfit'>(() =>
+    manualKeys.length === 0
+      ? ''
+      : !params.has('preset')
+        ? manualKeys.some((k) => params.has(k))
+          ? 'keys'
+          : ''
+        : fits && !fits(urlPreset)
+          ? 'misfit'
+          : '',
   );
   const [activePreset, setActivePreset] = useState(manualStart ? '' : urlPreset);
   const [epoch, setEpoch] = useState(0);
@@ -69,9 +89,25 @@ export function useActionLog<A, S, K extends string, M extends string>(
   // A full log can still branch from an earlier step (that drops the later ones).
   const canDispatch = !full || player.index < actions.length;
 
+  useLayoutEffect(() => {
+    if (manualStart === 'misfit') setUrlPreset(null);
+    // Every manual key in the URL was invalid (and has been dropped): open on the first preset.
+    const settings = presetSettings(manualKeys);
+    if (manualStart === 'keys' && settings.length > 0 && !settings.some((s) => s.fromUrl)) {
+      const first = presets[0]!;
+      setActivePreset(first.id);
+      setActions([...first.actions]);
+    }
+    // Mount only: this settles how the page opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pin = () => presetSettings(manualKeys).forEach((s) => s.pin());
+
   const manual = () => {
     setActivePreset('');
     setUrlPreset(null);
+    pin();
   };
 
   const edit = (next: A[]) => {
@@ -85,7 +121,7 @@ export function useActionLog<A, S, K extends string, M extends string>(
   /**
    * Replace the whole log and restart playback (preset, mode switch, counterexample …). With
    * `replay` (an example or counterexample loaded at step 0), `ActionLogNotice` says how many
-   * steps were loaded and offers to jump to the end, until the player gets there.
+   * actions were loaded and offers to jump to the end, until the player gets there.
    */
   const load = (
     next: readonly A[],
@@ -94,6 +130,7 @@ export function useActionLog<A, S, K extends string, M extends string>(
   ) => {
     setActivePreset(presetId ?? '');
     setUrlPreset(presetId);
+    if (presetId === null) pin();
     setDiscarded(null);
     setReplaySteps(replay && next.length > 0 ? next.length : null);
     setActions([...next]);
@@ -139,6 +176,9 @@ export function useActionLog<A, S, K extends string, M extends string>(
       setActions(discarded.actions);
       setActivePreset(discarded.preset);
       setUrlPreset(discarded.preset || null);
+      // Back on a preset's own run: its settings are implied again.
+      if (discarded.preset && (!fits || fits(discarded.preset)))
+        presetSettings(manualKeys).forEach((s) => s.unpin());
       setDiscarded(null);
       player.seek(discarded.index);
     },

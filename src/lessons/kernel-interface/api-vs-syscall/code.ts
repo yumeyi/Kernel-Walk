@@ -14,7 +14,7 @@ int main(void) {
                                          /* (allocating stdout's buffer also calls brk the first time) */
     fflush(stdout);                      /* terminal: already empty; file: write() the buffer */  //@flush
 
-    char *p = malloc(100);               /* small: served from the heap arena (brk the first time) */  //@malloc-small
+    char *p = malloc(100);               /* small: from the heap arena (printf already set it up) */  //@malloc-small
     char *big = malloc(1 << 20);         /* large: a separate mmap'ed region */  //@malloc-large
     if (!p || !big) return 1;
     free(big);                           /* munmap() for an mmap'ed block */  //@free-large

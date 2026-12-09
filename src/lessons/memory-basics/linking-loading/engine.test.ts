@@ -6,6 +6,15 @@ import { strings } from './strings';
 const last = (s: (typeof SCENARIOS)[number]) => simulate(s).at(-1)!.state;
 
 describe('linking and loading', () => {
+  // Fix16 L-U13-04: ld.so maps every DT_NEEDED library, then relocates (glibc dl_main)
+  it('the code maps the libraries before relocating the GOT, and the ldso step says so', () => {
+    const ldso = simulate('dynamic').find((s) => s.narration.key === 'dyn.ldso')!;
+    expect(ldso.marks).toEqual(expect.arrayContaining(['ldso', 'got-init']));
+    expect(code.code.indexOf('mmap(lib')).toBeLessThan(code.code.indexOf('relocate_got_entries'));
+    expect(strings.en['dyn.ldso']).toMatch(/relocations/);
+    expect(strings['zh-TW']['dyn.ldso']).toMatch(/重定位/);
+  });
+
   it('static linking puts one library copy into every program', () => {
     const s = last('static');
     expect(s.libCopies).toBe(2);

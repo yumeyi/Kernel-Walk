@@ -28,6 +28,36 @@ describe('PhaseRail views use the shared rail helpers', () => {
   }
 });
 
+// Fix16 L-U26-01: the rail lights `active`, and `jumpToPhase` seeks by `state.phase`. When the view
+// derives `active` differently (hiding the phase of a setup step), a jump that wraps around lands on
+// that setup step with nothing lit. Views pass `active={step.state.phase}`; a setup step gets
+// `phase: null` in the engine.
+const ACTIVE_OK: Record<string, string> = {
+  'processes/process-memory-layout/Lesson.tsx':
+    'rail, jump and active all use phaseOf(): usePhaseJump gets the derived phases',
+};
+const ACTIVE_PENDING: Record<string, string> = {};
+
+describe('PhaseRail lights the phase the jump seeks by', () => {
+  const rails = Object.entries(views)
+    .filter(([, src]) => src.includes('<PhaseRail'))
+    .map(([path, src]) => [path.slice(2), src] as const)
+    .filter(([path]) => !(path in ACTIVE_OK));
+  const check = (_: string, src: string) => {
+    const rail = src.slice(src.indexOf('<PhaseRail'));
+    const props = rail.slice(0, rail.indexOf('/>'));
+    expect(props).toMatch(/\bactive=\{step\.state\.phase\}/);
+  };
+  it.each(rails.filter(([p]) => !(p in ACTIVE_PENDING)))('%s', check);
+  // Still failing: once a lesson is fixed this fails too, and its pending entry must go.
+  it.fails.each(rails.filter(([p]) => p in ACTIVE_PENDING))('%s (pending)', check);
+  it('the lists name views that draw a rail', () => {
+    const names = rails.map(([p]) => p);
+    for (const p of Object.keys(ACTIVE_PENDING)) expect(names).toContain(p);
+    for (const p of Object.keys(ACTIVE_OK)) expect(views[`./${p}`] ?? '').toContain('<PhaseRail');
+  });
+});
+
 type PhaseTrace = { state: { phase: string | null } }[];
 
 describe('phase rails tick only phases left of the active one', () => {

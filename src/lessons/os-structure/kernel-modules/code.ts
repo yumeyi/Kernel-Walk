@@ -55,5 +55,6 @@ MODULE_DESCRIPTION("A minimal example");
 /* then copy the .ko sections into newly allocated kernel memory */                  //@load
 /* the in-kernel linker resolves _printk, __register_chrdev, ... against exported symbols */  //@link
 /* an unresolved symbol: free everything, fail with "Unknown symbol in module" */    //@load-fail
+/* kernel, in delete_module(): use count > 0 -> refuse; rmmod reports "is in use" */  //@busy
 /* kernel, in delete_module() after hello_exit(): free the memory, unlink the module */  //@free
 `);

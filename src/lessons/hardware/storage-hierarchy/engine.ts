@@ -12,8 +12,10 @@ export const LEVELS = [
   { id: 'dram', ns: 80 },
   { id: 'nvme', ns: 80_000 },
   { id: 'hdd', ns: 8_000_000 },
-  { id: 'lan', ns: 100_000 },
-  { id: 'wan', ns: 150_000_000 },
+  // Network round trips are not a storage level: they follow the storage levels as their own
+  // group (a data-center round trip is faster than a hard disk), so the ladder is ordered per group.
+  { id: 'lan', ns: 100_000, group: 'network' },
+  { id: 'wan', ns: 150_000_000, group: 'network' },
 ] as const;
 export type LevelId = (typeof LEVELS)[number]['id'];
 

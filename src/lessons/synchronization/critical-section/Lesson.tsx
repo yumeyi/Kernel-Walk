@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useI18n, useLessonStrings } from '@/i18n/I18nProvider';
 import { CodePanel } from '@/components/CodePanel';
 import { ScenarioTabs } from '@/components/ScenarioTabs';
 import { useLessonParam } from '@/components/useLessonParam';
+import { useSelectionParam } from '@/components/useSelectionParam';
 import { Workbench } from '@/components/Workbench';
 import { code } from './code';
 import { LoopDiagram } from './Diagram';
@@ -13,6 +13,7 @@ import {
   CASES,
   REQUIREMENT_IDS,
   REQUIREMENTS,
+  SECTION_IDS,
   SECTIONS,
   VIEWS,
   type AttemptId,
@@ -28,9 +29,20 @@ export default function CriticalSectionLesson() {
   const { t: tg, tl } = useI18n();
   const t = useLessonStrings(strings);
   const [view, setView] = useLessonParam<View>('view', 'structure', VIEWS);
-  const [section, setSection] = useState<SectionId | null>('critical');
-  const [req, setReq] = useState<RequirementId | AttemptId | null>('mutex');
-  const [kase, setKase] = useState<CaseId | null>('smp');
+  // Each view keeps its own choice in the URL (L-U09-01): the loop's box is `?sel=`, the
+  // requirement or attempt `?req=`, the interrupt case `?case=`. Nothing chosen is an empty value,
+  // so a reload does not bring the default back.
+  const [section, setSection] = useSelectionParam<SectionId>(SECTION_IDS, 'critical');
+  const [reqRaw, setReqRaw] = useLessonParam<RequirementId | AttemptId | ''>('req', 'mutex', [
+    ...REQUIREMENT_IDS,
+    ...ATTEMPT_IDS,
+    '',
+  ]);
+  const [kaseRaw, setKaseRaw] = useLessonParam<CaseId | ''>('case', 'smp', [...CASE_IDS, '']);
+  const req = reqRaw === '' ? null : reqRaw;
+  const kase = kaseRaw === '' ? null : kaseRaw;
+  const toggleReq = (id: RequirementId | AttemptId) => setReqRaw(req === id ? '' : id);
+  const toggleKase = (id: CaseId) => setKaseRaw(kase === id ? '' : id);
 
   const stage = (
     <div className="flex flex-col gap-3">
@@ -74,7 +86,7 @@ export default function CriticalSectionLesson() {
                 type="button"
                 aria-pressed={req === id}
                 className={`btn justify-start text-left ${req === id ? 'border-accent bg-accent/10 text-accent' : ''}`}
-                onClick={() => setReq((r) => (r === id ? null : id))}
+                onClick={() => toggleReq(id)}
               >
                 {tl(REQUIREMENTS[id].name)}
               </button>
@@ -106,7 +118,7 @@ export default function CriticalSectionLesson() {
                           type="button"
                           aria-pressed={on}
                           className="rounded px-1 text-left underline-offset-2 hover:underline"
-                          onClick={() => setReq((r) => (r === id ? null : id))}
+                          onClick={() => toggleReq(id)}
                         >
                           {tl(a.name)}
                         </button>
@@ -168,7 +180,7 @@ export default function CriticalSectionLesson() {
                 type="button"
                 aria-pressed={kase === id}
                 className={`btn justify-between text-left ${kase === id ? 'border-accent bg-accent/10 text-accent' : ''}`}
-                onClick={() => setKase((k) => (k === id ? null : id))}
+                onClick={() => toggleKase(id)}
               >
                 <span>{tl(CASES[id].title)}</span>
                 <span
@@ -205,8 +217,8 @@ export default function CriticalSectionLesson() {
           onClick={() => {
             setView(p.view);
             if (p.view === 'structure') setSection(p.select as SectionId);
-            if (p.view === 'requirements') setReq(p.select as RequirementId | AttemptId);
-            if (p.view === 'interrupts') setKase(p.select as CaseId);
+            if (p.view === 'requirements') setReqRaw(p.select as RequirementId | AttemptId);
+            if (p.view === 'interrupts') setKaseRaw(p.select as CaseId);
           }}
         >
           {tl(p.question)}

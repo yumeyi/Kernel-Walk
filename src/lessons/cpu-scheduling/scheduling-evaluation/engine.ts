@@ -77,7 +77,8 @@ export function computeQueueing(raw: QueueingInput): QueueingResult {
   const lQueue = stable ? lambda * wQueue : Infinity;
 
   const curve: [number, number][] = [];
-  const lo = Math.max(0.05, 0.05 * mu);
+  // start at λ when it is below the usual start, so the marker sits on the curve (L-U08-09)
+  const lo = Math.min(Math.max(0.05, 0.05 * mu), lambda);
   const hi = stable ? Math.max(0.95 * mu, Math.min(lambda, 0.995 * mu)) : 0.95 * mu;
   const steps = 32;
   for (let i = 0; i <= steps; i++) {

@@ -9,7 +9,7 @@ import { usePageMeta } from './usePageMeta';
 import { loadProgress } from './progress';
 
 export function LearningPathPage() {
-  const { t, tl, locale } = useI18n();
+  const { t, tl, locale, withColon, joinList } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTarget = searchParams.get('target') ?? '';
   const target = lessonById(rawTarget)?.meta.id ?? '';
@@ -81,7 +81,8 @@ export function LearningPathPage() {
             </div>
             {s.prerequisites.length > 0 && (
               <p className="mt-1 text-xs text-muted">
-                {t('lesson.prerequisites')}: {s.prerequisites.map(numberOf).join(', ')}
+                {withColon(t('lesson.prerequisites'))}
+                {joinList(s.prerequisites.map(numberOf))}
               </p>
             )}
           </li>

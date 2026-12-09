@@ -1,3 +1,4 @@
+import { useI18n } from '@/i18n/I18nProvider';
 import { procFill, procInk } from '@/components/procColor';
 import { Metric, MetricGrid } from '@/components/Metric';
 import { ORDERS, TOTAL_KB, blockKb, buddyMetrics, type BuddyState } from './buddy';
@@ -7,7 +8,9 @@ import type { StringKey } from './strings';
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
 
 export function BuddyStage({ state, t, ids }: { state: BuddyState; t: T; ids: string[] }) {
+  const { joinList, withColon } = useI18n();
   const m = buddyMetrics(state);
+  const inUse = state.segments.filter((x) => x.used);
   const pct = (kb: number) => `${(kb / TOTAL_KB) * 100}%`;
   return (
     <div className="flex flex-col gap-3" role="group" aria-label={t('diagram.buddy')}>
@@ -33,11 +36,14 @@ export function BuddyStage({ state, t, ids }: { state: BuddyState; t: T; ids: st
                   ...(s.used ? { background: procFill(idx), color: procInk(idx) } : {}),
                 }}
               >
-                {size >= 16 && (
+                {size >= 16 ? (
                   <>
                     <span className="font-semibold">{label}</span>
                     <span className="font-mono">{size}</span>
                   </>
+                ) : (
+                  // a small block keeps its id where it fits (Fix16 L-U16-07)
+                  s.used && <span className="max-w-full truncate font-semibold">{label}</span>
                 )}
               </div>
             );
@@ -47,6 +53,17 @@ export function BuddyStage({ state, t, ids }: { state: BuddyState; t: T; ids: st
           <span>0</span>
           <span>{TOTAL_KB} KB</span>
         </div>
+        {/* every block in words too: small ones are too narrow for text, and touch has no hover */}
+        {inUse.length > 0 && (
+          <p className="m-0 mt-1 text-xs text-muted">
+            {withColon(t('buddy.inUse'))}
+            {joinList(
+              inUse.map((x) =>
+                t('buddy.inUseItem', { id: x.id!, size: blockKb(x.order), addr: x.addr }),
+              ),
+            )}
+          </p>
+        )}
       </div>
       <div>
         <p className="label mb-1">{t('buddy.freeLists')}</p>

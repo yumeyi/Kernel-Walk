@@ -133,8 +133,8 @@ describe('distributed mutual exclusion and election', () => {
   it('the defer and take-over branch lines light up', () => {
     const ra = simulate({ algo: 'ricart', n: 5 }).find((s) => s.narration.key === 'ra.reply')!;
     expect(ra.marks).toContain('ra-defer');
-    const bully = simulate({ algo: 'bully', n: 5 }).filter(
-      (s) => s.narration.key === 'bully.election',
+    const bully = simulate({ algo: 'bully', n: 5 }).filter((s) =>
+      s.narration.key.startsWith('bully.election'),
     );
     expect(bully.length).toBeGreaterThan(0);
     for (const s of bully) expect(s.marks).toContain('b-takeover');
@@ -147,9 +147,28 @@ describe('distributed mutual exclusion and election', () => {
       const t = simulate({ algo: 'bully', n });
       for (const s of t)
         expect(s.state.status.filter((x) => x === 'electing').length).toBeLessThanOrEqual(1);
-      const p2 = t.find((s) => s.narration.key === 'bully.election' && s.narration.params?.p === 3);
+      const p2 = t.find(
+        (s) => s.narration.key.startsWith('bully.election') && s.narration.params?.p === 3,
+      );
       if (p2) expect(p2.state.status[1]).toBe('yielded');
       expect(t.at(-1)!.state.status).not.toContain('yielded');
     }
+  });
+});
+
+// Fix16 L-U27-03: one live higher process answers OK: the sentence says one, not "the live ones … each of them"
+describe('bully election with a single OK', () => {
+  it('uses bully.electionOne, without plural pronouns', () => {
+    const t = simulate({ algo: 'bully', n: 4 });
+    expect(t[1]!.narration.key).toBe('bully.electionOne');
+    expect(t[1]!.narration.params?.ok).toEqual(['P3']);
+    expect(strings['zh-TW']['bully.electionOne']).not.toMatch(/它們/);
+    expect(strings.en['bully.electionOne']).not.toMatch(/\b(them|ones)\b/);
+    for (const n of [3, 4, 5, 6])
+      for (const s of simulate({ algo: 'bully', n }))
+        if (s.narration.key.startsWith('bully.election'))
+          expect(s.narration.key === 'bully.electionOne').toBe(
+            (s.narration.params?.ok as string[]).length === 1,
+          );
   });
 });

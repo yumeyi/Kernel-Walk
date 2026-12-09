@@ -98,19 +98,23 @@ export function simulate(raw: Input): Trace<State, StringKey> {
     steps.push({ state: s, narration: { key, params }, marks });
   };
 
-  /** Insert at MRU; evict the LRU slot if full. Returns the evicted slot and whether a dirty write-back happened. */
+  /**
+   * Insert at MRU; evict the LRU slot if full, skipping blocks in `keep` (read-ahead never evicts
+   * its own window, Fix16 M-U23-01). Returns the evicted slot and whether a dirty write-back happened.
+   */
   const insert = (
     cache: Slot[],
     slot: Slot,
-  ): { cache: Slot[]; writes: number; victim: number | null } => {
+    keep: (block: number) => boolean = () => false,
+  ): { cache: Slot[]; writes: number; victim: Slot | null } => {
     let next = cache.filter((x) => x.block !== slot.block);
     let writes = 0;
-    let victim: number | null = null;
+    let victim: Slot | null = null;
     if (next.length >= o.cache) {
-      const v = next[0]!;
-      victim = v.block;
+      const v = next.find((x) => !keep(x.block)) ?? next[0]!;
+      victim = v;
       if (v.dirty) writes++;
-      next = next.slice(1);
+      next = next.filter((x) => x !== v);
     }
     return { cache: [...next, slot], writes, victim };
   };
@@ -160,10 +164,17 @@ export function simulate(raw: Input): Trace<State, StringKey> {
         time += COST.disk + (r.writes > 0 ? COST.disk : 0);
         s = { ...s, misses: s.misses + 1 };
         push(
-          r.victim === null ? 'step.miss' : r.writes > 0 ? 'step.missEvictDirty' : 'step.missEvict',
+          r.victim === null
+            ? 'step.miss'
+            : r.writes > 0
+              ? 'step.missEvictDirty'
+              : // a prefetched block never read: that read-ahead was wasted (Fix16 S-U23-V-01)
+                r.victim.pre
+                ? 'step.missEvictPrefetched'
+                : 'step.missEvict',
           ['read'],
           { ...base, cache, time, diskReads, diskWrites },
-          { block: a.block, victim: r.victim ?? -1 },
+          { block: a.block, victim: r.victim?.block ?? -1 },
         );
       }
       // On a hit, too, the consumed block goes before read-ahead takes slots, so the prefetch does
@@ -177,19 +188,17 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       }
       if (o.readAhead > 0 && sequential) {
         const fetched: number[] = [];
-        // prefetched blocks share the one LRU list: a window too big for the cache evicts blocks,
-        // even earlier prefetched ones not read yet (read-ahead thrashing); name them all
+        // prefetched blocks share the one LRU list, so read-ahead may evict other blocks; name them
         const evicted: number[] = [];
-        const unused: number[] = [];
-        for (let k = 1; k <= Math.min(o.readAhead, o.cache - 1); k++) {
+        const window = Math.min(o.readAhead, o.cache - 1);
+        // the block just read and the window ahead of it stay: a window that fits the cache
+        // never evicts a block it is about to prefetch, only other blocks (M-U23-01)
+        const keep = (b: number) => b >= a.block && b <= a.block + window;
+        for (let k = 1; k <= window; k++) {
           if (a.block + k > lastBlock.get(file)!) break;
           if (cache.some((x) => x.block === a.block + k)) continue;
-          const v = cache[0];
-          const r = insert(cache, { block: a.block + k, dirty: false, pre: true });
-          if (r.victim !== null) {
-            evicted.push(r.victim);
-            if (v?.pre) unused.push(r.victim);
-          }
+          const r = insert(cache, { block: a.block + k, dirty: false, pre: true }, keep);
+          if (r.victim !== null) evicted.push(r.victim.block);
           cache = r.cache;
           diskWrites += r.writes;
           diskReads += 1;
@@ -197,11 +206,7 @@ export function simulate(raw: Input): Trace<State, StringKey> {
         }
         if (fetched.length) {
           push(
-            unused.length
-              ? 'step.readaheadThrash'
-              : evicted.length
-                ? 'step.readaheadEvict'
-                : 'step.readahead',
+            evicted.length ? 'step.readaheadEvict' : 'step.readahead',
             ['readahead'],
             { ...base, cache, diskReads, diskWrites },
             {
@@ -209,7 +214,6 @@ export function simulate(raw: Input): Trace<State, StringKey> {
               n: fetched.length,
               list: fetched,
               evicted,
-              unused,
             },
           );
         }
@@ -241,7 +245,7 @@ export function simulate(raw: Input): Trace<State, StringKey> {
           diskWrites: s.diskWrites + r.writes,
           time: s.time + COST.hit + stall,
         },
-        { block: a.block, victim: r.victim ?? -1 },
+        { block: a.block, victim: r.victim?.block ?? -1 },
       );
     }
   });

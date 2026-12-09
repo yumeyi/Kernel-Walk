@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useI18n, useLessonStrings } from '@/i18n/I18nProvider';
 import { CodePanel } from '@/components/CodePanel';
 import { InlineCode } from '@/components/InlineCode';
@@ -18,6 +19,14 @@ export default function FsStructuresLesson() {
   const [selected, setSelected] = useSelectionParam();
   const items = ITEMS.filter((i) => i.tab === tab);
   const item = items.find((i) => i.id === selected) ?? null;
+  // only a box of the view on screen is selected (Fix16 C2, L-U22-04)
+  const sel = item?.id ?? null;
+  // An id from a stale link or another view selects nothing: drop it from the URL too. A tour
+  // button sets the view and the selection in one navigation, so it is not caught here.
+  const stale = selected !== null && item === null;
+  useEffect(() => {
+    if (stale) setSelected(null);
+  }, [stale, setSelected]);
 
   const stage = (
     <div className="flex flex-col gap-3">
@@ -33,8 +42,8 @@ export default function FsStructuresLesson() {
       <div className="overflow-x-auto">
         <RowDiagram
           label={t('diagram.label')}
-          selected={selected}
-          onSelect={(id) => setSelected((s) => (s === id ? null : id))}
+          selected={sel}
+          onSelect={(id) => setSelected(sel === id ? null : id)}
           items={items.map((i) => ({ id: i.id, label: tl(i.name), sub: tl(i.sub), tone: i.tone }))}
         />
       </div>
@@ -69,7 +78,7 @@ export default function FsStructuresLesson() {
     <div className="flex flex-col gap-2">
       <p className="m-0 text-xs text-muted">{t('tour.intro')}</p>
       {PRESETS.map((p) => {
-        const active = tab === p.tab && selected === p.select;
+        const active = tab === p.tab && sel === p.select;
         return (
           <button
             key={p.id}
@@ -95,9 +104,7 @@ export default function FsStructuresLesson() {
         {
           id: 'code',
           label: tg('panel.code'),
-          content: (
-            <CodePanel code={code} active={selected ? [selected] : []} title="fsstructs.c" />
-          ),
+          content: <CodePanel code={code} active={sel ? [sel] : []} title="fsstructs.c" />,
         },
         { id: 'tour', label: t('panel.tour'), content: tour },
       ]}

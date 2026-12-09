@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useI18n, useLessonStrings } from '@/i18n/I18nProvider';
 import { CodePanel } from '@/components/CodePanel';
 import { InlineCode } from '@/components/InlineCode';
@@ -47,6 +47,18 @@ export default function LinuxCloneLesson() {
     () => PRESETS.find((p) => CLONE_FLAGS.every((k) => p.flags[k] === flags[k]))?.id ?? '',
   );
   const [selected, setSelected] = useSelectionParam(Object.keys(STRUCT_META) as StructId[]);
+  // ?flags= wins over ?preset= when both are given: the URL then names only what is shown,
+  // by the same rule as a flag toggle (L-U05-08).
+  useEffect(() => {
+    if (!urlFlags) return;
+    const matched = PRESETS.find((p) => CLONE_FLAGS.every((k) => p.flags[k] === flags[k]));
+    if (matched) {
+      setUrlPreset(matched.id);
+      setUrlFlags(null);
+    } else setUrlPreset(null);
+    // once, on mount: later changes go through updateFlags
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const evaluation = evaluateClone(flags);
   const marks = activeMarks(flags, selected);

@@ -237,3 +237,27 @@ describe('thrashing start narration (L-virtual-memory-04)', () => {
     expect(translate(strings['zh-TW'], n.key, n.params)).toMatch(/一開始有 1 個 frame/);
   });
 });
+
+describe('Fix16 thrashing narration', () => {
+  it('M-U15-01: the none case states the peak without calling 81% low', () => {
+    const c = curvePoints({ memory: 20, wss: 21, blockedPct: 10 });
+    expect(curveCase(c)).toBe('none');
+    for (const loc of ['en', 'zh-TW'] as const) {
+      expect(strings[loc]['curve.peakInfoNone']).not.toMatch(/low|很低|thrash/);
+      expect(strings[loc]['curve.peakInfoNone']).toContain('{u}');
+      expect(strings[loc]['curve.peakInfo']).not.toMatch(/lowers it|只會下降/);
+    }
+  });
+
+  it('L-U15-02: growing while free frames remain says these are start-up faults', () => {
+    const t = simulatePff({
+      refs: [1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 1, 1, 1, 1, 1, 1, 1, 1],
+      lowerPct: 20,
+      upperPct: 60,
+      initialFrames: 8,
+    });
+    const grow = t.find((s) => s.state.action === 'grow')!;
+    expect(grow.narration.key).toBe('pff.growFaultSpare');
+    expect(strings.en['pff.growFaultSpare']).toMatch(/start-up faults/);
+  });
+});

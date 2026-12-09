@@ -4,6 +4,45 @@ import { LIMITS, metrics, simulate } from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 
+describe('Fix16 M-U07-04: hard affinity blocks only a steal that pull would make', () => {
+  it('no “hard affinity prevents stealing” once nothing is left to steal', () => {
+    const at = (id: string, t: number) => {
+      const p = PRESETS.find((x) => x.id === id)!.input;
+      const trace = simulate({ ...p, mode: 'per-core', affinity: 'hard' });
+      return trace.find((s) => s.state.time === t)!;
+    };
+    for (const [id, t] of [
+      ['mqms-hard', 14],
+      ['sqms-bounce', 10],
+      ['mqms-pull', 14],
+      ['big-little', 16],
+    ] as const) {
+      const s = at(id, t);
+      expect(s.narration.key, `${id} t=${t}`).not.toBe('step.hardBlocked');
+      expect(s.marks, `${id} t=${t}`).not.toContain('percore-hard');
+    }
+    for (let t = 2; t <= 13; t++) expect(at('mqms-hard', t).narration.key).toBe('step.hardBlocked');
+  });
+
+  it('a hard-blocked step shows an idle core next to waiting work, the same moment soft + pull steals', () => {
+    for (const p of PRESETS) {
+      const hard = simulate({ ...p.input, mode: 'per-core', affinity: 'hard', balance: 'pull' });
+      const soft = simulate({ ...p.input, mode: 'per-core', affinity: 'soft', balance: 'pull' });
+      // until the first steal the two runs are the same
+      const firstPull = soft.findIndex((s) => s.marks?.includes('percore-pull'));
+      const firstHard = hard.findIndex((s) => s.narration.key === 'step.hardBlocked');
+      expect(firstHard, p.id).toBe(firstPull);
+      for (const s of hard)
+        if (s.narration.key === 'step.hardBlocked') {
+          const { coreRunning: r, coreQueues: q } = s.state;
+          const idle = r.findIndex((x) => x === null);
+          expect(idle, `${p.id} t=${s.state.time}`).toBeGreaterThanOrEqual(0);
+          expect(q[1 - idle]!.length, `${p.id} t=${s.state.time}`).toBeGreaterThan(0);
+        }
+    }
+  });
+});
+
 describe('multiprocessor-scheduling engine', () => {
   it('reduces makespan with pull balancing under soft affinity compared to hard affinity', () => {
     const pullPreset = PRESETS.find((p) => p.id === 'mqms-pull')!;

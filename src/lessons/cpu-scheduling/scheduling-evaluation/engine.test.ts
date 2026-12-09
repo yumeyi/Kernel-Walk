@@ -61,4 +61,16 @@ describe('scheduling-evaluation engine', () => {
     expect(niceTicks(10, 5)).toEqual([0, 2, 4, 6, 8, 10]);
     expect(niceTicks(1.15, 5, true)).toEqual([0, 0.5, 1, 1.5]);
   });
+
+  it('Fix16 L-U08-09: the curve starts at or before λ, so the marker is on it', () => {
+    for (const [lambda, mu] of [
+      [0.5, 25],
+      [0.5, 10],
+      [6.25, 10],
+      [20, 25],
+    ] as const) {
+      const r = computeQueueing({ lambda, mu, waitSec: 1 });
+      expect(r.curve[0]![0], `${lambda}/${mu}`).toBeLessThanOrEqual(lambda);
+    }
+  });
 });

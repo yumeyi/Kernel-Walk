@@ -11,8 +11,10 @@ import { useLessonParam } from '@/components/useLessonParam';
 import { Workbench } from '@/components/Workbench';
 import {
   LIMITS,
+  CHART_KB,
   compute,
   curve,
+  formatEfficiency,
   normalize,
   sizeForEfficiency,
   type HddInput,
@@ -70,7 +72,7 @@ export default function HddLesson() {
         <Metric label={t('out.access')} value={ms(r.accessMs)} />
         <Metric label={t('out.throughput')} value={mb(r.throughputMBs)} />
         <Metric label={t('out.iops')} value={f(r.iops, r.iops < 100 ? 1 : 0)} />
-        <Metric label={t('out.eff')} value={`${f(r.efficiency * 100, 1)}%`} />
+        <Metric label={t('out.eff')} value={formatEfficiency(r.efficiency, locale)} />
       </MetricGrid>
       <FormulaView
         caption={t('formula.access')}
@@ -111,10 +113,10 @@ export default function HddLesson() {
           title={t('chart.title')}
           series={[{ label: t('out.throughput'), points }]}
           x={{
-            domain: [1, 102_400],
+            domain: [CHART_KB[0], CHART_KB[1]],
             log: true,
             label: t('chart.x'),
-            ticks: [1, 4, 64, 1024, 16384, 102400],
+            ticks: [1, 32, 1024, 32768, 1_048_576],
             format: (v) => fmtSize(v, locale),
           }}
           y={{
@@ -126,7 +128,7 @@ export default function HddLesson() {
           }}
           refLines={[{ y: input.mbps, label: `${t('chart.media')} ${f(input.mbps, 0)} MB/s` }]}
           marker={{
-            x: Math.max(1, Math.min(102_400, input.sizeKb)),
+            x: Math.max(CHART_KB[0], Math.min(CHART_KB[1], input.sizeKb)),
             y: Math.min(400, Math.max(0.01, r.throughputMBs)),
             label: t('chart.you'),
           }}

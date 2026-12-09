@@ -35,4 +35,28 @@ describe('shared-memory lesson text', () => {
     expect(conv_zh).toContain('「加共享計數器」設計');
     expect(conv_zh).not.toContain('count 模式');
   });
+  it('Fix16 L-U04-09: both conventions state SPSC, FIFO, one completed step per action, no races or spinning', () => {
+    for (const [c, words] of [
+      [
+        conv_en,
+        [
+          'single-producer, single-consumer',
+          'first-in, first-out',
+          'spin-waiting',
+          'to tell full from empty',
+        ],
+      ],
+      [
+        conv_zh,
+        [
+          '單一生產者、單一消費者',
+          '先進先出',
+          '自旋等待',
+          '區分「滿」與「空」',
+          '一次完成的 produce 或 consume',
+        ],
+      ],
+    ] as const)
+      for (const w of words) expect(c).toContain(w);
+  });
 });

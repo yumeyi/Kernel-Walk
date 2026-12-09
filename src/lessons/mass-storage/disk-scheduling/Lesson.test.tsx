@@ -60,3 +60,16 @@ describe('disk-scheduling units', () => {
     expect(document.body.textContent).toContain(note);
   });
 });
+
+// Fix16 S-U17-07: the sweep after C-SCAN/C-LOOK's return jump keeps its direction
+describe('disk-scheduling event markers', () => {
+  it('no direction-change marker right after a circular return jump', () => {
+    for (const algo of ['cscan', 'clook']) {
+      renderLesson(Lesson, { search: `?preset=textbook&algo=${algo}` });
+      const titles = [...document.querySelectorAll('[title]')].map((e) => e.getAttribute('title'));
+      expect(titles).not.toContain('199 → 176');
+      expect(titles).not.toContain('176 → 151');
+      cleanup();
+    }
+  });
+});

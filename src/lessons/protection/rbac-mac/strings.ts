@@ -88,17 +88,17 @@ export const strings = defineStrings({
     'mls.cmp.equal': 'Compare the levels: subject and object are both at {subj}.',
     'mls.cmp.below': 'Compare the levels: the subject ({subj}) is below the object ({obj}).',
     'mls.rule.blp.read.allow':
-      'No read up: a subject may read only objects at or below its own level. {obj} is not above {subj}, so reading is allowed.',
+      'No read up: a subject may read only objects at or below its own level. The object ({obj}) is not above the subject ({subj}), so reading is allowed.',
     'mls.rule.blp.read.deny':
       'No read up: {obj} is above the subject’s clearance ({subj}), so reading is denied.',
     'mls.rule.blp.write.allow':
-      'No write down: a subject may write only to objects at or above its own level. {obj} is not below {subj}, so writing is allowed.',
+      'No write down: a subject may write only to objects at or above its own level. The object ({obj}) is not below the subject ({subj}), so writing is allowed.',
     'mls.rule.blp.write.deny': 'No write down: {obj} is below {subj}, so writing is denied.',
     'mls.rule.biba.read.allow':
-      'No read down: a subject may read only objects at or above its own integrity level. {obj} is not below {subj}, so reading is allowed.',
+      'No read down: a subject may read only objects at or above its own integrity level. The object ({obj}) is not below the subject ({subj}), so reading is allowed.',
     'mls.rule.biba.read.deny': 'No read down: {obj} is below {subj}, so reading is denied.',
     'mls.rule.biba.write.allow':
-      'No write up: a subject may write only to objects at or below its own integrity level. {obj} is not above {subj}, so writing is allowed.',
+      'No write up: a subject may write only to objects at or below its own integrity level. The object ({obj}) is not above the subject ({subj}), so writing is allowed.',
     'mls.rule.biba.write.deny': 'No write up: {obj} is above {subj}, so writing is denied.',
     'mls.final.allow.blp':
       'Result: ALLOWED. Information moves only to an equal or higher level, so nothing can reach a level below the one it came from.',
@@ -109,7 +109,7 @@ export const strings = defineStrings({
     'mls.final.deny.blp.read':
       'Result: DENIED. Reading up would show {obj} data to a subject cleared only for {subj}. Neither the owner nor root can override a mandatory rule.',
     'mls.final.deny.blp.write':
-      'Result: DENIED. Writing down would let {subj} information leak into a {obj} object — for example through a Trojan horse running with the subject’s clearance. Neither the owner nor root can override it.',
+      'Result: DENIED. Writing down would let {subj} information leak into an object classified {obj} — for example through a Trojan horse running with the subject’s clearance. Neither the owner nor root can override it.',
     'mls.final.deny.biba.read':
       'Result: DENIED. Reading down would let less trustworthy {obj} data influence a {subj} subject. Neither the owner nor root can override it.',
     'mls.final.deny.biba.write':
@@ -117,24 +117,24 @@ export const strings = defineStrings({
   },
   'zh-TW': {
     'step.init':
-      '一個行程（uid {uid}、domain {domain}）想對型別為 {type} 的檔案做 {perm} 操作。三道獨立的檢查會審視這個要求；全部都必須說「可以」。',
+      '一個行程（uid {uid}、domain {domain}）想對型別為 {type} 的檔案做{perm}操作。三道獨立的檢查會審視這個要求；全部都必須說「可以」。',
     'step.dacRoot':
-      'DAC：行程以 uid 0 執行。root 會繞過權限位元（透過 root 行程帶有的 Linux capabilities），所以 DAC 允許 {perm}。',
+      'DAC：行程以 uid 0 執行。root 會繞過權限位元（透過 root 行程帶有的 Linux capabilities），所以 DAC 允許{perm}。',
     'step.dacOwner':
-      'DAC：uid {uid} 是檔案擁有者（模式 {mode}），擁有者位元包含 {perm}，所以 DAC 允許。',
+      'DAC：uid {uid} 是檔案擁有者（模式 {mode}），擁有者位元包含{perm}，所以 DAC 允許。',
     'step.dacOther':
-      'DAC：uid {uid} 不是擁有者（擁有者是 uid {owner}）；模式 {mode} 的「其他人」位元包含 {perm}，所以 DAC 允許。',
+      'DAC：uid {uid} 不是擁有者（擁有者是 uid {owner}）；模式 {mode} 的「其他人」位元包含{perm}，所以 DAC 允許。',
     'step.dacDeny':
-      'DAC：uid {uid}、模式 {mode}（擁有者 uid {owner}），權限位元不包含 {perm}。DAC 拒絕。',
+      'DAC：uid {uid}、模式 {mode}（擁有者 uid {owner}），權限位元不包含{perm}。DAC 拒絕。',
     'step.rbacOk':
       'RBAC：使用者 {user} 可以進入角色 {role}，且角色 {role} 可以在 domain {domain} 中執行。這個角色指派有效。',
     'step.rbacRole':
       'RBAC：使用者 {user} 未被授權使用角色 {role}。使用者只能擔任被指派的角色，所以這個組合被拒絕。',
     'step.rbacDomain': 'RBAC：角色 {role} 不允許在 domain {domain} 中執行，所以這個組合被拒絕。',
     'step.teAllow':
-      '型別強制：政策中有「allow {domain} {type}:file {rule}」，所以這個 domain 可以對該型別的檔案做 {perm} 操作。',
+      '型別強制：政策中有「allow {domain} {type}:file {rule}」，所以這個 domain 可以對該型別的檔案做{perm}操作。',
     'step.teDeny':
-      '型別強制：沒有任何規則允許 {domain} 對 {type} 做 {perm} 操作。沒有明確允許的一律拒絕——不管行程是以誰的身分執行。',
+      '型別強制：沒有任何規則允許 {domain} 對 {type} 做{perm}操作。沒有明確允許的一律拒絕——不管行程是以誰的身分執行。',
     'step.finalAllow': '結果：允許。DAC、RBAC 與型別強制都說可以。',
     'step.finalDeny':
       '結果：被 {by} 拒絕。只要一個「不行」就夠了，因為各層是疊加的——每一層都只能拿走存取權利。',

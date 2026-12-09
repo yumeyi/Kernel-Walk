@@ -371,6 +371,16 @@ export function simulate(raw: RaidInput): Trace<RaidState, StringKey> {
       if (solveStripe(level, n, st, stripeVals(st)) === null) return true;
     return false;
   };
+  /**
+   * Whether one block can no longer be written safely (Fix16 M-U17-01). RAID 0 and the mirrors
+   * look at the block's own disk(s), as reads do: a failed RAID 10 pair does not stop writes to
+   * the others. Parity levels need the whole stripe to stay consistent, so a stripe that cannot be
+   * solved refuses even a write to a healthy disk.
+   */
+  const blockLost = (stripe: number, homes: number[]) =>
+    level === 'raid0' || level === 'raid1' || level === 'raid10'
+      ? !homes.some(alive)
+      : solveStripe(level, n, stripe, stripeVals(stripe)) === null;
 
   push({}, 'step.start', { level, n, stripes: STRIPES, blocks: totalBlocks(level, n) }, []);
 
@@ -428,6 +438,8 @@ export function simulate(raw: RaidInput): Trace<RaidState, StringKey> {
       push({ ...common, stage: 'rebuild', rebuilding: op.disk }, 'step.replace', { d: op.disk }, [
         'rebuild',
       ]);
+      // did this rebuild leave a stripe unrebuilt? (the array may be lost for another reason)
+      let stripeLost = false;
       for (let st = 0; st < STRIPES; st++) {
         const vals = cells.map((col, d) =>
           d === op.disk ? null : alive(d) ? col[st]!.value : null,
@@ -454,10 +466,13 @@ export function simulate(raw: RaidInput): Trace<RaidState, StringKey> {
         const needed = readersFor(st, unknown, readers);
         if (solved === null) {
           lost = true;
+          stripeLost = true;
+          // nothing is read: the controller knows from its metadata that too few blocks survive,
+          // as for a lost read (Fix16 L-U17-02)
           push(
             {
               stage: 'lost',
-              reading: needed.map((d) => [d, st] as [number, number]),
+              reading: [],
               writing: [],
             },
             'step.rebuildLost',
@@ -486,8 +501,16 @@ export function simulate(raw: RaidInput): Trace<RaidState, StringKey> {
         );
       }
       lost = checkLost();
-      // rebuilding is over (a lost rebuild already said so stripe by stripe)
-      if (!lost) {
+      // rebuilding is over (a lost stripe already said so stripe by stripe). A RAID 10 pair can be
+      // rebuilt while another pair stays lost: say so (Fix16 L-U17-V-01).
+      if (!stripeLost && lost) {
+        push(
+          { stage: 'rebuild', reading: [], writing: [], rebuilding: null },
+          'step.rebuildDoneLost',
+          { d: op.disk },
+          [],
+        );
+      } else if (!stripeLost) {
         // other disks can still be down (RAID 6 after two failures, RAID 10 with two pairs hit)
         const stillFailed = failed.map((f, d) => (f ? d : -1)).filter((d) => d >= 0);
         push(
@@ -573,7 +596,7 @@ export function simulate(raw: RaidInput): Trace<RaidState, StringKey> {
           ? 'mirror-write'
           : 'write-req',
     ]);
-    if (lost) {
+    if (blockLost(st, homes)) {
       push({ stage: 'lost' }, 'step.writeLost', { lbn }, ['write-lost']);
       return;
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { progOpText } from '@/engine/semProgram';
-import { explore, LIMITS, SCENARIOS, scenario, simulate } from './engine';
+import { BOOL_LOCK, explore, LIMITS, SCENARIOS, scenario, simulate, varText } from './engine';
 import { codeFor } from './code';
 import { PRESETS } from './presets';
 import { strings } from './strings';
@@ -95,5 +95,50 @@ describe('atomic-instructions engine', () => {
         expect(mdx).toContain(strings[lang][k].replace(/[:：] \{n\}$|[:：]\{n\}$/, ''));
       expect(mdx).not.toMatch(/overtakes”|「超越」/);
     }
+  });
+});
+
+// Fix16 L-U09-03: the broken lock's `lock = 1` takes the thread into the critical section, and the
+// second one breaks mutual exclusion; the narration says so instead of a bare assignment.
+// Fix16 L-U09-04: test-and-set and swap declare `bool lock`, so the narration writes false/true.
+describe('atomic-instructions narration follows the state', () => {
+  const seq = (...threads: number[]) => threads.map((thread) => ({ thread }));
+  it('broken: the two stores enter, then violate', () => {
+    const tr = simulate(PRESETS.find((x) => x.id === 'broken')!.actions, 'broken');
+    expect(tr.map((s) => s.narration.key)).toEqual([
+      'n.init',
+      'n.turnPass',
+      'n.turnPass',
+      'n.storeEnterCs',
+      'n.storeViolation',
+    ]);
+    expect(tr[4]!.narration.params).toMatchObject({ who: 'T2', v: '1', other: ['T1'] });
+    expect(tr[3]!.state.violated).toBe(false);
+    expect(tr[4]!.state.violated).toBe(true);
+  });
+  it('a release stays a plain store', () => {
+    const tr = simulate(seq(0, 0, 0), 'cas');
+    expect(tr[3]!.narration).toMatchObject({ key: 'n.store', params: { v: '0' } });
+  });
+  it.each(['tas', 'swap'] as const)('%s writes the bool lock as false/true', (id) => {
+    const tr = simulate(seq(0, 1, 0, 0), id);
+    expect(tr.map((s) => s.narration.key)).toEqual([
+      'n.init',
+      'n.lockAcquireBool',
+      'n.lockSpinBool',
+      'n.work',
+      'n.store',
+    ]);
+    expect(tr[4]!.narration.params).toMatchObject({ v: 'false' });
+    expect(varText(id, 'lock', 1)).toBe('true');
+    expect(varText(id, 'lock', 0)).toBe('false');
+  });
+  it('the int locks stay 0/1', () => {
+    for (const id of ['broken', 'cas'] as const) {
+      expect(BOOL_LOCK.has(id)).toBe(false);
+      expect(varText(id, 'lock', 1)).toBe('1');
+    }
+    const tr = simulate(seq(0, 1), 'cas');
+    expect(tr.map((s) => s.narration.key)).toEqual(['n.init', 'n.lockAcquire', 'n.lockSpin']);
   });
 });

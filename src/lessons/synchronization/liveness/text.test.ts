@@ -96,4 +96,13 @@ describe('liveness lesson text', () => {
     expect(content_zh).toContain('在設計上就避免一般工作之間的飢餓');
     expect(content_zh).toContain('6.12 起由公平類別的 deadline server 提供');
   });
+
+  // Fix16 L-U10-04: with the remedy off the code panel still aged every waiting task.
+  it('the starvation code ages only when AGING is on, like the engine', () => {
+    const code = codeFor('starvation').code;
+    expect(code).toContain('if (AGING && w->waited % AGING_PERIOD == 0)');
+    expect(code).not.toContain('/* AGING */');
+    const ageLine = codeFor('starvation').marks.age!;
+    expect(code.split('\n')[ageLine[0]! - 1]).toContain('w->prio++;');
+  });
 });

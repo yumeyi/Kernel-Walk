@@ -1,4 +1,4 @@
-import { DOMS, OWNER, statusOf, type State, type Status } from './engine';
+import { DOMS, OWNER, isRefusedStale, statusOf, type State, type Status } from './engine';
 import type { Params } from '@/i18n/locales';
 import type { StringKey } from './strings';
 
@@ -44,7 +44,7 @@ export function Stage({ state, t }: { state: State; t: T }) {
               </p>
               <p className={`m-0 text-xs ${TONE[st]}`}>
                 <span aria-hidden="true">{ICON[st]} </span>
-                {t(`status.${st}` as StringKey)}
+                {t(isRefusedStale(state, d) ? 'status.staleDenied' : (`status.${st}` as StringKey))}
               </p>
               {cap && (
                 <p className="m-0 text-xs text-muted">

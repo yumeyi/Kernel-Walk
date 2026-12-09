@@ -8,6 +8,8 @@ type T = (key: StringKey, params?: Record<string, string | number>) => string;
 export function Stage({ state, t }: { state: State; t: T }) {
   const m = summarize(state);
   const pct = (mb: number) => `${Math.min(100, (mb / HOST_MB) * 100)}%`;
+  // what sits in RAM; anything beyond it is the host's swap, shown on its own line below
+  const inRam = Math.min(m.hostUsed, HOST_MB);
   return (
     <div className="flex flex-col gap-3 text-sm">
       <section aria-label={t('col.host')} className="flex flex-col gap-1.5">
@@ -15,7 +17,7 @@ export function Stage({ state, t }: { state: State; t: T }) {
         <div
           className="flex h-5 overflow-hidden rounded bg-surface-2"
           role="img"
-          aria-label={t('host.label', { used: m.hostUsed, total: HOST_MB })}
+          aria-label={t('host.label', { used: inRam, total: HOST_MB })}
         >
           {state.vms.map((v, i) => {
             // With KSM, identical pages are stored once: scale each VM's share so the bar adds up
@@ -32,7 +34,7 @@ export function Stage({ state, t }: { state: State; t: T }) {
             ) : null;
           })}
         </div>
-        <p className="m-0 text-xs">{t('host.label', { used: m.hostUsed, total: HOST_MB })}</p>
+        <p className="m-0 text-xs">{t('host.label', { used: inRam, total: HOST_MB })}</p>
         <p className="m-0 text-xs text-muted">
           {t('host.promised', { promised: m.committed, ratio: Math.round(m.overcommit * 100) })}
           {state.ksm && ` · ${t('host.saved', { saved: m.saved })}`}

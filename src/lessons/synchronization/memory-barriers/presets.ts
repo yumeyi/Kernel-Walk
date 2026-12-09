@@ -50,8 +50,8 @@ export const PRESETS: Preset[] = [
   {
     id: 'peterson-sc',
     label: {
-      en: 'The same steps under sequential consistency: T2 has to wait',
-      'zh-TW': '在循序一致性下做同樣的步驟：T2 必須等待',
+      en: 'The same steps under sequential consistency: T1 enters, T2 cannot',
+      'zh-TW': '在循序一致性下做同樣的步驟：T1 進入臨界區，T2 進不去',
     },
     scenario: 'peterson',
     model: 'sc',

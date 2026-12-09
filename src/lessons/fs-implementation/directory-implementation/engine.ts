@@ -27,6 +27,8 @@ export interface State {
   focus: Focus | null;
   /** After a miss: how far the search got (drawn as already compared, nothing current). */
   scanned: Focus | null;
+  /** B+ tree: the node read at each level so far (Fix16 L-U22-05); empty for the other methods. */
+  path: number[];
   found: boolean | null;
   target: string;
 }
@@ -113,6 +115,7 @@ export function simulate(raw: Input): Trace<State, StringKey> {
     reads: 0,
     focus: null,
     scanned: null,
+    path: [],
     found: null,
     target,
   };
@@ -182,13 +185,20 @@ export function simulate(raw: Input): Trace<State, StringKey> {
           compares: s.compares + log2Ceil(LIMITS.fanout),
           reads: i + 1,
           focus: { kind: 'node', a: i, b: node },
+          path: [...s.path, node],
         },
         { level: i + 1, h: lv.length, c: log2Ceil(LIMITS.fanout) },
       );
     });
   }
+  // a hash miss on an empty bucket needs no comparison at all (Fix16 S-U22-01)
+  const emptyBucket = method === 'hash' && k === 0 && s.compares === 0;
   push(
-    k === 0 ? (`${method}.miss` as StringKey) : (`${method}.found` as StringKey),
+    emptyBucket
+      ? 'hash.missEmpty'
+      : k === 0
+        ? (`${method}.miss` as StringKey)
+        : (`${method}.found` as StringKey),
     [k === 0 ? 'miss' : 'found'],
     // a miss ends on nothing: the last entry looked at is not the answer, but what was
     // compared stays shaded (an entry focus counts the last one as compared too)
@@ -201,7 +211,12 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       : { found: true },
     // `n` is the count the sentence leads with (picks the `.one` wording): node reads for a
     // B+ tree, comparisons otherwise
-    { compares: s.compares, reads: s.reads, n: method === 'btree' ? s.reads : s.compares },
+    {
+      compares: s.compares,
+      reads: s.reads,
+      n: method === 'btree' ? s.reads : s.compares,
+      ...(s.focus?.kind === 'bucket' ? { bucket: s.focus.a } : {}),
+    },
   );
   return steps;
 }

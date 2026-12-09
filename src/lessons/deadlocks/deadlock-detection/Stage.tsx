@@ -103,7 +103,10 @@ export function Stage({ state, t }: { state: DetState; t: T }) {
       <div>
         <p className="label mb-1">{t('order.title')}</p>
         {state.order.length === 0 ? (
-          <span className="text-xs text-muted">{t('order.none')}</span>
+          <span className="text-xs text-muted">
+            {/* at the verdict nobody will finish later: not "none yet" (L-U12-04) */}
+            {t(state.verdict !== null ? 'order.noneFinal' : 'order.none')}
+          </span>
         ) : (
           <ol className="m-0 flex list-none flex-wrap items-center gap-1 p-0">
             {state.order.map((i, k) => (

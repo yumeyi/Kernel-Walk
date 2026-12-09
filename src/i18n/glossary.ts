@@ -1611,7 +1611,23 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     'zh-TW': '資源配置圖',
     definition: {
       en: 'A directed graph of processes and resource types whose request and assignment edges show who holds and who waits.',
-      'zh-TW': '由行程與資源類型組成的有向圖，以請求邊與指派邊表示誰持有、誰在等待。',
+      'zh-TW': '由行程與資源類型組成的有向圖，以請求邊與配置邊表示誰持有、誰在等待。',
+    },
+  },
+  'request-edge': {
+    en: 'request edge',
+    'zh-TW': '請求邊',
+    definition: {
+      en: 'An edge P → R in a resource-allocation graph: process P is waiting for an instance of resource type R.',
+      'zh-TW': '資源配置圖中的邊 P → R：行程 P 正在等待資源類型 R 的一個實例。',
+    },
+  },
+  'assignment-edge': {
+    en: 'assignment edge',
+    'zh-TW': '配置邊',
+    definition: {
+      en: 'An edge R → P in a resource-allocation graph: an instance of resource type R is held by process P.',
+      'zh-TW': '資源配置圖中的邊 R → P：資源類型 R 的一個實例由行程 P 持有。',
     },
   },
   'claim-edge': {

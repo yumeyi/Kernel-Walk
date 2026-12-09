@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { unusedMarks } from '@/lessons/_testMarks';
-import { LIMITS, MODES, metrics, normalizeSeed, simulate } from './engine';
+import { LIMITS, MODES, metrics, normalizeSeed, simulate, truncation } from './engine';
 import { codeFor } from './code';
 import { PRESETS } from './presets';
 import { strings } from './strings';
@@ -115,4 +115,41 @@ describe('livelock engine', () => {
       ),
     ).toEqual([]);
   });
+});
+
+// Fix16 L-U12-06: a run cut at the tick limit said "they kept colliding" / "random back-off can
+// still let it finish" even when one thread had finished or held both locks.
+describe('livelock truncation', () => {
+  const end = (seed: number) => simulate('random', seed).at(-1)!.state;
+  it('seed 7: T2 finished, T1 is left alone', () => {
+    const s = end(7);
+    expect(s.truncated).toBe(true);
+    expect(truncation(s)).toEqual({ kind: 'oneDone', done: 'T2', left: 'T1' });
+  });
+  it('seed 2939: both unfinished, one holds both locks', () => {
+    const s = end(2939);
+    expect(s.truncated).toBe(true);
+    expect(s.finished).toEqual([null, null]);
+    expect(truncation(s).kind).toBe('holdsBoth');
+  });
+  it('"colliding" only when nobody finished and nobody holds both locks', () => {
+    const kinds = new Set<string>();
+    for (let seed = 0; seed <= LIMITS.maxSeed; seed++) {
+      const s = end(seed);
+      if (!s.truncated) continue;
+      const why = truncation(s);
+      kinds.add(why.kind);
+      if (why.kind === 'colliding') {
+        expect(s.finished).toEqual([null, null]);
+        expect(s.threads.some((th) => th.heldFirst && th.heldSecond)).toBe(false);
+      }
+    }
+    expect([...kinds].sort()).toEqual(['colliding', 'holdsBoth', 'oneDone']);
+  });
+});
+
+// Fix16 L-U12-07: the start cell also covers ticks where the first lock is busy (the thread waits).
+it('the start phase is labelled as taking or waiting for the first lock', () => {
+  expect(strings.en['phase.start']).toBe('take / wait for first lock');
+  expect(strings['zh-TW']['phase.start']).toBe('取得／等待第一把鎖');
 });

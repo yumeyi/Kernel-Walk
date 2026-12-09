@@ -11,6 +11,7 @@ import {
   type State,
 } from './engine';
 import type { StringKey } from './strings';
+import { chopstickAngle, seatAngle } from './table';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
 
@@ -18,7 +19,6 @@ const CX = 180;
 const CY = 165;
 const SEAT_R = 112;
 const rad = (deg: number) => (deg * Math.PI) / 180;
-const seatAngle = (i: number) => -90 + i * (360 / N);
 const pos = (angle: number, r: number) =>
   [CX + r * Math.cos(rad(angle)), CY + r * Math.sin(rad(angle))] as const;
 
@@ -75,7 +75,7 @@ export function Stage({
             stroke="rgb(var(--border))"
           />
           {held.map((h, k) => {
-            const between = seatAngle(k) - 36; // chopstick k sits between philosopher k−1 and k
+            const between = chopstickAngle(k);
             let angle = between;
             let r0 = 52;
             let r1 = 78;
@@ -122,7 +122,7 @@ export function Stage({
             );
           })}
           {held.map((_, k) => {
-            const [x, y] = pos(seatAngle(k) - 36, 36);
+            const [x, y] = pos(chopstickAngle(k), 36);
             return (
               <text
                 key={k}

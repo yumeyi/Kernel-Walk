@@ -8,7 +8,8 @@ export const code = parseMarkedCode(`
 
 /* flock() locks are advisory. Mandatory locking (removed in Linux 5.15) applied only to
    fcntl() record locks on a file system mounted with -o mand; in the Mandatory tab the
-   flock() lines stand for those fcntl(F_SETLKW) requests. */
+   flock() lines stand for those fcntl(F_SETLKW) requests. Conversions still follow flock():
+   the old lock is dropped first (a real fcntl() conversion is atomic). */
 int main(void) {
     char buf[64];
     int fd = open("data.db", O_RDWR);          //@init

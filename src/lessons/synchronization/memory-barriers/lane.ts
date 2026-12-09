@@ -4,6 +4,7 @@ import type { StringKey } from './strings';
 /** Swimlane cell for every narration key (the type makes a new key without a cell a compile error). */
 export const LANE: LaneTable<NarrationKey<StringKey>> = {
   'n.init': { msg: 'swimlane.cell.step' },
+  'n.initSc': { msg: 'swimlane.cell.step' },
   'n.storeBuffered': { msg: 'swimlane.cell.buffered' },
   'n.storeSc': { msg: 'swimlane.cell.write' },
   'n.load': { msg: 'swimlane.cell.step' },

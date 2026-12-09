@@ -1,7 +1,15 @@
 import contentEn from './content.en.mdx?raw';
 import { describe, expect, it } from 'vitest';
 import { code } from './code';
-import { LIMITS, SWITCH_MS, normalize, simulate, type Input } from './engine';
+import {
+  HEAVY_RATIO,
+  LIMITS,
+  SWITCH_MS,
+  normalize,
+  simulate,
+  stopcopyMs,
+  type Input,
+} from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 import { translate } from '@/i18n/locales';
@@ -176,5 +184,52 @@ describe('live-migration lesson text', () => {
     expect(stopMarks({ dirtyMBps: 900 })).toEqual(['limit', 'stop']);
     expect(code.marks['round']).toHaveLength(3);
     expect(code.marks['stop']).toHaveLength(2);
+  });
+});
+
+describe('Fix16 M-U26-03, L-U26-06/07, S-U26-V-01', () => {
+  const typical = PRESETS.find((p) => p.id === 'typical')!.input;
+  const busy = PRESETS.find((p) => p.id === 'busy')!.input;
+  const run = (i: Partial<Input>) => simulate({ ...typical, ...i });
+  const say = (step: ReturnType<typeof run>[number], locale: 'en' | 'zh-TW') =>
+    translate(strings[locale], step.narration.key, step.narration.params);
+
+  it('the round limit states how much each round shrank, and "heavy" only for a heavy run', () => {
+    // 4096 → 3686 MB (1 round, 1.9 ×) and 4096 → 819 → 164 MB (2 rounds, 1.2 ×)
+    for (const [maxRounds, dirtyMBps] of [
+      [1, 900],
+      [2, 200],
+    ] as const) {
+      const t = run({ dirtyMBps, maxRounds });
+      const stop = t.find((s) => s.narration.key === 'step.limit')!;
+      for (const l of ['en', 'zh-TW'] as const) {
+        expect(say(stop, l)).not.toMatch(/slowly|很慢/);
+        if (maxRounds === 2) expect(say(stop, l)).toContain('20 %');
+      }
+      const end = t.at(-1)!;
+      expect(end.narration.key).toBe('step.resultLimitLight');
+      expect(Number(end.narration.params?.ratio)).toBeLessThan(HEAVY_RATIO);
+    }
+    const heavy = simulate(busy).at(-1)!;
+    expect(heavy.narration.key).toBe('step.resultLimit');
+    expect(Number(heavy.narration.params?.ratio)).toBeGreaterThanOrEqual(HEAVY_RATIO);
+  });
+
+  it('stop-and-copy downtime includes the switch-over, in narration and Stage alike', () => {
+    expect(stopcopyMs({ ...typical, memoryMB: 256, bandwidthMBps: 10000 })).toBeCloseTo(
+      25.6 + SWITCH_MS,
+    );
+    const end = run({ memoryMB: 256, bandwidthMBps: 10000, dirtyMBps: 0 }).at(-1)!;
+    expect(end.narration.params?.stopcopy).toBe(0.06);
+    expect(Number(end.narration.params?.stopcopy) * 1000).toBeGreaterThan(
+      Number(end.narration.params?.ms),
+    );
+  });
+
+  it('a throttled dirty rate keeps one decimal; tiny rounds never read 0 s', () => {
+    expect(run({ dirtyMBps: 1, throttlePct: 90 })[0]!.narration.params?.dirty).toBe(0.1);
+    const fast = run({ bandwidthMBps: 10000, dirtyMBps: 2000, thresholdMB: 1 });
+    for (const s of fast.filter((x) => x.narration.key.startsWith('step.round')))
+      expect(Number(s.narration.params?.secs)).toBeGreaterThan(0);
   });
 });

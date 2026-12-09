@@ -23,7 +23,9 @@ export const strings = defineStrings({
     'step.cowFault':
       'The page is mapped read-only (frame {f}, reference count {n}) and the access is a write: protection fault. The kernel checks its flag.',
     'step.segv':
-      'The page is not flagged copy-on-write: it is genuinely read-only (code). This is a real violation: {pid} gets SIGSEGV and would be killed. Nothing is copied.',
+      'The page is not flagged copy-on-write: it is genuinely read-only (code). This is a real violation: {pid} gets SIGSEGV. Nothing is copied.',
+    'step.killed':
+      'SIGSEGV’s default action terminates {pid}: its page-table entries are dropped, and frames whose reference count reaches zero are freed (frames freed: {freed}).',
     'step.copy':
       'The frame is still shared, so the kernel copies it: a new frame {f} receives the contents, {pid}’s entry for page {p} now points to it and is writable. The old frame {from} keeps reference count {n}.',
     'step.reuse':
@@ -66,7 +68,7 @@ export const strings = defineStrings({
     'predict.ok': 'Completes directly (no fault)',
     'predict.zero': 'Page fault (not present) → allocate zero-filled frame',
     'predict.cow': 'Page fault (write to read-only) → copy-on-write / make writable',
-    'predict.segv': 'Page fault (write to read-only) → SIGSEGV violation',
+    'predict.segv': 'Page fault (write to read-only) → SIGSEGV (process killed)',
   },
   'zh-TW': {
     'step.start':
@@ -88,7 +90,9 @@ export const strings = defineStrings({
     'step.cowFault':
       '該 page 以唯讀方式映射（frame {f}，參照計數 {n}），而存取是寫入：保護錯誤。核心檢查它的旗標。',
     'step.segv':
-      '該 page 沒有標上寫入時複製：它真的是唯讀（程式碼）。這是真正的違規：{pid} 收到 SIGSEGV，會被終止。沒有任何複製。',
+      '該 page 沒有標上寫入時複製：它真的是唯讀（程式碼）。這是真正的違規：{pid} 收到 SIGSEGV。沒有任何複製。',
+    'step.killed':
+      'SIGSEGV 的預設動作終止了 {pid}：它的 page-table entry 被放棄，參照計數降到零的 frame 被釋放（{freed} 個）。',
     'step.copy':
       'frame 仍被共用，所以核心複製它：新 frame {f} 接收內容，{pid} 的 page {p} 項目現在指向它並可寫。舊 frame {from} 的參照計數剩下 {n}。',
     'step.reuse':
@@ -130,7 +134,7 @@ export const strings = defineStrings({
     'predict.ok': '直接完成（無 page fault）',
     'predict.zero': 'Page fault（不存在）→ 配置填零 frame',
     'predict.cow': 'Page fault（寫入唯讀）→ 寫入時複製／轉為可寫',
-    'predict.segv': 'Page fault（寫入唯讀）→ SIGSEGV 違規終止',
+    'predict.segv': 'Page fault（寫入唯讀）→ SIGSEGV（行程被終止）',
   },
 });
 

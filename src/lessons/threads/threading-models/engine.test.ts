@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { translate } from '@/i18n/locales';
 import { code } from './code';
 import {
   LIMITS,
   MODELS,
   compareModels,
+  extraNarration,
   formatBursts,
   layout,
   metrics,
@@ -189,7 +191,7 @@ describe('threading models', () => {
       }
     }
     const m21 = simulate(preset('blocking')).map((s) => s.narration.key);
-    expect(m21).toContain('tick.idleStuck');
+    expect(m21.some((k) => k.startsWith('tick.idleStuck'))).toBe(true);
   });
   it('a block step also reports threads that finished in the same tick, and lists blocked ids in order', () => {
     const tr = simulate({
@@ -206,7 +208,6 @@ describe('threading models', () => {
     expect(block.narration.params).toMatchObject({
       blocked: ['T1', 'T2'],
       alsoDone: ['T0'],
-      alsoDoneN: 1,
     });
     expect(strings.en['tick.alsoDone']).toContain('{ids}');
     for (const p of PRESETS)
@@ -218,6 +219,82 @@ describe('threading models', () => {
               ?.map(Number) ?? [];
           expect(ids).toEqual([...ids].sort((a, b) => a - b));
         }
+  });
+
+  // Fix16: the narration as the view shows it (main sentence and the appended ones).
+  const shown = (s: ReturnType<typeof simulate>[number], locale: 'en' | 'zh-TW' = 'en') =>
+    [
+      translate(strings[locale], s.narration.key, s.narration.params),
+      ...extraNarration(s.narration.params).map((x) => translate(strings[locale], x.key, x.params)),
+    ].join(locale === 'en' ? ' ' : '');
+
+  it('Fix16 L-U05-01: one stuck thread and one sleeping kernel thread are told in the singular', () => {
+    const tr = simulate(preset('blocking')); // many-to-one: one kernel thread, K0
+    const s = tr.find((x) => x.narration.key === 'tick.idleStuckOneK1')!;
+    expect(tr.some((x) => x.narration.key === 'tick.idleStuckK1')).toBe(true);
+    expect(shown(s)).toMatch(
+      /T2 could compute, but the only kernel thread it can use, K0, is asleep/,
+    );
+    expect(shown(s, 'zh-TW')).not.toMatch(/它們/);
+    // many-to-many with a pool of 2: both asleep, named
+    for (const model of ['manyToMany', 'twoLevel'] as const)
+      for (const p of PRESETS)
+        for (const st of simulate(withModel(p.input, model)))
+          if (st.narration.key.startsWith('tick.idleStuck')) {
+            const asleep = st.state.klts.filter((k) => k.thread !== null).length;
+            expect(st.narration.key.endsWith('K1'), model).toBe(asleep === 1);
+          }
+  });
+
+  it('Fix16 L-U05-02: a dispatch step tells how many threads, and which already compute', () => {
+    const tr = simulate(withModel(preset('parallel'), 'oneToOne'));
+    expect(tr[1]!.narration.key).toBe('tick.dispatch');
+    expect(tr[1]!.marks).toEqual(['dispatch', 'run']);
+    expect(shown(tr[1]!)).toMatch(
+      /free kernel threads pick up the waiting user threads T0, T1, T2, T3\. T0, T1, T2, T3 get a core in the same tick/,
+    );
+    // more kernel threads than cores: some wait for a core, and only the running get `run`
+    for (const p of PRESETS)
+      for (const model of MODELS)
+        for (const st of simulate(withModel(p.input, model))) {
+          if (!st.narration.key.startsWith('tick.dispatch')) continue;
+          const ran = (st.narration.params?.dispRun as string[] | undefined) ?? [];
+          expect(st.marks?.includes('run')).toBe(ran.length > 0);
+          const ids = st.narration.params!.ids as string[];
+          expect(st.narration.key).toBe(ids.length > 1 ? 'tick.dispatch' : 'tick.dispatchOne');
+        }
+    const two = simulate({ ...preset('parallel'), model: 'oneToOne', cores: 2 });
+    expect(shown(two[1]!)).toMatch(/T2, T3 wait for a free core/);
+  });
+
+  it('Fix16 L-U05-03: a system call that returns in a block or done tick is told; a bound thread is not a cause', () => {
+    const b = simulate(withModel(preset('blocking'), 'oneToOne'));
+    const both = b.find(
+      (s) => s.narration.key === 'tick.doneMany' && s.narration.params?.alsoWoke,
+    )!;
+    expect(both).toBeDefined();
+    expect(both.marks).toContain('wake');
+    expect(shown(both)).toMatch(/In the same tick the system call of T2 returned/);
+    // two-level, T0 bound to K1: only T1 (and K0) leave T2 without a kernel thread
+    const bound = simulate(preset('bound'));
+    const st = bound.find((s) => s.narration.key.startsWith('tick.blockStall'))!;
+    expect(st.narration.params).toMatchObject({ blocked: ['T1'], klts: ['K0'], ids: ['T2'] });
+    expect(shown(st)).toMatch(
+      /T0 also enters a blocking system call; its own kernel thread K1 sleeps/,
+    );
+    // every woken thread is told on its step, whatever the main event is
+    for (const p of PRESETS)
+      for (const model of MODELS) {
+        const tr = simulate(withModel(p.input, model));
+        tr.forEach((s, i) => {
+          if (i === 0 || i === tr.length - 1) return;
+          const prev = tr[i - 1]!.state.threads;
+          const woke = s.state.threads.filter(
+            (t) => prev[t.id]!.state === 'blocked' && t.state !== 'blocked' && t.state !== 'done',
+          );
+          for (const t of woke) expect(shown(s), `${p.id} ${model} #${i}`).toContain(`T${t.id}`);
+        });
+      }
   });
 
   it('the invalid-input message names the burst limit', () => {

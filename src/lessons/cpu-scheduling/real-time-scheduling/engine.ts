@@ -68,6 +68,12 @@ const clamp = (v: number, lo: number, hi: number) =>
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
 const lcm = (a: number, b: number): number => (a === 0 || b === 0 ? 0 : (a / gcd(a, b)) * b);
 
+/** Whether some job missed its deadline at this step (not just earlier in the run). */
+export function missedAt(trace: Trace<RtState, StringKey>, index: number): boolean {
+  const before = index > 0 ? trace[index - 1]!.state.misses.length : 0;
+  return trace[index]!.state.misses.length > before;
+}
+
 export function rmBound(n: number): number {
   if (n <= 0) return 1;
   return n * (Math.pow(2, 1 / n) - 1);
@@ -226,16 +232,21 @@ export function simulate(rawInput: RtInput): Trace<RtState, StringKey> {
       snapshot(
         t,
         null,
-        misses.length > 0
+        // a miss at the horizon itself is told first (L-U06-04)
+        missedNow.length > 0
           ? capped
-            ? 'step.doneMissCapped'
-            : 'step.doneMiss'
-          : capped
-            ? schedulability(mode, util, bound) === 'guaranteed'
-              ? 'step.doneOkCappedSafe'
-              : 'step.doneOkCapped'
-            : 'step.doneOk',
-        { horizon, n: misses.length },
+            ? 'step.doneMissCappedNow'
+            : 'step.doneMissNow'
+          : misses.length > 0
+            ? capped
+              ? 'step.doneMissCapped'
+              : 'step.doneMiss'
+            : capped
+              ? schedulability(mode, util, bound) === 'guaranteed'
+                ? 'step.doneOkCappedSafe'
+                : 'step.doneOkCapped'
+              : 'step.doneOk',
+        { horizon, n: misses.length, ...(missedNow.length > 0 ? { missed: missedNow } : {}) },
         [...marks, 'done'],
         true,
       );

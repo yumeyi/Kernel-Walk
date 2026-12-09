@@ -1,7 +1,8 @@
 import contentEn from './content.en.mdx?raw';
 import { describe, expect, it } from 'vitest';
 import { code } from './code';
-import { LIMITS, metrics, rmBound, simulate } from './engine';
+import { translate } from '@/i18n/locales';
+import { LIMITS, metrics, missedAt, rmBound, simulate } from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 
@@ -161,6 +162,29 @@ describe('real-time-scheduling engine', () => {
 });
 
 describe('real-time-scheduling lesson text', () => {
+  it('Fix16 L-U06-04: a miss is marked only where it happens, and a miss at the horizon is told', () => {
+    const rm = simulate(PRESETS.find((p) => p.id === 'rm-miss')!.input);
+    expect(rm.map((_, i) => i).filter((i) => missedAt(rm, i))).toEqual([16]);
+    const over = PRESETS.find((p) => p.id === 'overloaded')!.input;
+    const tr = simulate({ ...over, mode: 'edf' });
+    const last = tr.at(-1)!;
+    expect(missedAt(tr, tr.length - 1)).toBe(true);
+    expect(last.narration.key).toBe('step.doneMissNow');
+    expect(translate(strings.en, last.narration.key, last.narration.params)).toMatch(
+      /^t = 20: DEADLINE MISS on T2! Completed 20-tick horizon with 2 deadline misses\.$/,
+    );
+    // every step where a miss happens names it
+    for (const p of PRESETS)
+      for (const mode of ['rm', 'edf'] as const) {
+        const trace = simulate({ ...p.input, mode });
+        trace.forEach((s, i) => {
+          if (missedAt(trace, i))
+            expect(s.narration.params?.missed, `${p.id} ${mode} #${i}`).toBeDefined();
+          else expect(s.narration.params?.missed).toBeUndefined();
+        });
+      }
+  });
+
   it('describes soft real time without a contrasting "whereas"', () => {
     // Regression: "degrades quality, whereas critical tasks get priority" read as a contrast.
     expect(contentEn).not.toMatch(/degrades quality, whereas/);

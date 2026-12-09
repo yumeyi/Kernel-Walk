@@ -1,2 +1,3 @@
 - Fixed three-process workload: `A` (infinite loop), `B` (3 ticks), and `C` (4 ticks), bounded at 24 ticks with a configurable quantum of 1 to 6 ticks.
 - Round-robin dispatch visits alive processes in `A → B → C` order; the trace ends early once both `B` and `C` complete. In the “Timer + disable attempt” system, `A`’s attempt to load the timer faults before the first tick and the kernel terminates it, so only `B` and `C` take turns.
+- A process that exits on the same tick its timer reaches zero is handled as an exit: no separate timer interrupt is drawn. The next dispatch reloads the timer; when nothing is left to run, the timer is shown as stopped.

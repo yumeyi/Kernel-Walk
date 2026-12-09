@@ -14,6 +14,8 @@ describe('livelock truncation banner', () => {
     expect(last.finished.filter((f) => f !== null)).toHaveLength(1);
     const { container } = render(<Results state={last} failures={0} t={t} />);
     expect(container.textContent).not.toContain('kept colliding');
-    expect(container.textContent).toContain('finished, but');
+    // Fix16 L-U12-06: and it no longer says random back-off may let it finish "later"
+    expect(container.textContent).toContain('T2 finished and T1 was still running');
+    expect(container.textContent).toContain('this run is not a livelock');
   });
 });

@@ -158,7 +158,8 @@ export function Stage({
                   'table.process',
                   'table.kind',
                   'table.lamport',
-                  'table.vector',
+                  // the vector column follows the "Show vector clocks" box, like the labels
+                  ...(vectors ? (['table.vector'] as const) : []),
                 ] as const
               ).map((k) => (
                 <th key={k} scope="col" className="px-2 py-1 font-medium">
@@ -179,8 +180,10 @@ export function Stage({
                 <td className="px-2 py-1">P{e.p + 1}</td>
                 <td className="px-2 py-1">{t(`kind.${e.kind}` as StringKey)}</td>
                 <td className="px-2 py-1 font-mono">{e.L}</td>
-                {/* i18n-ok: a vector timestamp is a tuple */}
-                <td className="px-2 py-1 font-mono">[{e.V.join(', ')}]</td>
+                {vectors && (
+                  // i18n-ok: a vector timestamp is a tuple
+                  <td className="px-2 py-1 font-mono">[{e.V.join(', ')}]</td>
+                )}
               </tr>
             ))}
           </tbody>

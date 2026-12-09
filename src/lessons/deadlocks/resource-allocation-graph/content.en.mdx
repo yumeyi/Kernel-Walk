@@ -19,7 +19,7 @@ If the graph contains **no cycle**, no deadlock exists: following the “waits f
 If there is a cycle, the answer depends on the number of instances:
 
 - **One instance for every resource on the cycle**: a cycle means **deadlock**. Every resource on the cycle can only be released by the next process on the cycle, which is itself waiting. The cycle is necessary *and* sufficient.
-- **A resource on the cycle has several instances**: a cycle is necessary but **not sufficient**. Another process, outside the cycle, may hold one of the instances and release it soon; the waiting processes can then proceed and the cycle dissolves.
+- **A resource on the cycle has several instances**: a cycle is necessary but **not sufficient**. An instance may still be free, or another process, outside the cycle, may hold one of the instances and release it soon; the waiting processes can then proceed and the cycle dissolves.
 
 ## Telling the two apart: graph reduction
 

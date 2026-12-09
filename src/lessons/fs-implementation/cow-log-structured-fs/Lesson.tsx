@@ -22,10 +22,17 @@ export default function CowLogStructuredLesson() {
   const t = useLessonStrings(strings);
   const [mode, setMode] = useLessonParam<Mode>('mode', 'cow', MODES);
   const sim = useCallback((a: readonly Action[]) => simulate(a, mode), [mode]);
-  const log = useActionLog(PRESETS, LIMITS.maxActions, sim);
+  const log = useActionLog(PRESETS, LIMITS.maxActions, sim, {
+    // a preset is shown as active only under its own design (Fix16 L-U23-05)
+    fits: (id) => PRESETS.find((p) => p.id === id)?.mode === mode,
+  });
   usePresetUrlFill((id, has) => {
     const p = PRESETS.find((x) => x.id === id);
-    if (p && !has('mode')) setMode(p.mode);
+    if (!p) return;
+    if (!has('mode')) setMode(p.mode);
+    // A hand-edited link with a preset of the other design: its actions name blocks this design
+    // does not have, so open empty on the URL's design, as a mode switch does (Fix16 L-U23-05).
+    else if (p.mode !== mode) log.clear();
   });
   const { step } = log;
   // Branching from an earlier step is still allowed when the log is full.

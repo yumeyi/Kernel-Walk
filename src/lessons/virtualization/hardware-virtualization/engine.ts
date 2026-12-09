@@ -13,7 +13,8 @@ export const LEVELS = 4;
 export const WALK_REFS = (LEVELS + 1) * (LEVELS + 1) - 1;
 
 export interface State {
-  phase: Phase;
+  /** null: the VMCS setup before the first VM entry, which is no phase on the rail. */
+  phase: Phase | null;
   /** VMX root mode (hypervisor) or non-root mode (guest). */
   mode: 'root' | 'nonroot';
   /** Whether the processor state currently lives in the CPU (loaded) or in the VMCS (saved). */
@@ -32,7 +33,7 @@ export interface State {
 export const GUEST_CODE = ['add eax, 1', 'cpuid', 'mov [gva], eax'] as const;
 
 const base: State = {
-  phase: 'enter',
+  phase: null,
   mode: 'root',
   guestState: 'saved',
   exitReason: null,
@@ -92,7 +93,7 @@ export function simulate(scenario: ScenarioId): Trace<State, StringKey> {
       'step.exitCpuid',
       ['cpuid', 'exit'],
     );
-    push({ phase: 'handle', line: 2 }, 'step.handleCpuid', ['handle']);
+    push({ phase: 'handle', line: 2 }, 'step.handleCpuid', ['dispatch', 'handle']);
     push(
       { phase: 'resume', mode: 'nonroot', guestState: 'loaded', exitReason: null },
       'step.resume',
@@ -110,7 +111,7 @@ export function simulate(scenario: ScenarioId): Trace<State, StringKey> {
     'step.eptViolation',
     ['exit'],
   );
-  push({ phase: 'handle', eptMapped: true }, 'step.eptHandle', ['ept-handle']);
+  push({ phase: 'handle', eptMapped: true }, 'step.eptHandle', ['dispatch', 'ept-handle']);
   push(
     { phase: 'resume', mode: 'nonroot', guestState: 'loaded', exitReason: null },
     'step.resume',

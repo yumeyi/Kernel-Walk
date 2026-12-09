@@ -5,7 +5,7 @@ export const strings = defineStrings({
     'step.initAdv':
       'Advisory locking: the kernel keeps track of locks, but read() and write() never look at them. Only programs that call flock() themselves cooperate.',
     'step.initMand':
-      'Mandatory locking (as an idea): the kernel checks locks on every read() and write(); a conflicting call blocks (or fails with EAGAIN under O_NONBLOCK), even in programs that never asked for a lock. This demo simply refuses it. Linux removed this feature in 5.15.',
+      'Mandatory locking (as an idea): the kernel checks locks on every read() and write(); a conflicting call blocks (or fails with EAGAIN under O_NONBLOCK), even in programs that never asked for a lock. This demo simply refuses it, and converts locks as flock() does: the old lock is dropped first (a real fcntl() conversion is atomic). Linux removed this feature in 5.15.',
     'step.grantS':
       'Process {p} takes a shared (read) lock. Any number of shared locks can coexist.',
     'step.grantX': 'Process {p} takes the exclusive (write) lock. Nobody else holds a lock now.',
@@ -77,7 +77,7 @@ export const strings = defineStrings({
     'step.initAdv':
       '建議式鎖定：核心會記錄鎖，但 read() 與 write() 從不檢查它們。只有自己呼叫 flock() 的程式才會互相配合。',
     'step.initMand':
-      '強制式鎖定（概念）：核心在每次 read() 與 write() 都檢查鎖；衝突的呼叫會被阻擋（設了 O_NONBLOCK 時以 EAGAIN 失敗），即使對方的程式從未要求鎖。這個示範直接拒絕。Linux 已在 5.15 移除這項功能。',
+      '強制式鎖定（概念）：核心在每次 read() 與 write() 都檢查鎖；衝突的呼叫會被阻擋（設了 O_NONBLOCK 時以 EAGAIN 失敗），即使對方的程式從未要求鎖。這個示範直接拒絕；鎖的轉換也照 flock() 先放掉舊鎖（真實的 fcntl() 轉換是不可分割的）。Linux 已在 5.15 移除這項功能。',
     'step.grantS': '行程 {p} 取得共享（讀）鎖。共享鎖可以同時存在任意多個。',
     'step.grantX': '行程 {p} 取得獨占（寫）鎖。現在沒有其他人持有鎖。',
     'step.convertS':

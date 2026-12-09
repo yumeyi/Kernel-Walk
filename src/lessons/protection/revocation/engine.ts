@@ -63,6 +63,13 @@ export function statusOf(s: State, d: Dom): Status {
   return 'valid';
 }
 
+/**
+ * Reacquisition: an expired capability whose holder is on the denied list. The owner will not
+ * re-issue it, so reacquiring fails too. Narration (engine) and card (Stage) both read this.
+ */
+export const isRefusedStale = (s: State, d: Dom): boolean =>
+  s.method === 'reacq' && statusOf(s, d) === 'stale' && s.denied.includes(d);
+
 const usable = (s: State, d: Dom): boolean => {
   const st = statusOf(s, d);
   return st === 'valid' || st === 'pending';
@@ -104,6 +111,8 @@ function apply(s: State, a: Action): R {
         key: s.masterKey,
         stale: false,
       };
+      // the owner re-issuing to a denied domain also takes it off the denied list (see below)
+      const undeny = fresh && s.method === 'reacq' && s.denied.includes(a.to);
       return {
         state: {
           ...s,
@@ -114,7 +123,9 @@ function apply(s: State, a: Action): R {
           nextGroup: fresh ? s.nextGroup + 1 : s.nextGroup,
           last: null,
         },
-        key: `${fresh ? 'step.grantOwner' : 'step.grantCopy'}.${s.method}` as StringKey,
+        key: undeny
+          ? 'step.grantOwnerUndeny'
+          : (`${fresh ? 'step.grantOwner' : 'step.grantCopy'}.${s.method}` as StringKey),
         params: { from: a.from, to: a.to },
         marks: ['grant'],
       };
@@ -128,11 +139,20 @@ function apply(s: State, a: Action): R {
       if (st === 'pending') return { state, key: 'step.usePending', params: { dom: a.dom }, marks };
       if (ok) return { state, key: 'step.useOk', params: { dom: a.dom }, marks };
       const k: StringKey =
-        st === 'stale' ? 'step.useStale' : st === 'dead' ? 'step.useDead' : 'step.useNone';
+        st === 'stale'
+          ? isRefusedStale(s, a.dom)
+            ? 'step.useStaleDenied'
+            : 'step.useStale'
+          : st === 'dead'
+            ? 'step.useDead'
+            : 'step.useNone';
       return { state, key: k, params: { dom: a.dom }, marks };
     }
     case 'tick': {
       if (s.method !== 'reacq') return { state: still, key: 'step.tickNoop', marks: ['tick'] };
+      // every capability but the owner's has already expired (or none was issued): nothing changes
+      if (!s.caps.some((c) => c.holder !== OWNER && !c.stale))
+        return { state: still, key: 'step.tickNothing', marks: ['tick'] };
       return {
         state: {
           ...s,
@@ -173,6 +193,9 @@ function apply(s: State, a: Action): R {
       const all = a.target === 'all';
       const none: StringKey = all ? 'step.revokeNoneAll' : 'step.revokeNone';
       if (s.method === 'reacq') {
+        // Every target is already on the denied list: nothing changes.
+        if (targets.every((d) => s.denied.includes(d)))
+          return refuse(all ? 'step.revokeReacqAgainAll' : 'step.revokeReacqAgain', base);
         // With no working capability among the targets there is nothing left to expire.
         const working = targets.some((d) => capOf(s, d) && !capOf(s, d)!.stale);
         const key: StringKey = working
@@ -219,7 +242,20 @@ function apply(s: State, a: Action): R {
       // The keys method tracks no copies, so the key is replaced even when no target holds a
       // working capability; only the narration differs (Fix14 L-revocation-02, owner decision D8).
       const masterKey = s.masterKey + 1;
-      const working = targets.some((d) => statusOf(s, d) === 'valid');
+      // who actually loses access: every other domain whose capability carries the current key
+      const lost = DOMS.filter((d) => d !== OWNER && statusOf(s, d) === 'valid');
+      const hit = targets.some((d) => lost.includes(d));
+      const key: StringKey = !lost.length
+        ? all
+          ? 'step.revokeKeyIdleAll'
+          : 'step.revokeKeyNobody'
+        : all
+          ? 'step.revokeKeyAll'
+          : !hit
+            ? 'step.revokeKeyIdle'
+            : lost.length === 1
+              ? 'step.revokeKeyOnly'
+              : 'step.revokeKey';
       return {
         state: {
           ...s,
@@ -227,8 +263,8 @@ function apply(s: State, a: Action): R {
           caps: s.caps.map((c) => (c.holder === OWNER ? { ...c, key: masterKey } : c)),
           last: null,
         },
-        key: working ? 'step.revokeKey' : all ? 'step.revokeKeyIdleAll' : 'step.revokeKeyIdle',
-        params: base,
+        key,
+        params: { ...base, lost: names(lost) },
         marks: ['revoke-key'],
       };
     }

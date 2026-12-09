@@ -201,7 +201,7 @@ describe('page-replacement engine', () => {
       expect(keys[s.state.frame!], `step ${i}`).toBe(Math.min(...keys));
     });
     expect(t.some((s) => s.state.ticked)).toBe(true);
-    expect(t[5]!.narration.key).toBe('evict.arb');
+    expect(t[5]!.narration.key).toMatch(/^evict\.arb(Tie)?$/);
     expect(t[5]!.narration.params?.victim).toBe(6);
     // the table before that step shows page 6 with the smallest Compared value
     const prev = t[4]!.state.frames;
@@ -238,5 +238,25 @@ describe('Fix9: singular in English', () => {
     const first = translate(strings.en, t[0]!.narration.key, t[0]!.narration.params);
     expect(first).toContain('1 empty frame.');
     expect(translate(strings.en, 'vs.title', { alg: 'LRU', n: 1 })).toContain('1 fault so far');
+  });
+});
+
+// Fix16 L-U15-01: after a tick the victim's row is replaced at once, so the narration names its
+// compared value, and the pages that tie on it
+describe('aging names the compared value', () => {
+  it('a tie after a tick says which pages share the value and why the older one goes', () => {
+    const t = simulate({
+      algorithm: 'arb',
+      frames: 5,
+      refs: parseRefs('6 3 1 1 6 4 5 5 3 6 7 6 3 5 4 6 1 1 2 2 6 2 1 6 7'),
+    });
+    const step = t[25]!;
+    expect(step.state.ticked).toBe(true);
+    expect(step.narration.key).toBe('evict.arbTie');
+    expect(step.narration.params).toMatchObject({ victim: 3, bits: '00001010' });
+    expect(step.narration.params?.pages).toEqual(expect.arrayContaining([3, 5]));
+    for (const s of t)
+      if (s.narration.key === 'evict.arb')
+        expect(String(s.narration.params?.bits)).toMatch(/^[01]{8}$/);
   });
 });

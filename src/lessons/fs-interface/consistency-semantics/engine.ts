@@ -33,7 +33,7 @@ export const LIMITS = { maxActions: 40 } as const;
 
 export const initialState = (mode: Mode): State => ({
   mode,
-  versions: [['v0']],
+  versions: [['base']],
   handles: { A: null, B: null },
   writes: { A: 0, B: 0 },
   lost: [],

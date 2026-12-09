@@ -121,6 +121,80 @@ describe('LineChart', () => {
     expect(Math.abs(you - limit)).toBeGreaterThanOrEqual(14);
   });
 
+  // Fix16 L-U00-02 (io-performance at its maxima): the marker sits ~10 px above the bottom of a
+  // 0–1200 axis, just under the 100% line; neither above nor below its dot is free.
+  it('moves a reference label to the left end when the marker label cannot dodge it', () => {
+    render(
+      <LineChart
+        title="CPU"
+        series={[
+          {
+            label: 'S',
+            points: [
+              [0, 0],
+              [4000, 51.5],
+            ],
+          },
+        ]}
+        x={{ domain: [0, 4000], label: 'MB/s', ticks: [0, 4000], format: String }}
+        y={{ domain: [0, 1200], label: '%', ticks: [0, 600, 1200], format: String }}
+        marker={{ x: 3900, y: 51.5, label: 'You: 51.5%' }}
+        refLines={[{ y: 100, label: '1 core full (100%)' }]}
+      />,
+    );
+    const you = screen.getByText('You: 51.5%');
+    const ref = screen.getByText('1 core full (100%)');
+    expect(you.getAttribute('text-anchor')).toBe('end');
+    expect(Math.abs(Number(you.getAttribute('y')) - Number(ref.getAttribute('y')))).toBeLessThan(
+      14,
+    );
+    expect(ref.getAttribute('text-anchor')).toBe('start');
+    expect(Number(ref.getAttribute('x'))).toBe(4);
+  });
+
+  it('keeps a reference label on the right when the marker is on the left', () => {
+    render(
+      <LineChart
+        title="CPU"
+        series={[
+          {
+            label: 'S',
+            points: [
+              [0, 0],
+              [4000, 51.5],
+            ],
+          },
+        ]}
+        x={{ domain: [0, 4000], label: 'MB/s', ticks: [0, 4000], format: String }}
+        y={{ domain: [0, 1200], label: '%', ticks: [0, 600, 1200], format: String }}
+        marker={{ x: 100, y: 51.5, label: 'You' }}
+        refLines={[{ y: 100, label: 'Full' }]}
+      />,
+    );
+    expect(screen.getByText('Full').getAttribute('text-anchor')).toBe('end');
+  });
+
+  // Fix16 L-U00-04: arrow keys move the readout; a screen reader must hear it.
+  it.each([
+    ['en', 'C: q', 'q: 5 MB, FCFS: 20, RR: 15'],
+    ['zh-TW', 'C：q', 'q：5 MB、FCFS：20、RR：15'],
+  ] as const)('announces the keyboard readout in %s', (locale, name, text) => {
+    const { container } = render(
+      <I18nProvider locale={locale}>
+        <LineChart title="C" series={two} {...axes} onSelectX={() => {}} />
+      </I18nProvider>,
+    );
+    const live = container.querySelector('[aria-live="polite"]')!;
+    const plot = screen.getByRole('button', { name });
+    fireEvent.mouseMove(plot);
+    expect(live.textContent).toBe('');
+    fireEvent.keyDown(plot, { key: 'ArrowRight' });
+    fireEvent.keyDown(plot, { key: 'ArrowRight' });
+    expect(live.textContent).toBe(text);
+    fireEvent.blur(plot);
+    expect(live.textContent).toBe('');
+  });
+
   it('reads out every series by name and steps with the keyboard (L-shared-10)', () => {
     const onSelectX = vi.fn();
     render(<LineChart title="C" series={two} {...axes} onSelectX={onSelectX} />);

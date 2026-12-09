@@ -24,6 +24,10 @@ export const strings = defineStrings({
       '{node}, the standby, fails. The active node keeps serving ({pct} %), but there is no backup left until {node} is repaired.',
     'step.fail.sym':
       '{node} fails. Its users lose service until the other nodes notice (next heartbeat). Served now: {pct} %.',
+    'step.fail.symAll':
+      '{node} fails, and it was the last node up: no node is left to notice or take over, so the service stops until a node is repaired. Served now: {pct} %.',
+    'step.fail.symFull':
+      '{node} fails. The surviving nodes are already full ({cap} users each) and cannot take over its users: served now {pct} %, until a node is repaired.',
     'step.repair': '{node} is repaired and rejoins. Served: {pct} %.',
     'step.fail.asymNoStandby':
       '{node}, the active node, fails. The standby is already down, so no node is left to take over and the service stops. Served now: {pct} %.',
@@ -34,6 +38,14 @@ export const strings = defineStrings({
     'step.noStandby':
       'A heartbeat interval passes and the active node is still down. No standby is up to notice or to take over, so the service stays down.',
     'step.tick': 'A heartbeat interval passes. Nothing needs to change.',
+    'step.tickDown.cs':
+      'A heartbeat interval passes. Client–server has no failover: the server stays down until it is repaired, and {pct} % is served.',
+    'step.tickDown.p2p':
+      'A heartbeat interval passes. Peer-to-peer has no failover and no re-replication: an item without a live copy stays unavailable until a peer holding it is repaired. {pct} % of the items are available.',
+    'step.tickDown.symNone':
+      'A heartbeat interval passes. Every node is down, so no node can notice the failures or take over: {pct} % is served until a node is repaired.',
+    'step.tickFull.sym':
+      'A heartbeat interval passes. The surviving nodes already serve as many users as they can ({cap} each), so the rest stay without service until a node is repaired. Served: {pct} %.',
     'step.missed':
       'A heartbeat interval passes and the active node did not answer: missed {n} of {limit}. The standby waits — one lost message must not trigger a takeover (a false failover would put two active nodes on the same data).',
     'step.failover':
@@ -99,6 +111,10 @@ export const strings = defineStrings({
       '備援節點 {node} 失效。主動節點繼續服務（{pct} %），但在 {node} 修復之前已經沒有備援。',
     'step.fail.sym':
       '{node} 失效。它的使用者失去服務，直到其他節點發現（下一次心跳）。目前供應：{pct} %。',
+    'step.fail.symAll':
+      '{node} 失效，而且它是最後一個正常的節點：沒有節點能發現失效或接手，服務停擺，直到有節點修復。目前供應：{pct} %。',
+    'step.fail.symFull':
+      '{node} 失效。剩下的節點已經滿載（每台 {cap} 位使用者），無法接手它的使用者；目前供應 {pct} %，直到有節點修復。',
     'step.repair': '{node} 修復並重新加入。供應：{pct} %。',
     'step.fail.asymNoStandby':
       '主動節點 {node} 失效。備援早已失效，沒有節點可以接手，服務停擺。目前供應：{pct} %。',
@@ -109,6 +125,14 @@ export const strings = defineStrings({
     'step.noStandby':
       '一個心跳間隔過去，主動節點仍然失效。沒有正常的備援能發現它或接手，所以服務持續停擺。',
     'step.tick': '一個心跳間隔過去。沒有東西需要改變。',
+    'step.tickDown.cs':
+      '一個心跳間隔過去。主從式架構沒有 failover：伺服器在修復之前一直失效，供應 {pct} %。',
+    'step.tickDown.p2p':
+      '一個心跳間隔過去。對等式架構沒有 failover，也不會重新複製：沒有正常副本的項目，要等存放它的節點修復才能取得。{pct} % 的項目可取得。',
+    'step.tickDown.symNone':
+      '一個心跳間隔過去。所有節點都已失效，沒有節點能發現失效或接手：在有節點修復之前，供應 {pct} %。',
+    'step.tickFull.sym':
+      '一個心跳間隔過去。存活的節點已經滿載（每台 {cap} 位使用者），無法再接手，其餘使用者要等節點修復。供應：{pct} %。',
     'step.missed':
       '一個心跳間隔過去，主動節點沒有回應：錯過 {n} / {limit} 次。備援繼續等待——掉一個訊息不該觸發接手（錯誤的 failover 會讓兩個主動節點使用同一份資料）。',
     'step.failover':

@@ -153,7 +153,8 @@ export function simulate(scenario: ScenarioId): Trace<State, StringKey> {
   const rbp = valueHex(words[2]!.bytes);
   push(
     { ...base, phase: 'return', words, copied: stream.length, pc: 'greet' },
-    words[2]!.corrupt ? 'step.leaveBad' : 'step.leave',
+    // words[4] is the caller's own data above the return address: only a longer overflow reaches it
+    !words[2]!.corrupt ? 'step.leave' : words[4]!.corrupt ? 'step.leaveBad' : 'step.leaveBadRbp',
     { rbp },
     ['return'],
   );

@@ -142,7 +142,8 @@ function apply(s: State, a: Action): R {
       if (a.to === cur) return refuse('step.toSelf', { dom: cur });
       const params = { dom: cur, right: a.right, obj: a.obj, to: a.to };
       if (!cell(s.matrix, cur, a.obj).includes(`${a.right}*`)) {
-        return deny(a.to, a.obj, 'step.copyDenied', ['copy-denied'], params);
+        // the cell checked is the copier's own (it lacks the starred right), so that is the one marked
+        return deny(cur, a.obj, 'step.copyDenied', ['copy-denied'], params);
       }
       // Limited copy: the receiver gets the plain right, without the star, so it cannot spread it further.
       const before = cell(s.matrix, a.to, a.obj);

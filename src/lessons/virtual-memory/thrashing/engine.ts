@@ -270,6 +270,8 @@ export function simulatePff(raw: PffInput): Trace<PffState, StringKey> {
     if (recent.length > PFF_WINDOW) recent.shift();
     const rate = recent.length >= PFF_WINDOW ? recent.filter(Boolean).length / PFF_WINDOW : null;
     let action: PffState['action'] = rate === null ? 'none' : 'keep';
+    // were there free frames before this reference? (start-up faults, Fix16 L-U15-02)
+    const spare = resident.length < frames;
     if (rate !== null && rate * 100 > input.upperPct && frames < PFF_LIMITS.maxFrames) {
       frames++;
       action = 'grow';
@@ -316,7 +318,9 @@ export function simulatePff(raw: PffInput): Trace<PffState, StringKey> {
         key:
           action === 'grow'
             ? fault
-              ? 'pff.growFault'
+              ? spare
+                ? 'pff.growFaultSpare'
+                : 'pff.growFault'
               : 'pff.growHit'
             : action === 'shrink'
               ? fault

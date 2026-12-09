@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ALGOS, LIMITS, PROGRAMS, simulate, verify, type Algo, type ProcId } from './engine';
+import {
+  ALGOS,
+  LIMITS,
+  PROGRAMS,
+  simulate,
+  varText,
+  verify,
+  type Algo,
+  type ProcId,
+} from './engine';
 import { PRESETS } from './presets';
 import { codeFor } from './code';
 import { strings } from './strings';
@@ -106,12 +115,33 @@ describe('software mutual exclusion engine', () => {
     const trace = run('check-first', [0, 1, 0, 1]);
     expect(trace[3]!.narration).toEqual({
       key: 'n.setEnterCs',
-      params: { n: 0, name: 'flag[0]', v: 1 },
+      params: { n: 0, name: 'flag[0]', v: 'true' },
     });
     expect(trace[4]!.narration).toEqual({
       key: 'n.setViolation',
-      params: { n: 1, name: 'flag[1]', v: 1 },
+      params: { n: 1, name: 'flag[1]', v: 'true' },
     });
+  });
+
+  // Fix16 L-U09-V-01: `bool flag[2]` reads false/true in the narration and on the stage, as the code
+  // writes it; `choosing` is declared `int` (Lamport's 0/1), so the Bakery listing agrees with itself.
+  it('writes each variable as its declared type', () => {
+    expect(varText('flag0', 1)).toBe('true');
+    expect(varText('flag1', 0)).toBe('false');
+    for (const k of ['turn', 'number0', 'choosing1']) expect(varText(k, 1)).toBe('1');
+    const pf = run('peterson', [0, 0]);
+    expect(pf[1]!.narration.params).toMatchObject({ name: 'flag[0]', v: 'true' });
+    expect(pf[2]!.narration.params).toMatchObject({ name: 'turn', v: '1' });
+    for (const a of ALGOS) {
+      const src = codeFor(a).code;
+      for (const m of src.matchAll(/^(bool|int)\s+(\w+)\[2\]/gm)) {
+        const assigns = [...src.matchAll(new RegExp(`${m[2]}\\[\\w\\] = (\\w+);`, 'g'))].map(
+          (x) => x[1],
+        );
+        for (const v of assigns)
+          expect(v, `${a}: ${m[2]}`).toMatch(m[1] === 'bool' ? /^(true|false)$/ : /^\d+$/);
+      }
+    }
   });
 
   // S-synchronization-02: the progress counterexample used to end in plain spins, with no banner

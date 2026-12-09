@@ -1,3 +1,3 @@
-- Traces always start with `init` and an initial process, whose PIDs (process IDs) are 1 and 100, assigning consecutive PIDs from `101` upward with a cap of 32 total processes.
+- Traces always start with `init` and an initial process, whose PIDs (process IDs) are 1 and 100 (process 100 is drawn as a child of init; really its parent is the shell that ran it, which is not drawn), assigning consecutive PIDs from `101` upward with a cap of 32 total processes.
 - In the `fork()` loop scenario (`n = 0..4`), steps follow a fixed breadth-first order: in each iteration every existing process forks in PID order, and all processes print `hello` only after the loop exits.
 - In *Zombie process*, the child exits with status `7` and stays zombie while the parent runs once before calling `wait()`; in *Orphan process*, the parent exits first so PID 1 adopts the child. Preemption and async signals are omitted.

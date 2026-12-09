@@ -43,13 +43,8 @@ export default function HardwareVirtualizationLesson() {
           <PhaseRail
             label={t('phase.title')}
             items={phaseItems}
-            // exit/ept start by setting up the VMCS in root mode (no VM entry yet);
-            // the walk scenario is already inside its nested page walk on step 1
-            active={
-              step.state.phase === 'enter' && step.state.guestState === 'saved'
-                ? null
-                : step.state.phase
-            }
+            // the VMCS setup step of exit/ept has phase null in the engine
+            active={step.state.phase}
             completed={completedPhases}
             onSelect={jumpToPhase}
           />

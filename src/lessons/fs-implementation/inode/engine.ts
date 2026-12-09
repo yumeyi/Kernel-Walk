@@ -110,6 +110,11 @@ export interface Overhead {
   fileIndex: bigint;
   /** fileIndex as a percentage of fileBlocks. */
   filePct: number;
+  /**
+   * Whether data plus index blocks fit in the block numbers a pointer can name (Fix16 L-U23-02):
+   * with narrow pointers the tree reaches offsets of files that could not exist on the volume.
+   */
+  fits: boolean;
 }
 
 /** Space and read overhead of the index blocks for a file that ends at the chosen offset. */
@@ -123,6 +128,7 @@ export function overhead(i: Input): Overhead | null {
     fileBlocks,
     fileIndex,
     filePct: (Number(fileIndex) / Number(fileBlocks)) * 100,
+    fits: fileBlocks + fileIndex <= addressableBlocks(i),
   };
 }
 

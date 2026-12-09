@@ -18,6 +18,7 @@ import {
   simulate,
   type Action,
   type ScenarioId,
+  countsOvertakes,
 } from './engine';
 import { PRESETS } from './presets';
 import { Stage } from './Stage';
@@ -63,6 +64,7 @@ export default function ReadersWritersLesson() {
       stage={
         <div className="flex flex-col gap-3">
           <ScenarioTabs
+            ignoreActive
             label={t('scenario.label')}
             value={scenario}
             onChange={(s) => {
@@ -103,11 +105,11 @@ export default function ReadersWritersLesson() {
               return {
                 laneId: String(a.thread),
                 label: newlyViolated
-                  ? 'RW!'
+                  ? tg('swimlane.cell.violation')
                   : inside === 'write'
-                    ? 'W'
+                    ? tg('swimlane.cell.write')
                     : inside === 'read'
-                      ? 'R'
+                      ? tg('swimlane.cell.read')
                       : blocked
                         ? tg('swimlane.cell.wait')
                         : done
@@ -187,17 +189,19 @@ export default function ReadersWritersLesson() {
                   </button>
                 )}
               </div>
-              <div className="rounded-lg border border-border p-2 text-sm">
-                <p className="m-0 font-semibold">
-                  {withColon(t('verify.overtakes'))}
-                  {result.maxCounters.overtakes ?? 0}
-                </p>
-                {scenario === 'first' && (
-                  <p className="m-0 mt-1 text-xs text-muted">
-                    {t('verify.hint', { n: READERS - 1 })}
+              {countsOvertakes(scenario) && (
+                <div className="rounded-lg border border-border p-2 text-sm">
+                  <p className="m-0 font-semibold">
+                    {withColon(t('verify.overtakes'))}
+                    {result.maxCounters.overtakes ?? 0}
                   </p>
-                )}
-              </div>
+                  {scenario === 'first' && (
+                    <p className="m-0 mt-1 text-xs text-muted">
+                      {t('verify.hint', { n: READERS - 1 })}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="rounded-lg border border-border p-2 text-sm">
                 <p className="m-0 flex items-center gap-2 font-semibold">
                   {t('verify.deadlock')}

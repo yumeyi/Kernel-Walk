@@ -6,6 +6,7 @@ import { ScenarioTabs } from '@/components/ScenarioTabs';
 import { ScrollArea } from '@/components/ScrollArea';
 import { minWidthFor } from '@/components/scrollLayout';
 import { useLessonParam } from '@/components/useLessonParam';
+import { useSelectionParam } from '@/components/useSelectionParam';
 import { Workbench } from '@/components/Workbench';
 import { code } from './code';
 import { Diagram } from './Diagram';
@@ -20,30 +21,42 @@ import {
   WIN32_BASE,
   WIN_CLASSES,
   WIN_RELATIVES,
-  type BandId,
+  windowsEventMark,
   type CaseOs,
   type WinClass,
+  type WinEvent,
   type WinRelative,
 } from './model';
 import { PRESETS } from './presets';
 import { strings, type StringKey } from './strings';
 
 const COMPARE = ['levels', 'normal', 'io', 'rt'] as const;
+const BAND_IDS = BANDS.map((b) => b.id);
+// any time-sharing priority 0–59 (an event can land between the table's listed rows)
+const SOL_PRIOS = (raw: string) => /^(?:[0-9]|[1-5][0-9])$/.test(raw);
+const DEFAULT_SOL_PRIO = String(SOLARIS_TS_TABLE[8]!.prio);
 
 export default function SchedulerCaseStudiesLesson() {
   const { t: tg, tl, locale } = useI18n();
   const t = useLessonStrings(strings);
   const [os, setOs] = useLessonParam<CaseOs>('os', 'windows', MODES);
   // a deep link (?os=solaris) starts on that system's default band, as switching tabs does
-  const [selected, setSelected] = useState<BandId | null>(() =>
+  // The band, Windows class / relative level and Solaris row are in the URL, so a reload or a
+  // shared link opens the same state (M-U08-01).
+  const [selected, setSelected] = useSelectionParam(
+    BAND_IDS,
     os === 'solaris' ? 'ts-ia' : 'variable',
   );
   /** The guided question last opened; cleared by any manual change of system, band or row. */
   const [tourId, setTourId] = useState<string | null>(null);
-  const [winClass, setWinClass] = useState<WinClass>('normal');
-  const [winRel, setWinRel] = useState<WinRelative>('normal');
-  const [winCurr, setWinCurr] = useState<number>(WIN32_BASE.normal.normal);
-  const [solPrio, setSolPrio] = useState<number>(SOLARIS_TS_TABLE[8]!.prio);
+  const [winClass, setWinClass] = useLessonParam<WinClass>('cls', 'normal', WIN_CLASSES);
+  const [winRel, setWinRel] = useLessonParam<WinRelative>('rel', 'normal', WIN_RELATIVES);
+  // the current priority is free play (not in the URL), but it starts at the URL's base
+  const [winCurr, setWinCurr] = useState<number>(() => WIN32_BASE[winClass][winRel]);
+  const [solPrioRaw, setSolPrioRaw] = useLessonParam('prio', DEFAULT_SOL_PRIO, SOL_PRIOS);
+  const solPrio = Number(solPrioRaw);
+  const setSolPrio = (next: number | ((p: number) => number)) =>
+    setSolPrioRaw(String(typeof next === 'function' ? next(solPrio) : next));
   const [extraMark, setExtraMark] = useState<string | null>(null);
 
   const clsSelectId = useId();
@@ -63,6 +76,14 @@ export default function SchedulerCaseStudiesLesson() {
     setSelected('ts-ia');
     setTourId(null);
     setExtraMark(null);
+  };
+
+  /** A Windows event: new current priority, the code line it runs, and the band it acts on. */
+  const winEvent = (ev: WinEvent) => {
+    setExtraMark(windowsEventMark(winBase, winCurr, ev));
+    setWinCurr(applyWindowsEvent(winBase, winCurr, ev));
+    // the card describes the thread the event happened to, as the Solaris buttons do (L-U08-05)
+    setSelected(winBase >= 16 ? 'realtime' : 'variable');
   };
 
   const setWinPair = (cls: WinClass, rel: WinRelative) => {
@@ -155,8 +176,7 @@ export default function SchedulerCaseStudiesLesson() {
               type="button"
               className="btn py-1 text-xs"
               onClick={() => {
-                setWinCurr((c) => applyWindowsEvent(winBase, c, 'io-keyboard'));
-                setExtraMark(winBase < 16 ? 'win-boost' : null);
+                winEvent('io-keyboard');
               }}
             >
               {t('win.btnKey')}
@@ -165,8 +185,7 @@ export default function SchedulerCaseStudiesLesson() {
               type="button"
               className="btn py-1 text-xs"
               onClick={() => {
-                setWinCurr((c) => applyWindowsEvent(winBase, c, 'io-disk'));
-                setExtraMark(winBase < 16 ? 'win-boost' : null);
+                winEvent('io-disk');
               }}
             >
               {t('win.btnDisk')}
@@ -175,8 +194,7 @@ export default function SchedulerCaseStudiesLesson() {
               type="button"
               className="btn py-1 text-xs"
               onClick={() => {
-                setWinCurr((c) => applyWindowsEvent(winBase, c, 'quantum-expire'));
-                setExtraMark(winBase < 16 ? 'win-decay' : null);
+                winEvent('quantum-expire');
               }}
             >
               {t('win.btnDecay')}

@@ -64,7 +64,7 @@ export const strings = defineStrings({
     'step.mount':
       'mount {dev} 到 {at}：目錄 {at} 現在代表 {dev} 檔案系統的根。掛載表多了一筆項目。',
     'step.mountHide':
-      'mount {dev} 到 {at}：掛載期間，{at} 原本的內容被遮蔽（經由 {at} 再也到不了這 {n} 個檔案，但它們並沒有被刪除）。',
+      'mount {dev} 到 {at}：掛載期間，{at} 原本的內容被遮蔽（經由 {at} 再也到不了原本的 {n} 個檔案，但檔案並沒有被刪除）。',
     'step.umount': 'umount {dev}：項目從掛載表移除，{at} 又變回一般目錄。',
     'step.umountShow': 'umount {dev}：{at} 又變回一般目錄，原本的 {n} 個檔案原封不動地重新出現。',
     'step.busy':

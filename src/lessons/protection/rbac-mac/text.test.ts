@@ -4,7 +4,8 @@ import content_zh from './content.zh-TW.mdx?raw';
 import content_en from './content.en.mdx?raw';
 import { simulate } from './engine';
 import { PRESETS } from './presets';
-import { PROCS } from './model';
+import { OBJS, PROCS } from './model';
+import { strings } from './strings';
 import conv_en11 from './conventions.en.mdx?raw';
 import conv_zh11 from './conventions.zh-TW.mdx?raw';
 
@@ -34,5 +35,33 @@ describe('rbac-mac lesson text', () => {
     expect(conv_zh11).not.toContain('`sneaky`');
     expect(conv_en11).toContain(`“${label.en}”`);
     expect(conv_zh11).toContain(`「${label['zh-TW']}」`);
+  });
+});
+
+describe('Fix16 L-U24-04/05: rbac-mac narration as shown', () => {
+  const fill = (tpl: string, params: Record<string, unknown>, table: Record<string, string>) =>
+    tpl.replace(/\{(\w+)\}/g, (_, k: string) => {
+      const v = String(params[k] ?? '');
+      return k === 'perm' ? (table[`perm.${v}`] ?? v) : v;
+    });
+  it('zh type-enforcement steps put no spaces around the permission word', () => {
+    const zh = strings['zh-TW'] as Record<string, string>;
+    let seen = 0;
+    for (const proc of PROCS)
+      for (const obj of OBJS)
+        for (const perm of ['read', 'write'] as const)
+          for (const s of simulate({ proc: proc.id, obj: obj.id, perm })) {
+            const text = fill(zh[s.narration.key] ?? '', s.narration.params ?? {}, zh);
+            expect(text, s.narration.key).not.toMatch(/[一-鿿] [一-鿿]/);
+            seen += 1;
+          }
+    expect(seen).toBeGreaterThan(100);
+  });
+  it('en Bell–LaPadula sentences avoid “a unclassified” and a lower-case sentence start', () => {
+    const en = strings.en as Record<string, string>;
+    for (const [k, v] of Object.entries(en).filter(([k]) => /^mls\.(rule|final)\./.test(k))) {
+      if (k.includes('blp')) expect(v, k).not.toMatch(/\ban? \{(obj|subj)\}/);
+      expect(v, k).not.toMatch(/[.!?] \{(obj|subj)\}/);
+    }
   });
 });

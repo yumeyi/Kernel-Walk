@@ -181,9 +181,15 @@ function syscallScenario(b: Builder) {
   b.step('lookup', 'syscall.lookup', ['lookup', 'vec-128']);
   // A trap does not change the IPL, but common_entry still runs raise_ipl()/set_ipl(old).
   b.s.pc = 'sys_read';
-  b.step('handle', 'syscall.dispatch', ['save-regs', 'mask', 'dispatch', 'syscall']);
+  b.step('handle', 'syscall.dispatch', [
+    'save-regs',
+    'mask',
+    'dispatch',
+    'syscall-nr',
+    'syscall-call',
+  ]);
   b.s.eax = '4';
-  b.step('handle', 'syscall.return', ['syscall']);
+  b.step('handle', 'syscall.return', ['syscall-ret']);
   b.s.pc = 'common_entry';
   b.step('restore', 'syscall.restore', ['unmask', 'restore']);
   b.leave();
@@ -205,7 +211,8 @@ function exceptionScenario(b: Builder) {
   b.s.terminated = true;
   b.s.stack = [];
   b.s.vector = null;
-  b.s.pc = 'schedule';
+  // still in common_entry: schedule() is only reached through do_exit() in the next step
+  b.s.pc = 'common_entry';
   b.s.context = 'fault';
   // nothing is restored: back in common_entry the pending fatal signal ends the process, its saved
   // state is discarded, and do_exit() calls the scheduler
@@ -258,10 +265,11 @@ function nestedScenario(b: Builder) {
     'mask',
     'dispatch',
   ]);
-  b.step('handle', 'nested.timerRun', ['timer']);
+  // like the disk and keyboard handlers, the timer handler acknowledges its own interrupt
   b.s.irq.timer = 'idle';
+  b.step('handle', 'nested.timerRun', ['timer', 'eoi-timer']);
   b.leave();
-  b.step('resume', 'nested.backToDisk', ['eoi-timer', 'unmask', 'restore', 'iret']);
+  b.step('resume', 'nested.backToDisk', ['unmask', 'restore', 'iret']);
   b.s.irq.disk = 'idle';
   b.step('handle', 'nested.diskDone', ['disk', 'eoi-disk']);
   // set_ipl(old): IPL is back to 0, so the IPL no longer masks the keyboard. No interrupt is

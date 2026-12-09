@@ -195,7 +195,8 @@ export function simulate(raw: BankerInput): Trace<BankerState, K> {
           progressed = true;
           push(
             snap({ work, finish: [...finish], order: [...order], candidate: i, candidateOk: true }),
-            'scan.ok',
+            // the last one to finish: nothing to start again from (L-U12-05)
+            order.length === n ? 'scan.okLast' : 'scan.ok',
             {
               n: i,
               need: vec(need[i]!),
@@ -207,9 +208,11 @@ export function simulate(raw: BankerInput): Trace<BankerState, K> {
           );
           break; // restart the search from P0
         }
+        // the last unfinished process of a pass in which nobody finished: no next one to try
+        const lastTry = !finish.some((f, j) => j > i && !f);
         push(
           snap({ work, finish: [...finish], order: [...order], candidate: i, candidateOk: false }),
-          'scan.fail',
+          lastTry ? 'scan.failLast' : 'scan.fail',
           { n: i, need: vec(need[i]!), work: vec(work) },
           ['scan'],
         );

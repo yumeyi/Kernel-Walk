@@ -26,8 +26,11 @@ export interface State {
   nodes: Record<number, Node>;
   cwd: number;
   nextId: number;
-  /** Node ids visited by the last path lookup, in order. */
-  walked: number[];
+  /**
+   * Rows of the listing (`listing()` keys) the last operation walked through, in order. A path that
+   * runs through a row shown again (a link or a cycle) stops there: that row is not expanded.
+   */
+  walked: string[];
   /** Nodes that no path from the root reaches but that still exist (leaked by cycles). */
   unreachable: number[];
 }
@@ -63,6 +66,62 @@ export function resolve(s: State, path: string): { walked: number[]; id: number 
     walked.push(cur);
   }
   return { walked, id: parts.length > LIMITS.maxDepth ? null : cur };
+}
+
+/** One row of the listing: a depth-first walk from the root, each node expanded only once. */
+export interface Row {
+  /** The path the listing reached this row by ('' for the root). */
+  key: string;
+  depth: number;
+  name: string;
+  id: number;
+  /** The node was already listed above (a second link, or a cycle): not expanded again. */
+  again: boolean;
+  isDir: boolean;
+}
+
+export function listing(s: State): Row[] {
+  const out: Row[] = [];
+  const seen = new Set<number>();
+  const walk = (id: number, name: string, depth: number, key: string) => {
+    const node = s.nodes[id];
+    if (!node) return;
+    const again = seen.has(id);
+    out.push({ key, depth, name, id, again, isDir: node.kind === 'dir' });
+    if (again) return;
+    seen.add(id);
+    for (const e of node.entries) walk(e.id, e.name, depth + 1, `${key}/${e.name}`);
+  };
+  walk(ROOT, '', 0, '');
+  return out;
+}
+
+/**
+ * The listing rows a path walk passes through (Fix16 M-U21-01): the walk follows the names on
+ * screen, so a second name of a node lights its own row, not the row where the node was first
+ * listed. It stops at a row shown again (that row is not expanded) or at a missing name.
+ */
+export function walkRows(s: State, path: string): string[] {
+  const rows = listing(s);
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const { abs, parts } = split(path);
+  let cur = abs ? byKey.get('') : rows.find((r) => r.id === s.cwd && !r.again);
+  if (!cur) return [];
+  const out = [cur.key];
+  for (const p of parts.slice(0, LIMITS.maxDepth)) {
+    if (cur.again) break;
+    const next = byKey.get(`${cur.key}/${p}`);
+    if (!next) break;
+    out.push(next.key);
+    cur = next;
+  }
+  return out;
+}
+
+/** The rows of a new or removed entry's directory and of the entry itself (if still listed). */
+function entryRows(s: State, path: string): string[] {
+  const keys = walkRows(s, path);
+  return keys.length === split(path).parts.length + 1 ? keys.slice(-2) : keys.slice(-1);
 }
 
 function parentOf(s: State, path: string): { dir: number | null; name: string; depth: number } {
@@ -178,15 +237,16 @@ function apply(s: State, o: Op): R {
       };
     if (o.op === 'cd') {
       if (s.nodes[r.id]?.kind !== 'dir') return rej('step.notDir');
+      // resolve() returned the directory before chdir can switch to it (Fix16 L-U21-V-01)
       return {
-        state: { ...s, cwd: r.id, walked: r.walked },
+        state: { ...s, cwd: r.id, walked: walkRows(s, path) },
         key: 'step.cd',
         params: { path },
-        marks: ['start', 'walk'],
+        marks: ['start', 'walk', 'found'],
       };
     }
     return {
-      state: { ...s, walked: r.walked },
+      state: { ...s, walked: walkRows(s, path) },
       key: split(path).abs ? 'step.lookupAbs' : 'step.lookupRel',
       params: { path, n: r.walked.length - 1 },
       marks: ['start', 'walk', 'found'],
@@ -210,7 +270,7 @@ function apply(s: State, o: Op): R {
     }
     const next = addEntry(s, dir, name, s.nextId, { kind, entries: [] });
     return {
-      state: { ...next, walked: [dir, next.nextId - 1] },
+      state: { ...next, walked: entryRows(next, path) },
       key: kind === 'dir' ? 'step.mkdir' : 'step.create',
       params: { path },
       marks: ['create'],
@@ -233,7 +293,7 @@ function apply(s: State, o: Op): R {
     }
     const next = addEntry(s, dir, name, target.id);
     return {
-      state: withUnreachable({ ...next, walked: [dir, target.id] }),
+      state: withUnreachable({ ...next, walked: entryRows(next, path) }),
       key: 'step.link',
       params: { path, target: o.target, n: linkCount(next, target.id) },
       marks: ['create'],
@@ -252,8 +312,9 @@ function apply(s: State, o: Op): R {
   let next: State = {
     ...s,
     nodes: { ...s.nodes, [dir]: { ...d, entries: d.entries.filter((x) => x !== e) } },
-    walked: [dir],
   };
+  // the directory the name left (the name's own row is gone)
+  next = { ...next, walked: walkRows(next, path).slice(-1) };
   const left = linkCount(next, e.id);
   if (left === 0) {
     next = release(next, e.id);

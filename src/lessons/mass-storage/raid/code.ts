@@ -6,10 +6,7 @@ int read_block(int lbn) {                                                       
     disk_t d = data_disk(lbn);
     if (healthy(d)) return disk_read(d, lbn);              /* normal case: one I/O */  //@read-ok
     if (too_many_failed(lbn)) return -EIO;                 /* cannot reconstruct: data lost */  //@read-lost
-    int v = 0;                                                                         //@read-degraded
-    for_each_other_block_in_stripe(lbn, o)                 /* degraded: XOR the rest */ //@read-degraded
-        v ^= disk_read(o, stripe_of(lbn));                                             //@read-degraded
-    return v;                                                                          //@read-degraded
+    return reconstruct(lbn);   /* degraded: XOR of the survivors; with two blocks missing RAID 6 also uses Q */  //@read-degraded
 }
 int mirror_read(int lbn) { return disk_read(a_healthy_copy(lbn), lbn); }               //@mirror-read
 

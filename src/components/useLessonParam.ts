@@ -13,13 +13,18 @@ let batchParams: URLSearchParams | null = null;
  * string (`location.search`). Values are validated against `allowed`; invalid or default values
  * keep the URL clean, while non-default selections become shareable links and survive language
  * switches.
+ *
+ * `set(value, { explicit: true })` writes the value even when it is the default. Use it for a
+ * setting chosen by hand while `?preset=` stays in the URL: a preset implies its own value for a
+ * missing key (`usePresetUrlFill`), so dropping a hand-picked default would bring the preset's value
+ * back on a reload (Fix16 M-U04-01).
  */
 export function useLessonParam<T extends string>(
   key: string,
   defaultValue: T,
   /** The values accepted from the URL: a list, or a test for open-ended ids. */
   allowed: readonly T[] | ((raw: string) => boolean),
-): [T, (next: T | null) => void] {
+): [T, (next: T | null, opts?: { explicit?: boolean }) => void] {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const raw = params.get(key);
@@ -38,12 +43,12 @@ export function useLessonParam<T extends string>(
   });
 
   const setValue = useCallback(
-    (next: T | null) => {
+    (next: T | null, { explicit = false }: { explicit?: boolean } = {}) => {
       const cur = locRef.current;
       const curKey = `${cur.pathname}\0${cur.search}`;
       const base = batchParams && batchKey === curKey ? batchParams : cur.params;
       const copy = new URLSearchParams(base);
-      if (next === null || next === defaultValue) copy.delete(key);
+      if (next === null || (next === defaultValue && !explicit)) copy.delete(key);
       else copy.set(key, next);
       if (copy.toString() === base.toString()) return;
       batchKey = curKey;

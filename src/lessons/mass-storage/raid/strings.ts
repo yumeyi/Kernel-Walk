@@ -18,7 +18,8 @@ export const strings = defineStrings({
       'RAID 0 writes the single block to disk {d}. One I/O, but there is no redundancy.',
     'step.writeMirror':
       'The block is written to every healthy copy (writes: {w}). Mirrors need no reads for a write.',
-    'step.writeLost': 'The array has lost data and cannot accept this write safely.',
+    'step.writeLost':
+      'Block {lbn} cannot be written safely: every copy of it is gone, or its stripe can no longer be kept consistent. The write is refused.',
     'step.rmwRead':
       'Small write, read-modify-write: read the old data ({old}) and the old parity (reads: {r}). The parity needs the old values because the other data blocks are not read.',
     'step.rmwCompute':
@@ -42,6 +43,8 @@ export const strings = defineStrings({
     'step.replace': 'Disk {d} is replaced by a blank disk. Every stripe now has to be rebuilt.',
     'step.rebuildDone':
       'Disk {d} is rebuilt: every stripe has its block again, so the array has its full redundancy back.',
+    'step.rebuildDoneLost':
+      'Disk {d} is rebuilt: its mirror pair has both copies again. Another pair has lost both of its copies, so that pair’s data stays lost.',
     'step.rebuildDoneDegraded':
       'Disk {d} is rebuilt: every stripe has its block on it again. Disk {f} is still failed, so the array is still degraded; replace it to get the full redundancy back.',
     'step.rebuildDoneDegradedMany':
@@ -71,6 +74,8 @@ export const strings = defineStrings({
     'in.ops':
       'Operations (max {max}): w5=9 writes 9 to block 5, r3 reads, f2 fails disk 2, rb2 replaces and rebuilds disk 2',
     'in.apply': 'Apply',
+    'in.clamped':
+      'Some operations do not fit this array (a block, disk or value out of range): the simulation uses the nearest valid one.',
     'disk.label': 'Disk {d}',
     'disk.failed': 'FAILED',
     'disk.blank': 'unavailable',
@@ -106,7 +111,8 @@ export const strings = defineStrings({
     'step.writeReq': '把 {v} 寫入邏輯區塊 {lbn}（磁碟 {d}、條帶 {st}）。',
     'step.write0': 'RAID 0 只把這個區塊寫到磁碟 {d}。只要一次 I/O，但沒有任何備援。',
     'step.writeMirror': '區塊寫到每一份正常的副本：{w} 次寫入。鏡像寫入不需要先讀。',
-    'step.writeLost': '陣列已經遺失資料，無法安全地接受這次寫入。',
+    'step.writeLost':
+      '區塊 {lbn} 無法安全寫入：它的每一份副本都已遺失，或它的條帶已無法保持一致。拒絕這次寫入。',
     'step.rmwRead':
       '小型寫入，讀取—修改—寫入：讀出舊資料（{old}）與舊的同位檢查區塊：共 {r} 次讀取。因為不讀其他資料區塊，所以同位檢查要用到舊值。',
     'step.rmwCompute':
@@ -128,6 +134,8 @@ export const strings = defineStrings({
     'step.notFailed': '磁碟 {d} 並沒有故障，所以沒有東西要更換。',
     'step.replace': '磁碟 {d} 被換成一顆空白的磁碟。現在每個條帶都必須重建。',
     'step.rebuildDone': '磁碟 {d} 重建完成：每個條帶都補回了它的區塊，陣列恢復完整的備援。',
+    'step.rebuildDoneLost':
+      '磁碟 {d} 重建完成：它的鏡像配對又有兩份副本了。另一對已失去兩份副本，那一對的資料仍然遺失。',
     'step.rebuildDoneDegraded':
       '磁碟 {d} 重建完成：每個條帶在它上面的區塊都補回來了。但磁碟 {f} 仍然故障，陣列仍處於降級狀態；更換它才能恢復完整的備援。',
     'step.rebuildDoneDegradedMany':
@@ -153,6 +161,7 @@ export const strings = defineStrings({
     'in.ops':
       '操作（最多 {max} 個）：w5=9 把 9 寫入區塊 5，r3 讀取，f2 讓磁碟 2 故障，rb2 更換並重建磁碟 2',
     'in.apply': '套用',
+    'in.clamped': '有些操作超出這個陣列的範圍（區塊、磁碟或數值）：模擬改用最接近的有效值。',
     'disk.label': '磁碟 {d}',
     'disk.failed': '故障',
     'disk.blank': '無法讀取',

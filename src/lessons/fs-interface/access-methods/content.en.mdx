@@ -15,7 +15,7 @@ Treat the file as a numbered sequence of fixed-size records that can be read in 
 When you want a record by **key** rather than by number — or records vary in length — a separate **index** maps keys to locations, like the index of a book. The index is sorted, so a lookup can binary-search it; a huge index can itself be indexed (ISAM, the indexed sequential access method, and B-trees). A lookup costs a few index reads plus one data read, which is far fewer than scanning, but the index takes space and must be updated whenever records are added or removed.
 
 <Note kind="tip" title="Try this">
-Switch the method, then open the **Cost comparison** tab and slide *k* from 1 to the last record. Sequential grows with *k*; direct stays at 1; indexed stays at a few reads, at most ⌊log₂ (index blocks)⌋ + 2 whichever *k* you pick (fewer when the search happens to land on the right index block early). What grows logarithmically is the indexed cost as the file size *n* grows: set 1 record per block and raise *n* to 512.
+On the **Inputs** tab, slide *k* from 1 to the last record, and look at the **Cost comparison** tab after each change to see the reads of all three methods (or step through one method on the stage). Sequential grows with *k*; direct stays at 1; indexed stays at a few reads, at most ⌊log₂ (index blocks)⌋ + 2 whichever *k* you pick (fewer when the search happens to land on the right index block early). What grows logarithmically is the indexed cost as the file size *n* grows: set 1 record per block and raise *n* to 512.
 </Note>
 
 ## On real systems

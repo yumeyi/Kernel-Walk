@@ -11,7 +11,15 @@ import { usePlayer } from '@/components/usePlayer';
 import { usePredict, type PredictQuestion } from '@/components/usePredict';
 import { Workbench } from '@/components/Workbench';
 import { code } from './code';
-import { formatOps, MAX_OPS, normalize, parseOps, simulate, type CowInput } from './engine';
+import {
+  formatOps,
+  MAX_OPS,
+  normalize,
+  parseOps,
+  predictAnswer,
+  simulate,
+  type CowInput,
+} from './engine';
 import { PRESETS } from './presets';
 import { Stage } from './Stage';
 import { strings } from './strings';
@@ -36,13 +44,7 @@ export default function CopyOnWriteLesson() {
     (i: number): PredictQuestion | null => {
       const before = trace[i - 1]?.state;
       if (!before || before.stage !== 'access' || before.op?.kind !== 'access') return null;
-      const st = trace[i]!.state;
-      let answer: string | null = null;
-      if (st.stage === 'ok') answer = 'ok';
-      else if (st.stage === 'zero-fault') answer = 'zero';
-      else if (st.stage === 'cow-fault') {
-        answer = trace[i + 1]?.state.stage === 'segv' ? 'segv' : 'cow';
-      }
+      const answer = predictAnswer(trace, i);
       if (!answer) return null;
       return {
         prompt: t('predict.q', {

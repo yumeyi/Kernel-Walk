@@ -31,6 +31,25 @@ describe('disk chart', () => {
             Math.abs(Number(a.getAttribute('x')) - Number(b.getAttribute('x'))),
           ).toBeGreaterThanOrEqual(18);
   });
+  // Fix16 L-U00-V-01: the legend's descenders (g, y) were clipped by the bottom of the SVG
+  it('leaves room below the legend baseline for descenders', () => {
+    const st = simulate({
+      cylinders: 200,
+      head: 53,
+      requests: [98, 183],
+      algorithm: 'fcfs',
+      direction: 'up',
+    } as never)[0]!.state;
+    const { container } = render(
+      <DiskChart state={st} cylinders={200} requests={[98, 183]} t={t} />,
+    );
+    const h = Number(container.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[3]);
+    const legend = [...container.querySelectorAll('text')].find(
+      (e) => e.textContent === strings.en['chart.pending'],
+    )!;
+    const font = Number(legend.getAttribute('font-size'));
+    expect(h - Number(legend.getAttribute('y'))).toBeGreaterThanOrEqual(0.3 * font);
+  });
   it('step narration has no “1 cylinders”', () => {
     for (const v of Object.values(strings.en)) expect(v).not.toMatch(/\{d\} cylinders/);
   });

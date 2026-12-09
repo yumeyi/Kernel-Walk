@@ -1,5 +1,6 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { I18nProvider } from '@/i18n/I18nProvider';
 import { simulate } from './engine';
 import { Stage } from './Stage';
 
@@ -18,5 +19,22 @@ describe('buffer-overflow stage', () => {
       expect(r.className).toMatch(/border-err bg-err\/10/);
       expect(r.className).not.toMatch(/border-warn|bg-warn|bg-surface|border-border/);
     }
+  });
+});
+
+// Fix16 L-U25-04: the input line uses the locale's colon (zh: full-width, no space)
+describe('buffer-overflow input line', () => {
+  it('reads 「輸入位元組（27）：…」 in zh-TW', () => {
+    const state = simulate('hijack').at(-1)!.state;
+    const { container } = render(
+      <I18nProvider locale="zh-TW">
+        <Stage
+          state={state}
+          t={(k, p) => (k === 'input.label' ? `輸入位元組（${p?.n}）` : k)}
+          input="AAA"
+        />
+      </I18nProvider>,
+    );
+    expect(container.textContent).toContain(`輸入位元組（${state.input.length}）：AAA`);
   });
 });

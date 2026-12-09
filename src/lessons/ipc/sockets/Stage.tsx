@@ -61,7 +61,12 @@ function Box({
     >
       <h3 className="m-0 text-sm font-semibold">{t(title)}</h3>
       <p className="m-0 text-xs">
-        {listed ? t('sock.line', { fd: side.fds[0] ?? 0, st: st(side.state) }) : st(side.state)}
+        {listed
+          ? t(side.inherited?.includes(side.fds[0] ?? -1) ? 'sock.lineInherited' : 'sock.line', {
+              fd: side.fds[0] ?? 0,
+              st: st(side.state),
+            })
+          : st(side.state)}
         <TcpName st={side.state} />
       </p>
       {side.conn && (
@@ -108,7 +113,15 @@ export function Stage({ state, t }: { state: State; t: T }) {
           title="side.client"
           side={state.client}
           active={a === 'client' || a === 'both'}
-          blocked={state.clientBlocked ? 'blocked.connect' : null}
+          blocked={
+            state.clientBlocked
+              ? 'blocked.connect'
+              : state.clientWaitIn === 'read'
+                ? 'blocked.read'
+                : state.clientWaitIn === 'recvfrom'
+                  ? 'blocked.recvfrom'
+                  : null
+          }
           received={state.received.client}
           t={t}
         />
@@ -146,7 +159,9 @@ export function Stage({ state, t }: { state: State; t: T }) {
                   state.server.state === 'listening'
                   ? 'blocked.accept'
                   : 'blocked.recvfrom'
-                : null
+                : state.serverWaitIn === 'read'
+                  ? 'blocked.read'
+                  : null
           }
           backlog={state.backlog}
           backlogMax={state.backlogMax}

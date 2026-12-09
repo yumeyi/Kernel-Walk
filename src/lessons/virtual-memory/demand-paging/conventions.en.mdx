@@ -1,4 +1,4 @@
 - Memory has 4 frames. The process has 6 legal pages (0–5); the page table has two more entries (6 and 7) that stand for addresses outside the address space.
 - The victim is the page loaded first (FIFO). This is only to keep the walkthrough short; real policies are the subject of <LessonLink id="page-replacement">Page Replacement</LessonLink>.
-- Disk blocks are numbered 100 + page number. The free-frame list, the TLB (translation look-aside buffer) and permission bits are left out.
+- Disk blocks are numbered 100 + page number. The free-frame list is not drawn: an empty frame is on it. The TLB (translation look-aside buffer) and permission bits are left out.
 - A write sets the dirty bit in hardware; real systems keep the dirty bit in the page-table entry, while the simulator shows it on the frame. The simulator writes the victim back before invalidating its entry, as textbooks do; real kernels unmap the page (and flush its TLB entry) first so it cannot change during the write.

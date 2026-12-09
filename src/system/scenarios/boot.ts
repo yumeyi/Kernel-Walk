@@ -378,10 +378,11 @@ export const boot: Scenario<BootVariant> = {
             0: { rip: usym(SYSTEMD_BIN, 'manager_loop', 64), rax: '0x32c (child PID 812)' },
             1: GETTY_START,
           },
+      // P1 is still in manager_loop (user mode): it calls epoll_wait() only in the next step
       code: single
-        ? { 0: [{ listing: 'initC', marks: ['fork', 'wait'] }] }
+        ? { 0: [{ listing: 'initC', marks: ['fork'] }] }
         : {
-            0: [{ listing: 'initC', marks: ['fork', 'wait'] }],
+            0: [{ listing: 'initC', marks: ['fork'] }],
             1: [{ listing: 'gettyC', marks: ['start'] }],
           },
       stack: single
@@ -408,9 +409,18 @@ export const boot: Scenario<BootVariant> = {
     ev.push({
       narration: single ? 'boot.prompt.1' : 'boot.prompt.2',
       regs: single ? { 0: GETTY } : { 0: IDLE_REGS, 1: GETTY },
+      // CPU 0 first runs P1 into epoll_wait() (it blocks), then P2 (one core) or idles (two)
       code: single
-        ? { 0: [{ listing: 'gettyC', marks: ['prompt'] }] }
-        : { 0: IDLE_CODE, 1: [{ listing: 'gettyC', marks: ['prompt'] }] },
+        ? {
+            0: [
+              { listing: 'initC', marks: ['wait'] },
+              { listing: 'gettyC', marks: ['prompt'] },
+            ],
+          }
+        : {
+            0: [{ listing: 'initC', marks: ['wait'] }, ...IDLE_CODE],
+            1: [{ listing: 'gettyC', marks: ['prompt'] }],
+          },
       stack: single ? { 0: ['write', 'main'] } : { 0: IDLE_STACK, 1: ['write', 'main'] },
       // A few microseconds of syscall and tty work plus drawing seven glyphs on the console.
       ns: 20_000,

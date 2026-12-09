@@ -200,3 +200,45 @@ describe('Fix4 links findings', () => {
         );
   });
 });
+
+describe('Fix16 links findings', () => {
+  it('L-U21-01: a third hard link does not say “both names”', () => {
+    const t = simulate([{ kind: 'create' }, { kind: 'ln', src: 'a' }, { kind: 'ln', src: 'a' }]);
+    expect(t.at(-1)!.narration).toMatchObject({ key: 'step.ln', params: { n: 3 } });
+    for (const k of ['step.ln', 'step.lnRevive'] as const) {
+      expect(strings.en[k]).not.toMatch(/\bboth\b/);
+      expect(strings['zh-TW'][k]).not.toContain('兩個名稱');
+    }
+  });
+
+  it('L-U21-02: mv counts only links it newly breaks, and says when the renamed link loops', () => {
+    // c → b → a; a renamed (b, c dangle); then b renamed onto the free name a: a → "a"
+    const chain = simulate([
+      { kind: 'create' },
+      { kind: 'lns', src: 'a' },
+      { kind: 'lns', src: 'b' },
+      { kind: 'mv', src: 'a' },
+      { kind: 'mv', src: 'b' },
+    ]);
+    expect(chain[4]!.narration).toMatchObject({ key: 'step.mv', params: { n: 2 } });
+    expect(chain[5]!.narration.key).toBe('step.mvStaleLoop');
+    expect(follow(chain[5]!.state, 'a').outcome).toBe('loop');
+    // b → a; a removed; b renamed onto a: no link stored b, but the renamed one loops
+    const self = simulate([
+      { kind: 'create' },
+      { kind: 'lns', src: 'a' },
+      { kind: 'rm', src: 'a' },
+      { kind: 'mv', src: 'b' },
+    ]);
+    expect(self.at(-1)!.narration.key).toBe('step.mvLoop');
+    // one link broken: the .one sentence exists in English
+    const one = simulate([{ kind: 'create' }, { kind: 'lns', src: 'a' }, { kind: 'mv', src: 'a' }]);
+    expect(one.at(-1)!.narration).toMatchObject({ key: 'step.mv', params: { n: 1 } });
+    expect(strings.en['step.mv.one']).toContain('1 symbolic link that led');
+  });
+
+  it('L-U21-03: zh says nothing about “它們” for a count that can be one', () => {
+    for (const k of ['step.rmFreedDangling', 'step.rmSymDangling', 'step.rmKeptDangling'] as const)
+      expect(strings['zh-TW'][k]).not.toMatch(/它們|這些/);
+  });
+});

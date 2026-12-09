@@ -3,7 +3,7 @@ import { ScrollArea } from '@/components/ScrollArea';
 import { useScrollIntoView } from '@/components/scrollLayout';
 import { procFill, procInk } from '@/components/procColor';
 import { Metric, MetricGrid } from '@/components/Metric';
-import { LIMITS, type LiveState, type Phase } from './engine';
+import { LIMITS, truncation, type LiveState, type Phase } from './engine';
 import type { StringKey } from './strings';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
@@ -151,14 +151,7 @@ export function Results({ state, failures, t }: { state: LiveState; failures: nu
       )}
       {state.truncated && (
         <p className="m-0 rounded-lg border border-warn/60 bg-warn/10 px-3 py-2 text-sm font-semibold text-warn">
-          {/* once one thread is through, nothing collides any more: say which one is left */}
-          {state.finished[0] !== null || state.finished[1] !== null
-            ? t('banner.truncatedOne', {
-                n: LIMITS.maxTicks,
-                done: state.finished[0] !== null ? 'T1' : 'T2',
-                left: state.finished[0] !== null ? 'T2' : 'T1',
-              })
-            : t('banner.truncated', { n: LIMITS.maxTicks })}
+          {truncationText(state, t)}
         </p>
       )}
       {done && (
@@ -168,4 +161,13 @@ export function Results({ state, failures, t }: { state: LiveState; failures: nu
       )}
     </div>
   );
+}
+
+function truncationText(state: LiveState, t: T): string {
+  const why = truncation(state);
+  const n = LIMITS.maxTicks;
+  if (why.kind === 'oneDone')
+    return t('banner.truncatedOne', { n, done: why.done, left: why.left });
+  if (why.kind === 'holdsBoth') return t('banner.truncatedHolds', { n, who: why.who });
+  return t('banner.truncated', { n });
 }

@@ -97,3 +97,17 @@ describe('demand paging', () => {
     }
   });
 });
+
+describe('Fix16 demand-paging', () => {
+  it('L-U16-02: the read start and the read completion light their own lines', () => {
+    const lines = (m: string) => code.marks[m]!;
+    for (const id of SCENARIOS) {
+      for (const s of simulate(id)) {
+        if (s.narration.key === 'step.readStart') expect(s.marks).toEqual(['read-start']);
+        if (s.narration.key === 'step.readDone') expect(s.marks).toEqual(['read-done']);
+      }
+    }
+    expect(Math.max(...lines('read-start'))).toBeLessThan(Math.min(...lines('read-done')));
+    expect(code.code.split('\n')[lines('read-done')[0]! - 1]).toMatch(/read is complete/);
+  });
+});

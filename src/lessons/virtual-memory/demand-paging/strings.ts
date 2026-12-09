@@ -147,7 +147,7 @@ export const strings = defineStrings({
     'step.trap':
       '有效位元是 0，所以 MMU 發出 page fault：陷入核心（使用者模式 → 核心模式）。暫存器被儲存，錯誤位址被記錄下來。',
     'step.illegal':
-      'page {p} 不在行程的位址空間內（合法 page 是 0–{legal}）。這是非法參照，而不是一般的 page fault：作業系統對該行程傳送致命的訊號（Linux 上是 SIGSEGV，預設動作是終止行程）。',
+      'page {p} 不在行程的位址空間內（合法 page 是 0–{legal}）。這是非法參照，而不是 page 不在記憶體中：作業系統對該行程傳送致命的訊號（Linux 上是 SIGSEGV，預設動作是終止行程）。',
     'step.legal':
       '核心查閱行程自己的記錄：page {p} 合法，內容在磁碟的區塊 {block}。它只是還沒進入記憶體。',
     'step.freeFrame': 'frame {f} 在 free-frame list 上。核心取用它。',

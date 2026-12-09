@@ -1,6 +1,6 @@
 import { procFill } from '@/components/procColor';
 import { useI18n } from '@/i18n/I18nProvider';
-import { LIMITS, PROCS, type State } from './engine';
+import { LIMITS, PROCS, timerStopped, type State } from './engine';
 import type { StringKey } from './strings';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
@@ -43,7 +43,18 @@ export function Stage({ state, t }: { state: State; t: T }) {
         <div className="rounded-lg border border-border px-3 py-1.5">
           <dt className="text-[11px] text-muted">{t('stat.counter')}</dt>
           <dd className="m-0 text-lg font-semibold tabular-nums">
-            {state.counter === null ? t('stat.counterNone') : state.counter}
+            {state.counter === null ? (
+              t('stat.counterNone')
+            ) : timerStopped(state) ? (
+              <>
+                {t('stat.counterIdle')}
+                <span className="block text-[11px] font-normal text-muted">
+                  {t('stat.counterIdleWhy')}
+                </span>
+              </>
+            ) : (
+              state.counter
+            )}
           </dd>
         </div>
         {PROCS.map((p, i) => (

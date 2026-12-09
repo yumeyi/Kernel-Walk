@@ -40,7 +40,7 @@ describe('contiguous-allocation controls', () => {
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
     });
-    expect(screen.getByText(/searching from address 0\?/)).toBeInTheDocument();
+    expect(screen.getByText(/contains or follows address 0\?/)).toBeInTheDocument();
   });
 
   // S-memory-basics-02: after fragmentation the button offered "Allocate P1", a name already freed
@@ -51,5 +51,18 @@ describe('contiguous-allocation controls', () => {
     expect(screen.getByRole('button', { name: 'Allocate P5' })).toBeInTheDocument();
     stepTo(container, 5); // P1 freed, P3 still allocated
     expect(screen.getByRole('button', { name: 'Allocate P5' })).toBeInTheDocument();
+  });
+});
+
+// Fix16 S-U13-01: a compaction that moved nothing gets no timeline marker
+describe('contiguous-allocation markers', () => {
+  it('no Compact marker for no-op compactions', () => {
+    renderLesson(Lesson, { search: '?preset=blank' });
+    for (let i = 0; i < 3; i++)
+      act(() => {
+        fireEvent.click(screen.getByRole('button', { name: strings.en['ctl.compact'] }));
+      });
+    const titles = [...document.querySelectorAll('[title]')].map((e) => e.getAttribute('title'));
+    expect(titles).not.toContain(strings.en['ctl.compact']);
   });
 });

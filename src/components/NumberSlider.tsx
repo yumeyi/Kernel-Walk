@@ -15,6 +15,12 @@ interface NumberSliderProps {
   step?: number;
   /** Round typed values to whole numbers (counts such as tasks or cores). */
   integer?: boolean;
+  /**
+   * The values the lesson keeps, as a rounding rule (`integer` is `Math.round`). Typed and slid
+   * values go through it before `onChange`, so the lesson does not round them again, and an arrow
+   * key on a log slider moves to the next value it keeps instead of rounding back (M-U19-02).
+   */
+  quantize?: (v: number) => number;
   unit?: string;
   hint?: string;
 }
@@ -29,6 +35,7 @@ export function NumberSlider({
   log = false,
   step = 1,
   integer = false,
+  quantize,
   unit,
   hint,
 }: NumberSliderProps) {
@@ -45,7 +52,8 @@ export function NumberSlider({
     if (commits > 0) setText(String(valueRef.current));
   }, [commits]);
 
-  const clamp = (v: number) => Math.max(min, Math.min(max, integer ? Math.round(v) : v));
+  const q = quantize ?? (integer ? Math.round : (v: number) => v);
+  const clamp = (v: number) => Math.max(min, Math.min(max, q(v)));
   const safeMin = log ? Math.max(min, 1e-12) : min;
   const safeMax = log ? Math.max(max, safeMin * 10) : max;
   const toPos = (v: number) => {
@@ -108,12 +116,12 @@ export function NumberSlider({
         onChange={(e) => {
           const pos = Number(e.target.value);
           let next = fromPos(pos);
-          // A log scale packs several positions into one whole number near its low end (1–55 of
-          // 1–1024 all round back to themselves), so an arrow key would never leave the value.
-          // Move to the neighbouring whole number in the direction of the step instead.
-          if (log && integer && next === value && pos !== toPos(value)) {
-            next = clamp(value + Math.sign(pos - toPos(value)));
-          }
+          // A log scale packs several positions into one kept value near its low end (1–55 of
+          // 1–1024 all round back to 1), so an arrow key would never leave the value. Walk on in
+          // the direction of the step to the next position that keeps a different value.
+          const dir = Math.sign(pos - toPos(value));
+          for (let p = pos; log && next === value && dir !== 0 && p >= 0 && p <= STEPS; p += dir)
+            next = fromPos(p);
           if (next !== value) onChange(next);
         }}
         aria-valuetext={`${value}${unit ? ` ${unit}` : ''}`}

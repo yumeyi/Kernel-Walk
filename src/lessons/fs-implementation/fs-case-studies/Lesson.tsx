@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useI18n, useLessonStrings } from '@/i18n/I18nProvider';
 import { InlineCode } from '@/components/InlineCode';
 import { RowDiagram } from '@/components/RowDiagram';
@@ -16,6 +17,14 @@ export default function FsCaseStudiesLesson() {
   const [selected, setSelected] = useSelectionParam();
   const items = REGIONS.filter((r) => r.fs === fs);
   const item = items.find((r) => r.id === selected) ?? null;
+  // only a box of the view on screen is selected (Fix16 C2, L-U22-04)
+  const sel = item?.id ?? null;
+  // An id from a stale link or another view selects nothing: drop it from the URL too. A tour
+  // button sets the view and the selection in one navigation, so it is not caught here.
+  const stale = selected !== null && item === null;
+  useEffect(() => {
+    if (stale) setSelected(null);
+  }, [stale, setSelected]);
 
   const stage = (
     <div className="flex flex-col gap-3">
@@ -31,8 +40,8 @@ export default function FsCaseStudiesLesson() {
       <div className="overflow-x-auto">
         <RowDiagram
           label={t('diagram.label')}
-          selected={selected}
-          onSelect={(id) => setSelected((s) => (s === id ? null : id))}
+          selected={sel}
+          onSelect={(id) => setSelected(sel === id ? null : id)}
           items={items.map((r) => ({ id: r.id, label: tl(r.name), sub: tl(r.sub), tone: r.tone }))}
         />
       </div>
@@ -74,7 +83,7 @@ export default function FsCaseStudiesLesson() {
             <div className="flex flex-col gap-2">
               <p className="m-0 text-xs text-muted">{t('tour.intro')}</p>
               {PRESETS.map((p) => {
-                const active = fs === p.fs && selected === p.select;
+                const active = fs === p.fs && sel === p.select;
                 return (
                   <button
                     key={p.id}

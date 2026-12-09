@@ -192,3 +192,47 @@ describe('distributed architectures', () => {
     expect(one[3]!.narration.key).toBe('step.failover');
   });
 });
+
+describe('Fix16 L-U27-01/02, L-U27-V-01: heartbeats and failures say whether service comes back', () => {
+  const fail = (node: number): Action => ({ kind: 'fail', node });
+  const tick: Action = { kind: 'tick' };
+  /** Every action log of length ≤ 5 on each architecture (3 nodes are enough to reach each case). */
+  function* logs(arch: Arch, depth = 5): Generator<Action[]> {
+    const n = simulate(arch, []).at(-1)!.state.up.length;
+    const acts: Action[] = [tick];
+    for (let i = 0; i < n; i++) acts.push(fail(i), { kind: 'repair', node: i });
+    const walk = function* (prefix: Action[]): Generator<Action[]> {
+      yield prefix;
+      if (prefix.length < depth) for (const a of acts) yield* walk([...prefix, a]);
+    };
+    yield* walk([]);
+  }
+  it('no heartbeat says "nothing needs to change" while service is lost', () => {
+    for (const arch of ARCHS) {
+      for (const p of PRESETS)
+        for (const s of simulate(arch, p.actions))
+          if (s.narration.key === 'step.tick') expect(s.state.served, arch).toBe(s.state.total);
+      for (const log of logs(arch)) {
+        const s = simulate(arch, log).at(-1)!;
+        if (s.narration.key === 'step.tick') expect(s.state.served, arch).toBe(s.state.total);
+        if (s.narration.key === 'step.detect') expect(s.state.up.some(Boolean)).toBe(true);
+      }
+    }
+    expect(simulate('cs', [fail(0), tick]).at(-1)!.narration.key).toBe('step.tickDown.cs');
+    const all = simulate('sym', [fail(0), fail(1), fail(2), tick]);
+    expect(all.at(-2)!.narration.key).toBe('step.fail.symAll');
+    expect(all.at(-1)!.narration.key).toBe('step.tickDown.symNone');
+    expect(all.at(-1)!.marks).not.toContain('hb-detect');
+  });
+  it('a symmetric failure the survivors cannot absorb says so', () => {
+    for (const id of ['two', 'standby']) {
+      const t = simulate('sym', PRESETS.find((p) => p.id === id)!.actions);
+      const fails = t.filter((s) => s.narration.key.startsWith('step.fail.sym'));
+      expect(
+        fails.map((s) => s.narration.key),
+        id,
+      ).toContain('step.fail.symFull');
+    }
+    expect(simulate('sym', [fail(0)]).at(-1)!.narration.key).toBe('step.fail.sym');
+  });
+});

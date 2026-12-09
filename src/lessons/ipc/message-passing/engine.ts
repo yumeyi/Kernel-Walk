@@ -101,7 +101,13 @@ function apply(s: State, a: Action): Result {
     if (cfg.blockingSend)
       return {
         state: { ...s, next: m + 1, blockedSend: m, last: 'P' },
-        key: cap === 0 ? 'blk.sendRendezvous' : 'blk.sendFull',
+        // a rendezvous only when receive blocks too (the lesson's definition, Fix16 L-U04-03)
+        key:
+          cap === 0
+            ? cfg.blockingReceive
+              ? 'blk.sendRendezvous'
+              : 'blk.sendNoBuffer'
+            : 'blk.sendFull',
         params: { m, dest, cap },
         marks: [sendMark],
       };
@@ -148,7 +154,7 @@ function apply(s: State, a: Action): Result {
     };
   }
   if (s.blockedSend !== null) {
-    // Rendezvous: take the message straight from the blocked sender.
+    // Take the message straight from the blocked sender (a rendezvous when receive blocks too).
     const m = s.blockedSend;
     return {
       state: {
@@ -157,7 +163,7 @@ function apply(s: State, a: Action): Result {
         delivered: [...s.delivered, { to: who, msg: m }],
         last: who,
       },
-      key: 'ok.recvRendezvous',
+      key: cfg.blockingReceive ? 'ok.recvRendezvous' : 'ok.recvFromBlocked',
       params: { m, who },
       marks: [recvMark],
     };

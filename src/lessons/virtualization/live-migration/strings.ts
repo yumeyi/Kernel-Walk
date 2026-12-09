@@ -15,7 +15,7 @@ export const strings = defineStrings({
     'step.stall':
       'Pre-copy stops: round {n} did not shrink the dirty set — the guest dirties memory at least as fast as it is copied, so another round cannot catch up. The migration gives up on pre-copy and pauses the guest to copy all {dirty} MB.',
     'step.limit':
-      'Pre-copy stops at the round limit: {n} rounds have run and {dirty} MB are still dirty, above the {thr} MB threshold. Each round still shrank the set, just slowly. The guest is paused to copy those {dirty} MB.',
+      'Pre-copy stops at the round limit: {n} rounds have run and {dirty} MB are still dirty, above the {thr} MB threshold. Each round shrank the dirty set to {pct} % of the previous one. The guest is paused to copy those {dirty} MB.',
     'step.limit.one':
       'Pre-copy stops at the round limit: 1 round has run and {dirty} MB are still dirty, above the {thr} MB threshold. The guest is paused to copy those {dirty} MB.',
     'step.switch':
@@ -26,6 +26,8 @@ export const strings = defineStrings({
       'Migrated in {total} s, sending {sent} MB for a {mem} MB guest, but the downtime was {ms} ms — pre-copy helped little. Possible remedies: more bandwidth, throttling the guest (auto-converge), compressing pages, or post-copy.',
     'step.resultLimit':
       'Migrated in {total} s with a downtime of {ms} ms, against {stopcopy} s for stopping and copying everything. Hitting the round limit has a price: the downtime is set by whatever was still dirty, not by the threshold, and the migration is long and heavy: {sent} MB, {ratio} × the {mem} MB of guest memory. Throttling the guest (auto-converge) would converge sooner.',
+    'step.resultLimitLight':
+      'Migrated in {total} s with a downtime of {ms} ms, against {stopcopy} s for stopping and copying everything. Hitting the round limit has a price: the downtime is set by whatever was still dirty, not by the threshold. It sent {sent} MB, {ratio} × the {mem} MB of guest memory. Throttling the guest (auto-converge) would converge sooner.',
     'in.title': 'Migration parameters',
     'in.memory': 'Guest memory',
     'in.bandwidth': 'Network bandwidth',
@@ -67,7 +69,7 @@ export const strings = defineStrings({
     'step.stall':
       'pre-copy 停止：第 {n} 輪沒有讓髒集合縮小——客體改寫記憶體的速度不低於複製速度，再多一輪也追不上。遷移放棄 pre-copy，暫停客體並複製全部 {dirty} MB。',
     'step.limit':
-      'pre-copy 在輪數上限停止：已經跑了 {n} 輪，仍有 {dirty} MB 是髒的，高於 {thr} MB 的門檻。每一輪其實都有縮小，只是很慢。暫停客體並複製這 {dirty} MB。',
+      'pre-copy 在輪數上限停止：已經跑了 {n} 輪，仍有 {dirty} MB 是髒的，高於 {thr} MB 的門檻。每一輪都把髒集合縮小到前一輪的 {pct} %。暫停客體並複製這 {dirty} MB。',
     'step.switch':
       '客體在目的地繼續執行，網路也被導向目的地。停機時間：{ms} ms。來源端的副本可以釋放。',
     'step.result':
@@ -76,6 +78,8 @@ export const strings = defineStrings({
       '遷移花了 {total} 秒，為 {mem} MB 的客體傳送了 {sent} MB，但停機時間達 {ms} ms——pre-copy 幫助不大。可能的對策：更多頻寬、讓客體慢下來（auto-converge）、壓縮 page，或 post-copy。',
     'step.resultLimit':
       '遷移花了 {total} 秒，停機時間 {ms} ms；若把客體停下來再複製全部，要停 {stopcopy} 秒。撞到輪數上限是有代價的：停機時間由當時還剩下的髒記憶體決定，而不是門檻；遷移時間也很長、流量很大：{sent} MB，是 {mem} MB 客體記憶體的 {ratio} 倍。讓客體慢下來（auto-converge）可以更早收斂。',
+    'step.resultLimitLight':
+      '遷移花了 {total} 秒，停機時間 {ms} ms；若把客體停下來再複製全部，要停 {stopcopy} 秒。撞到輪數上限是有代價的：停機時間由當時還剩下的髒記憶體決定，而不是門檻。共傳送 {sent} MB，是 {mem} MB 客體記憶體的 {ratio} 倍。讓客體慢下來（auto-converge）可以更早收斂。',
     'in.title': '遷移參數',
     'in.memory': '客體記憶體',
     'in.bandwidth': '網路頻寬',

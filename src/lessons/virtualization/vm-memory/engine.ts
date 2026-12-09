@@ -108,6 +108,15 @@ type R = {
   marks: string[];
 };
 
+/** How host swapping changed over one step: the view appends the matching sentence. */
+export type SwapNote = 'starts' | 'stops' | 'now';
+export function swapNoteOf(before: State, after: State): SwapNote | null {
+  const a = summarize(before).hostSwap;
+  const b = summarize(after).hostSwap;
+  if (a === b) return null;
+  return a === 0 ? 'starts' : b === 0 ? 'stops' : 'now';
+}
+
 function apply(s: State, a: Action): R {
   // a refused request changes no VM: drop the previous step's focus
   const refuse = (key: StringKey, params?: R['params']): R => ({
@@ -139,7 +148,8 @@ function apply(s: State, a: Action): R {
     const m = summarize(st);
     return {
       state: st,
-      key: a.on ? 'step.ksmOn' : 'step.ksmOff',
+      // only identical pages across different VMs are merged: with fewer than two there is nothing
+      key: !a.on ? 'step.ksmOff' : m.running < 2 ? 'step.ksmOnAlone' : 'step.ksmOn',
       params: { saved: m.saved, ...stats(st) },
       marks: ['ksm'],
     };
@@ -181,22 +191,30 @@ function apply(s: State, a: Action): R {
         gswap,
         ...stats(st),
       };
+      const up = demand > v.demand;
+      // the guest reuses pages it touched before: the host backs nothing new
+      const reuse = residentOf(st.vms[i]!) === residentOf(v);
       return {
         state: st,
         // past what the balloon leaves the guest, the growth is swapped by the guest, not backed
-        key:
-          demand > v.demand
-            ? gswap > 0
-              ? 'step.demandSwap'
+        key: up
+          ? gswap > 0
+            ? 'step.demandSwap'
+            : reuse
+              ? 'step.demandUpReuse'
               : 'step.demandUp'
-            : // freed pages stay backed only if the host backs more than the new working set
-              params.touched > demand
-              ? 'step.demandDown'
-              : gswap > 0
-                ? 'step.demandDownSwap'
-                : 'step.demandDownFit',
+          : // freed pages stay backed only if the host backs more than the new working set
+            params.touched > demand
+            ? 'step.demandDown'
+            : gswap > 0
+              ? 'step.demandDownSwap'
+              : 'step.demandDownFit',
         params,
-        marks: ['demand'],
+        marks: [
+          up ? 'demand' : 'demand-down',
+          ...(next.touched > v.touched ? ['touch'] : []),
+          ...(gswap > 0 ? ['guest-swap'] : []),
+        ],
       };
     }
     case 'balloon': {
@@ -206,19 +224,22 @@ function apply(s: State, a: Action): R {
       const st = withVm(i, { ...v, balloon });
       const gs = guestSwapOf(st.vms[i]!);
       const params = { vm, balloon, avail: availableOf(st.vms[i]!), gswap: gs, ...stats(st) };
+      const up = balloon > v.balloon;
       return {
         state: st,
-        key:
-          balloon > v.balloon
-            ? gs > 0
-              ? 'step.balloonSwap'
-              : 'step.balloonUp'
-            : // a partial deflate can still leave the guest less than its working set
-              gs > 0
-              ? 'step.balloonDownSwap'
+        key: up
+          ? gs > 0
+            ? 'step.balloonSwap'
+            : 'step.balloonUp'
+          : // a partial deflate can still leave the guest less than its working set
+            gs > 0
+            ? 'step.balloonDownSwap'
+            : // the pages handed back were never touched: nothing new is backed
+              residentOf(st.vms[i]!) === residentOf(v)
+              ? 'step.balloonDownNoBacking'
               : 'step.balloonDown',
         params,
-        marks: ['balloon'],
+        marks: ['balloon', up ? 'balloon-up' : 'balloon-down', ...(gs > 0 ? ['guest-swap'] : [])],
       };
     }
     case 'cow': {
@@ -246,7 +267,15 @@ export function simulate(actions: readonly Action[]): Trace<State, StringKey> {
     actions.slice(0, LIMITS.maxActions),
     (state, action) => {
       const r = apply(state, action);
-      return { state: r.state, narration: { key: r.key, params: r.params }, marks: r.marks };
+      // a step that starts, stops or changes host swapping says so and lights the swap lines
+      const note = swapNoteOf(state, r.state);
+      return note
+        ? {
+            state: r.state,
+            narration: { key: r.key, params: { ...r.params, swapNote: note } },
+            marks: [...r.marks, 'host-swap'],
+          }
+        : { state: r.state, narration: { key: r.key, params: r.params }, marks: r.marks };
     },
   );
 }

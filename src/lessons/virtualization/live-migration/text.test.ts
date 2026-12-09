@@ -23,10 +23,13 @@ describe('live-migration lesson text', () => {
       throttlePct: 0,
     });
     const last = t.at(-1)!;
-    expect(last.narration.key).toBe('step.resultLimit');
+    // Fix16 M-U26-03: 1.9 × the memory is not called "long and heavy"
+    expect(last.narration.key).toBe('step.resultLimitLight');
     expect(Number(last.narration.params?.ms)).toBeGreaterThan(3000);
-    expect(strings.en['step.resultLimit']).not.toMatch(/\bonly\b/);
-    expect(strings['zh-TW']['step.resultLimit']).not.toContain('只有');
+    for (const k of ['step.resultLimit', 'step.resultLimitLight'] as const) {
+      expect(strings.en[k]).not.toMatch(/\bonly\b/);
+      expect(strings['zh-TW'][k]).not.toContain('只有');
+    }
   });
 
   it('Fix10 L-live-migration-01: past the round limit the downtime grows steadily, not in a jump', () => {

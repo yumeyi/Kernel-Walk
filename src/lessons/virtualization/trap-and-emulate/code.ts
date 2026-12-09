@@ -11,7 +11,7 @@ export const code = parseMarkedCode(`
 
 ; hypervisor: exception handler for privileged instructions
 vmm_gp_handler:                    //@trap
-    decode the faulting instruction
+    decode the faulting instruction    //@emulate
     case cli: vcpu.IF = 0          //@emulate
     guest_ip += length             //@resume
     iret                           //@resume

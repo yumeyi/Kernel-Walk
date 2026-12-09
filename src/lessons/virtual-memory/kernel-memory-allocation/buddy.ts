@@ -196,10 +196,12 @@ export function simulateBuddy(raw: BuddyInput): Trace<BuddyState, StringKey> {
       let k = need;
       while (k < ORDERS && free[k]!.length === 0) k++;
       if (k === ORDERS) {
+        // too little free memory in total is not fragmentation (Fix16 L-U16-V-02)
+        const freeKb = buddyMetrics(s).freeKb;
         push(
           { stage: 'fail', stats: { ...s.stats, failures: s.stats.failures + 1 } },
-          'buddy.noBlock',
-          { id: op.id, size: blockKb(need) },
+          freeKb >= blockKb(need) ? 'buddy.noBlock' : 'buddy.full',
+          { id: op.id, size: blockKb(need), free: freeKb },
           ['fail'],
         );
         return;

@@ -44,7 +44,7 @@ export const PRESETS: Tour[] = [
       'zh-TW': 'futex 如何避免「CAS 失敗」與「進入睡眠」之間的喚醒遺失？',
     },
     mech: 'futex',
-    select: 'fx-queue',
+    select: 'fx-wait',
   },
   {
     id: 'grace',

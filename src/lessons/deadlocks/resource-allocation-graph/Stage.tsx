@@ -224,7 +224,8 @@ export function VerdictPanel({ state, t }: { state: RagState; t: T }) {
       <p className="m-0 text-xs text-muted">
         {withColon(t('order.title'))}
         {state.order.length === 0 ? (
-          t('order.none')
+          // at the verdict nobody will finish later: not "nobody yet" (L-U12-04)
+          t(verdict !== null ? 'order.noneFinal' : 'order.none')
         ) : (
           <span className="text-text">{joinList(state.order.map(pName))}</span>
         )}

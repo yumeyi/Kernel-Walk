@@ -6,9 +6,10 @@ import type { StringKey } from './strings';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
 
-type Tone = 'page' | 'offset' | 'frame' | 'off';
+type Tone = 'page' | 'offset' | 'frame' | 'off' | 'err';
 
 const TONE: Record<Tone, string> = {
+  err: 'border-err bg-err/10 text-err',
   page: 'border-accent bg-accent/15',
   offset: 'border-border bg-surface-2',
   frame: 'border-ok bg-ok/15',
@@ -51,16 +52,17 @@ function Flow({ input, state, t }: { input: PagingInput; state: PagingState; t: 
   const looked =
     state.stage === 'lookup' || state.stage === 'translated' || state.stage === 'fault';
   const done = state.physical !== null;
+  // An out-of-range address traps before the page table is read (Fix16 M-U14-01): the error is
+  // marked on the logical address, and the page table stays unreached.
+  const range = state.stage === 'range';
   const lookupText =
-    state.stage === 'range'
-      ? t('flow.range')
-      : state.stage === 'fault'
-        ? t('flow.fault')
-        : looked && state.frame !== null
-          ? t('flow.frame', { f: state.frame })
-          : t('flow.pending');
+    state.stage === 'fault'
+      ? t('flow.fault')
+      : looked && state.frame !== null
+        ? t('flow.frame', { f: state.frame })
+        : t('flow.pending');
   const lookupTone =
-    state.stage === 'range' || state.stage === 'fault'
+    state.stage === 'fault'
       ? 'border-err bg-err/10'
       : looked
         ? 'border-accent bg-accent/10'
@@ -70,18 +72,26 @@ function Flow({ input, state, t }: { input: PagingInput; state: PagingState; t: 
       <div className="flex flex-wrap items-end gap-1">
         <div>
           <p className="label mb-1">{t('bits.logical')}</p>
-          <div className="flex gap-1">
+          {range && state.address !== null ? (
             <Field
-              text={split ? toBinary(state.page!, pageBits) : '·'.repeat(pageBits)}
-              tone={split ? 'page' : 'off'}
-              caption={split ? `${t('bits.page')} = ${state.page}` : t('bits.page')}
+              text={String(state.address)}
+              tone="err"
+              caption={t('flow.rangeAt', { a: state.address, bits: logicalBits })}
             />
-            <Field
-              text={split ? toBinary(state.offset!, offsetBits) : '·'.repeat(offsetBits)}
-              tone={split ? 'offset' : 'off'}
-              caption={split ? `${t('bits.offset')} = ${state.offset}` : t('bits.offset')}
-            />
-          </div>
+          ) : (
+            <div className="flex gap-1">
+              <Field
+                text={split ? toBinary(state.page!, pageBits) : '·'.repeat(pageBits)}
+                tone={split ? 'page' : 'off'}
+                caption={split ? `${t('bits.page')} = ${state.page}` : t('bits.page')}
+              />
+              <Field
+                text={split ? toBinary(state.offset!, offsetBits) : '·'.repeat(offsetBits)}
+                tone={split ? 'offset' : 'off'}
+                caption={split ? `${t('bits.offset')} = ${state.offset}` : t('bits.offset')}
+              />
+            </div>
+          )}
         </div>
         <Arrow on={split} />
         <div className="flex flex-col items-center gap-0.5">

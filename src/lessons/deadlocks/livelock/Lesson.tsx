@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo } from 'react';
 import { useI18n, useLessonStrings } from '@/i18n/I18nProvider';
 import { CodePanel } from '@/components/CodePanel';
 import { NumberInput } from '@/components/NumberInput';
@@ -15,14 +15,31 @@ import { strings, type StringKey } from './strings';
 
 const PRESET_IDS = PRESETS.map((p) => p.id);
 
+/** The preset showing this back-off (and, for random, this seed), if any. */
+const matchPreset = (mode: Mode, seed: number) =>
+  PRESETS.find((p) => p.mode === mode && (mode !== 'random' || p.seed === seed));
+
 export default function LivelockLesson() {
   const { t: tg, tl, locale } = useI18n();
   const t = useLessonStrings(strings);
   const [urlPreset, setUrlPreset] = useLessonParam('preset', PRESETS[0]!.id, PRESET_IDS);
   const initial = PRESETS.find((p) => p.id === urlPreset) ?? PRESETS[0]!;
-  const [activePreset, setActivePreset] = useState(urlPreset);
-  const [mode, setMode] = useState<Mode>(initial.mode);
-  const [seed, setSeed] = useState(initial.seed);
+  // Back-off and seed are the whole state, so they live in the URL (M-U12-01): a preset implies
+  // them; a hand-picked pair that is no preset is written as ?mode= (and ?seed= for random).
+  const [urlMode, setUrlMode] = useLessonParam<'' | Mode>('mode', '', ['', ...MODES]);
+  const [urlSeed, setUrlSeed] = useLessonParam<string>('seed', '', (v) => {
+    const n = Number(v);
+    return /^\d+$/.test(v) && n <= LIMITS.maxSeed;
+  });
+  const mode: Mode = urlMode || initial.mode;
+  const seed = urlSeed !== '' ? Number(urlSeed) : initial.seed;
+  const activePreset = matchPreset(mode, seed)?.id ?? '';
+  const choose = (m: Mode, s: number) => {
+    const p = matchPreset(m, s);
+    setUrlPreset(p ? p.id : null);
+    setUrlMode(p ? null : m, { explicit: true });
+    setUrlSeed(p || m !== 'random' ? null : String(s), { explicit: true });
+  };
   const seedId = useId();
 
   const trace = useMemo(() => simulate(mode, seed), [mode, seed]);
@@ -31,11 +48,6 @@ export default function LivelockLesson() {
   const final = trace[trace.length - 1]!.state;
   const failures = step.state.threads[0].failures + step.state.threads[1].failures;
 
-  const edit = () => {
-    setActivePreset('');
-    setUrlPreset(null);
-  };
-
   return (
     <Workbench
       stage={
@@ -43,10 +55,7 @@ export default function LivelockLesson() {
           <ScenarioTabs
             label={t('mode.label')}
             value={mode}
-            onChange={(m) => {
-              edit();
-              setMode(m as Mode);
-            }}
+            onChange={(m) => choose(m as Mode, seed)}
             scenarios={MODES.map((m) => ({ id: m, label: t(`mode.${m}` as StringKey) }))}
           />
           <Timeline state={step.state} total={final.history.length} t={t} />
@@ -87,12 +96,7 @@ export default function LivelockLesson() {
                       type="button"
                       aria-pressed={on}
                       className={`btn justify-start text-left ${on ? 'border-accent bg-accent/10 text-accent' : ''}`}
-                      onClick={() => {
-                        setActivePreset(p.id);
-                        setUrlPreset(p.id);
-                        setMode(p.mode);
-                        setSeed(p.seed);
-                      }}
+                      onClick={() => choose(p.mode, p.seed)}
                     >
                       {tl(p.label)}
                     </button>
@@ -109,10 +113,7 @@ export default function LivelockLesson() {
                     value={seed}
                     min={0}
                     max={LIMITS.maxSeed}
-                    onChange={(v) => {
-                      edit();
-                      setSeed(normalizeSeed(v));
-                    }}
+                    onChange={(v) => choose(mode, normalizeSeed(v))}
                   />
                 </div>
               )}

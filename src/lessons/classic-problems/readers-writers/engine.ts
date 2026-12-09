@@ -25,6 +25,9 @@ import type { Trace } from '@/engine/trace';
 export const SCENARIOS = ['first', 'second', 'unsafe'] as const;
 export type ScenarioId = (typeof SCENARIOS)[number];
 
+/** The unsafe version has no gate: its writer never waits, so nothing can overtake it. */
+export const countsOvertakes = (id: ScenarioId) => id !== 'unsafe';
+
 export const READERS = 3;
 export const WRITER = READERS; // thread index of the writer
 export const LIMITS = { maxActions: 120 } as const;

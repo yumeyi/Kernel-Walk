@@ -1,3 +1,4 @@
+import lessonSource from './Lesson.tsx?raw';
 import { describe, expect, it } from 'vitest';
 import content_en from './content.en.mdx?raw';
 import content_zh from './content.zh-TW.mdx?raw';
@@ -11,5 +12,18 @@ describe('dining-philosophers lesson text', () => {
     expect(content_zh).toContain('爭用磁帶機');
     expect(content_zh).toContain('1971 年的手稿');
     expect(meta.references.join()).toContain('EWD 310');
+  });
+});
+
+// Fix16 L-U11-V-01: timeline cells were English literals ('RW!', 'R', 'W', 'ERR', 'LAP!') on the zh
+// page too; every cell goes through tg('swimlane.cell.*').
+describe('interleaving timeline cells are localized', () => {
+  it('passes no literal cell text to ThreadSwimlane', () => {
+    const events = lessonSource.slice(lessonSource.indexOf('events={'));
+    const label = events.slice(events.indexOf('label:'), events.indexOf('tone:'));
+    expect(label).toContain("tg('swimlane.cell.");
+    // what is left after the localized cells and the state comparisons must hold no string
+    const rest = label.replace(/tg\('swimlane\.cell\.[a-z]+'\)|=== '[a-zA-Z]+'/g, '');
+    expect(rest).not.toContain("'");
   });
 });

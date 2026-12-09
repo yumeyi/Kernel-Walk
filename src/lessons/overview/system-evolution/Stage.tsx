@@ -12,6 +12,9 @@ const CELL: Record<string, string> = {
   io: 'bg-warn/50',
   done: 'bg-transparent',
 };
+/** The CPU row's idle cell. */
+const IDLE = { background: 'rgb(var(--muted) / 0.25)' };
+const SWATCH = 'inline-block h-3 w-3 rounded-sm';
 
 export function Stage({
   state,
@@ -50,7 +53,7 @@ export function Stage({
                     k < state.t && j >= 0
                       ? { background: procFill(j), color: procInk(j) }
                       : k < state.t
-                        ? { background: 'rgb(var(--muted) / 0.25)' }
+                        ? IDLE
                         : undefined
                   }
                 >
@@ -83,21 +86,32 @@ export function Stage({
           ))}
         </div>
       </ScrollArea>
-      <p className="m-0 flex flex-wrap gap-x-4 text-muted">
-        <span>
-          <span aria-hidden="true">
+      {/* each swatch is drawn exactly like the cell it stands for (Fix16 L-U01-02) */}
+      <p className="m-0 flex flex-wrap items-center gap-x-4 text-muted">
+        <span className="inline-flex items-center gap-1">
+          <span className="inline-flex gap-px" aria-hidden="true">
             {input.jobs.map((job, j) => (
-              <span key={job.name} style={{ color: procFill(j) }}>
-                ■
-              </span>
+              <span
+                key={job.name}
+                data-swatch="run"
+                className={SWATCH}
+                style={{ background: procFill(j) }}
+              />
             ))}
-          </span>{' '}
+          </span>
           {t('legend.run')}
         </span>
-        <span className="text-accent">■ {t('legend.ready')}</span>
-        <span className="text-warn">■ {t('legend.io')}</span>
-        <span>
-          <span style={{ color: 'rgb(var(--muted) / 0.4)' }}>■</span> {t('legend.idle')}
+        <span className="inline-flex items-center gap-1">
+          <span aria-hidden="true" data-swatch="ready" className={`${SWATCH} ${CELL.ready}`} />
+          {t('legend.ready')}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span aria-hidden="true" data-swatch="io" className={`${SWATCH} ${CELL.io}`} />
+          {t('legend.io')}
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span aria-hidden="true" data-swatch="idle" className={SWATCH} style={IDLE} />
+          {t('legend.idle')}
         </span>
       </p>
     </div>

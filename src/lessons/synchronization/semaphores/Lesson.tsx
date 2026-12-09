@@ -78,6 +78,7 @@ export default function SemaphoresLesson() {
         <div className="flex flex-col gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <ScenarioTabs
+              ignoreActive
               label={t('scenario.label')}
               value={scenario}
               onChange={(s) => {
@@ -86,6 +87,7 @@ export default function SemaphoresLesson() {
               scenarios={SCENARIOS.map((s) => ({ id: s, label: t(`scenario.${s}` as StringKey) }))}
             />
             <ScenarioTabs
+              ignoreActive
               label={t('impl.label')}
               value={impl}
               onChange={(i) => {

@@ -47,10 +47,14 @@ export function Changes({
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {changes.map((c, i) => (
               <li key={i} className="leading-6">
-                <span className="font-semibold">{componentName(state, c.comp, t)}</span>
+                <span className="font-semibold">
+                  {c.comp === 'counters' ? t('comp.counters') : componentName(state, c.comp, t)}
+                </span>
                 <span className="text-muted">
                   {' · '}
-                  {t('detail.field', { f: t(`field.${c.field}`) })}
+                  {t('detail.field', {
+                    f: c.counter ? t(`counter.${c.counter}`) : t(`field.${c.field}`),
+                  })}
                 </span>
                 <span className="text-muted line-through decoration-muted/60">{show(c.from)}</span>
                 <span aria-hidden> → </span>

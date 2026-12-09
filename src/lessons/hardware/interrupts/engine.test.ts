@@ -171,3 +171,42 @@ describe('interrupts lesson text', () => {
     expect(contentZh).not.toMatch(pendingAsWaiting);
   });
 });
+
+describe('interrupts Fix16', () => {
+  it('L-U01-03: when the process is killed the PC is still in common_entry, not schedule', () => {
+    const t = simulate('exception');
+    const kill = t.find((s) => s.narration.key === 'exception.kill')!;
+    expect(kill.state.pc).toBe('common_entry');
+    expect(t.some((s) => s.state.pc === 'schedule')).toBe(false);
+  });
+
+  it('L-U01-04: the return step lights only the write-back to eax, not the read of the number', () => {
+    const t = simulate('syscall');
+    const marks = (k: string) => t.find((s) => s.narration.key === k)!.marks;
+    expect(marks('syscall.dispatch')).toEqual(
+      expect.arrayContaining(['syscall-nr', 'syscall-call']),
+    );
+    expect(marks('syscall.dispatch')).not.toContain('syscall-ret');
+    expect(marks('syscall.return')).toEqual(['syscall-ret']);
+    for (const m of ['syscall-nr', 'syscall-call', 'syscall-ret'])
+      expect(linesFor(code, [m]), m).toHaveLength(1);
+  });
+
+  it('L-U01-V-01: every handler acknowledges its interrupt in its own step', () => {
+    const EOI = { 'eoi-kbd': 'keyboard', 'eoi-disk': 'disk', 'eoi-timer': 'timer' } as const;
+    for (const sc of SCENARIOS)
+      for (const st of simulate(sc))
+        for (const m of st.marks ?? [])
+          if (m in EOI) {
+            const dev = EOI[m as keyof typeof EOI];
+            expect(st.state.context, `${sc} ${st.narration.key}`).toBe(dev);
+            expect(st.state.irq[dev], `${sc} ${st.narration.key}`).toBe('idle');
+          }
+    const t = simulate('nested');
+    expect(t.find((s) => s.narration.key === 'nested.backToDisk')!.marks).toEqual([
+      'unmask',
+      'restore',
+      'iret',
+    ]);
+  });
+});

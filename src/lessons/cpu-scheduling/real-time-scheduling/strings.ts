@@ -38,6 +38,14 @@ export const strings = defineStrings({
       'Stopped after the first {horizon} ticks (the hyperperiod is longer) with {n} deadline misses so far.',
     'step.doneMissCapped.one':
       'Stopped after the first {horizon} ticks (the hyperperiod is longer) with 1 deadline miss so far.',
+    'step.doneMissNow':
+      't = {horizon}: DEADLINE MISS on {missed}! Completed {horizon}-tick horizon with {n} deadline misses.',
+    'step.doneMissNow.one':
+      't = {horizon}: DEADLINE MISS on {missed}! Completed {horizon}-tick horizon with 1 deadline miss.',
+    'step.doneMissCappedNow':
+      't = {horizon}: DEADLINE MISS on {missed}! Stopped after the first {horizon} ticks (the hyperperiod is longer) with {n} deadline misses so far.',
+    'step.doneMissCappedNow.one':
+      't = {horizon}: DEADLINE MISS on {missed}! Stopped after the first {horizon} ticks (the hyperperiod is longer) with 1 deadline miss so far.',
     'in.tasks': 'Periodic tasks (period ≥ exec)',
     'in.limit': '{min}–{max} tasks, period 2–24',
     'in.period': 'Period (p)',
@@ -86,6 +94,10 @@ export const strings = defineStrings({
       '模擬到前 {horizon} 個 tick 就停止（超週期更長），沒有錯過截止時間；上方的使用率檢驗保證之後的工作也不會錯過截止時間。',
     'step.doneMissCapped':
       '模擬到前 {horizon} 個 tick 就停止（超週期更長），到目前為止共錯過 {n} 次截止時間。',
+    'step.doneMissNow':
+      't = {horizon}：{missed} 錯過截止時間！完成 {horizon} 個 tick 的超週期模擬，共錯過 {n} 次截止時間。',
+    'step.doneMissCappedNow':
+      't = {horizon}：{missed} 錯過截止時間！模擬到前 {horizon} 個 tick 就停止（超週期更長），到目前為止共錯過 {n} 次截止時間。',
     'in.tasks': '週期性任務（週期 ≥ 執行時間）',
     'in.limit': '{min}–{max} 個任務，週期 2–24',
     'in.period': '週期（p）',

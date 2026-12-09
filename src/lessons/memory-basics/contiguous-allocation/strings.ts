@@ -27,6 +27,10 @@ export const strings = defineStrings({
       '{id} asks for {size} KB (reserved: {need} KB). Next fit searches from address {from} and chooses the hole at address {at} ({hole} KB); the rest ({left} KB) stays a hole.',
     'n.allocExactNext':
       '{id} asks for {size} KB (reserved: {need} KB). Next fit searches from address {from} and chooses the hole at address {at} ({hole} KB), which it fills exactly.',
+    'n.allocNextInside':
+      '{id} asks for {size} KB (reserved: {need} KB). Next fit starts with the hole that contains address {from} (it begins at {at}, {hole} KB) and chooses it; the rest ({left} KB) stays a hole.',
+    'n.allocExactNextInside':
+      '{id} asks for {size} KB (reserved: {need} KB). Next fit starts with the hole that contains address {from} (it begins at {at}, {hole} KB) and chooses it, which it fills exactly.',
     'n.allocNextWrap':
       '{id} asks for {size} KB (reserved: {need} KB). Next fit searches from address {from}, finds no hole big enough up to the end and wraps around to the hole at address {at} ({hole} KB); the rest ({left} KB) stays a hole.',
     'n.allocExactNextWrap':
@@ -88,7 +92,7 @@ export const strings = defineStrings({
     'mark.fail': 'Alloc failed',
     'predict.q': 'Which hole will {id} ({need} KB) get under {policy}?',
     'predict.qNext':
-      'Which hole will {id} ({need} KB) get under {policy}, searching from address {from}?',
+      'Which hole will {id} ({need} KB) get under {policy}, searching from the hole that contains or follows address {from}?',
     'map.pointer': 'next fit starts at {at}',
     'predict.hole': '@ {at} ({size} KB)',
     'predict.fail': 'Fails (no hole fits)',
@@ -119,6 +123,10 @@ export const strings = defineStrings({
       '{id} 要求 {size} KB（實際保留 {need} KB）。Next fit 從位址 {from} 開始找，選擇位於位址 {at} 的空洞（{hole} KB）；剩下的 {left} KB 仍是空洞。',
     'n.allocExactNext':
       '{id} 要求 {size} KB（實際保留 {need} KB）。Next fit 從位址 {from} 開始找，選擇位於位址 {at} 的空洞（{hole} KB），剛好填滿。',
+    'n.allocNextInside':
+      '{id} 要求 {size} KB（實際保留 {need} KB）。Next fit 從包含位址 {from} 的那個空洞（起點 {at}，{hole} KB）開始找，就選它；剩下的 {left} KB 仍是空洞。',
+    'n.allocExactNextInside':
+      '{id} 要求 {size} KB（實際保留 {need} KB）。Next fit 從包含位址 {from} 的那個空洞（起點 {at}，{hole} KB）開始找，就選它，剛好填滿。',
     'n.allocNextWrap':
       '{id} 要求 {size} KB（實際保留 {need} KB）。Next fit 從位址 {from} 開始找，到結尾都沒有夠大的空洞，於是繞回開頭，選擇位於位址 {at} 的空洞（{hole} KB）；剩下的 {left} KB 仍是空洞。',
     'n.allocExactNextWrap':
@@ -173,7 +181,8 @@ export const strings = defineStrings({
       'Knuth 的 50% 法則：有 N 個已配置區塊時，預期約有 N/2 個空洞；若空洞平均和區塊一樣大，大約三分之一的記憶體可能因碎片而損失。',
     'mark.fail': '配置失敗',
     'predict.q': '在 {policy} 策略下，{id}（需求 {need} KB）會配置到哪裡？',
-    'predict.qNext': '在 {policy} 策略下從位址 {from} 開始找，{id}（需求 {need} KB）會配置到哪裡？',
+    'predict.qNext':
+      '在 {policy} 策略下，從包含位址 {from} 或緊接在它之後的空洞開始找，{id}（需求 {need} KB）會配置到哪裡？',
     'map.pointer': 'next fit 從 {at} 開始找',
     'predict.hole': '位址 {at}（{size} KB）',
     'predict.fail': '失敗（沒有夠大的空洞）',

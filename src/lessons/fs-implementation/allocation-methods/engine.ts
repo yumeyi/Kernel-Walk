@@ -343,15 +343,20 @@ export function applyAction(state: AllocState, action: Action): Transition {
         'fail-index',
       ]);
     }
+    // the listing's own free-space check in extend() (Fix16 L-U22-02)
     if (total < n)
-      return fail(state, 'n.failFull', { name: f.name, size: n, free: total }, ['extend']);
+      return fail(state, 'n.failFull', { name: f.name, size: n, free: total }, ['fail-grow']);
     let blocks: number[];
+    const marks = ['extend', method];
     if (method === 'extent') {
       const last = f.blocks[f.blocks.length - 1]!;
       const adjacent: number[] = [];
       for (let b = last + 1; b < DISK.blocks && adjacent.length < n && free(state.cells[b]!); b++)
         adjacent.push(b);
-      blocks = adjacent.length === n ? adjacent : firstFree(state.cells, n);
+      const inPlace = adjacent.length === n;
+      blocks = inPlace ? adjacent : firstFree(state.cells, n);
+      // the two branches of extend() light their own line (Fix16 L-U22-03)
+      marks.push(inPlace ? 'grow-last' : 'new-extents');
     } else blocks = firstFree(state.cells, n);
     return {
       state: {
@@ -363,7 +368,7 @@ export function applyAction(state: AllocState, action: Action): Transition {
         key: 'n.extend',
         params: { name: f.name, n, fragments: runsOf([...f.blocks, ...blocks]) },
       },
-      marks: ['extend', method],
+      marks,
     };
   }
 

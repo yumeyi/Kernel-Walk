@@ -24,6 +24,14 @@ export interface State {
   starved: boolean;
 }
 
+/**
+ * Nothing is left to run: the last process exited and the OS idles without reloading the timer, so
+ * the counter is shown as stopped rather than as the value it was left at (Fix16 L-U02-03).
+ */
+export function timerStopped(s: State): boolean {
+  return s.counter !== null && s.running === null && !s.alive.some(Boolean);
+}
+
 export function normalizeQuantum(q: number): number {
   return Math.min(LIMITS.maxQuantum, Math.max(1, Number.isFinite(q) ? Math.round(q) : 2));
 }
@@ -82,7 +90,8 @@ export function simulate(mode: Mode, quantumRaw: number): Trace<State, StringKey
     const n = next(0, alive)!;
     push(
       'hack.kill',
-      ['kill', 'load'],
+      // fault_handler() kills A, then dispatches the next process, which reloads the timer
+      ['kill', 'kill-switch', 'load'],
       { os: true, running: n, counter: q, alive },
       { to: PROCS[n]! },
     );

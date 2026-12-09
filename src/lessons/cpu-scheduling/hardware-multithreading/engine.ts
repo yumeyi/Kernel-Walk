@@ -40,6 +40,8 @@ export interface HmtState {
   activeThread: 0 | 1;
   pc: [number, number];
   stallLeft: [number, number];
+  /** Stall cycles left at the start of this cycle, this one included (what the cards show). */
+  stallNow: [number, number];
   cycles: readonly CycleRow[];
   opsIssued: number;
   stallCycles: number;
@@ -96,6 +98,7 @@ export function simulate(rawInput: HmtInput): Trace<HmtState, StringKey> {
     params: Record<string, string | number>,
     marks: string[],
     done: boolean,
+    stallNow: [number, number] = [0, 0],
   ) => {
     steps.push({
       state: {
@@ -104,6 +107,7 @@ export function simulate(rawInput: HmtInput): Trace<HmtState, StringKey> {
         activeThread: active,
         pc: [pc[0], pc[1]],
         stallLeft: [stallLeft[0], stallLeft[1]],
+        stallNow,
         cycles: rows,
         opsIssued,
         stallCycles,
@@ -139,6 +143,7 @@ export function simulate(rawInput: HmtInput): Trace<HmtState, StringKey> {
       return steps;
     }
 
+    const stallNow: [number, number] = [stallLeft[0], stallLeft[1]];
     const stalledAtStart: [boolean, boolean] = [stallLeft[0] > 0, stallLeft[1] > 0];
     const newlyStalled: [boolean, boolean] = [false, false];
     let slots: [SlotEvent, SlotEvent] = [{ kind: 'empty' }, { kind: 'empty' }];
@@ -195,6 +200,12 @@ export function simulate(rawInput: HmtInput): Trace<HmtState, StringKey> {
           key = 'step.flush';
           params.h = `H${active}`;
           marks.push('coarse-flush-start');
+        } else if (!isDone(active) && !isDone(other)) {
+          // Both wait on memory: there is no thread to switch to (M-U07-01).
+          stallCycles += 1;
+          slots = [{ kind: 'stall' }, { kind: 'empty' }];
+          key = 'step.bothStall';
+          marks.push('coarse-stall');
         } else {
           // If the active thread has already finished, the cycle is lost waiting on the other one.
           const waiter = isDone(active) ? other : active;
@@ -298,7 +309,7 @@ export function simulate(rawInput: HmtInput): Trace<HmtState, StringKey> {
     }
 
     rows = [...rows, { cycle: c, slots, stallBars: stalledAtStart }];
-    snapshot(c, key, params, marks, false);
+    snapshot(c, key, params, marks, false, stallNow);
   }
 
   // Finishing on exactly the last allowed cycle is a normal end, not a truncation.

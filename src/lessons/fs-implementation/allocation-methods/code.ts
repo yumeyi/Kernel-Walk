@@ -37,8 +37,9 @@ int read_block(struct dirent *f, int k) {                              //@read
     return disk_read(e->start + k);     /* 1 access */
 }
 int extend(struct dirent *f, int n) {                                  //@extend
-    if (blocks_free(last_block(f) + 1, n)) grow_last_extent(f, n);  /* all n right behind it */
-    else add_lowest_free_blocks(f, n);  /* as new extents */
+    if (free_blocks() < n) return -1;   /* not enough free blocks */       //@fail-grow
+    if (blocks_free(last_block(f) + 1, n)) grow_last_extent(f, n);  /* all n right behind it */ //@grow-last
+    else add_lowest_free_blocks(f, n);  /* as new extents */           //@new-extents
 }
 void delete(struct dirent *f) { free_all_extents(f); }                 //@delete`,
   linked: `
@@ -57,6 +58,7 @@ int read_block(struct dirent *f, int k) {                              //@read
     return disk_read(b);                /* k + 1 accesses in total */
 }
 int extend(struct dirent *f, int n) {                                  //@extend
+    if (free_blocks() < n) return -1;   /* not enough free blocks */       //@fail-grow
     for (int i = 0; i < n; i++)         /* append n blocks at the end */
         f->last = disk_read(f->last).next = new_block();
 }
@@ -77,6 +79,7 @@ int read_block(struct dirent *f, int k) {                              //@read
     return disk_read(b);                /* 1 disk access */
 }
 int extend(struct dirent *f, int n) {                                  //@extend
+    if (free_blocks() < n) return -1;   /* not enough free blocks */       //@fail-grow
     for (int i = 0; i < n; i++)         /* append n blocks: update the table */
         fat[last_block(f)] = new_block();
 }
@@ -97,6 +100,7 @@ int read_block(struct dirent *f, int k) {                              //@read
 }
 int extend(struct dirent *f, int n) {                                  //@extend
     if (size_of(f) + n > 10) return -1; /* the index block is full */      //@fail-index
+    if (free_blocks() < n) return -1;   /* not enough free blocks */       //@fail-grow
     add_pointers(f->index, n);
 }
 void delete(struct dirent *f) { free_index_and_data(f->index); }       //@delete`,

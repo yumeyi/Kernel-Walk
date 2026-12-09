@@ -22,8 +22,8 @@ for (;;) {
     ssize_t n = read(fd, buf, len);                                           //@nb-call
     if (n >= 0) break;                 /* data ready: kernel copied to buf */ //@nb-ok
     if (errno == EAGAIN) {                                                    //@nb-eagain
-        if (work_left()) do_work_slice();                                     //@nb-work
-        else wait_poll_interval();     /* or sleep in select()/poll()/epoll */ //@nb-idle
+        int used = do_work_slice(POLL_MS);   /* up to one interval of work */ //@nb-work
+        if (used < POLL_MS) wait_rest_of_interval(); /* or select()/poll() */ //@nb-idle
     } else {
         break;                         /* real error, e.g. EIO or EBADF */
     }

@@ -1,6 +1,6 @@
 import { usePunctuation } from '@/i18n/I18nProvider';
 import { Metric, MetricGrid } from '@/components/Metric';
-import type { State } from './engine';
+import { shownSeconds, type State } from './engine';
 import type { StringKey } from './strings';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
@@ -42,7 +42,7 @@ export function Stage({
               {withColon(t('round.label', { n: i + 1 }))}
               {t('round.detail', {
                 sent: fmt(r.sent),
-                secs: fmt(r.seconds, 3),
+                secs: shownSeconds(r.seconds),
                 dirty: fmt(r.dirtied),
               })}
             </p>

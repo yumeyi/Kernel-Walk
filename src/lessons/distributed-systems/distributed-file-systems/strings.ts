@@ -117,7 +117,7 @@ export const strings = defineStrings({
     'step.afsClose':
       '用戶端 {c} 關閉被修改過的檔案：整個檔案（版本 {v}）被存到伺服器（1 個訊息）。',
     'step.afsCloseBreak':
-      '用戶端 {c} 關閉被修改過的檔案並存入版本 {v}（1 個訊息）。伺服器接著撤銷 {who} 的 callback（{n} 個訊息）：它們快取的副本被標為無效，所以下次開啟時會取得新版本。',
+      '用戶端 {c} 關閉被修改過的檔案並存入版本 {v}（1 個訊息）。伺服器接著撤銷 {who} 的 callback（{n} 個訊息）：{who} 快取的副本被標為無效，所以下次開啟時會取得新版本。',
     'step.closeClean': '用戶端 {c} 關閉檔案；它沒有被修改，所以不送任何東西。',
     'step.tick': '過了一個時間單位（現在是 {now}）。',
     'step.alreadyOpen': '用戶端 {c} 已經開啟了檔案：忽略。',

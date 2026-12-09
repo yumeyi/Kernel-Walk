@@ -65,7 +65,7 @@ const PROC_TONE: Record<ProcState, string> = {
 
 export function Stage({ state, t }: { state: LifecycleState; t: T }) {
   const uid = useId();
-  const { withColon } = useI18n();
+  const { withColon, locale } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   // Arrow labels sit at both edges; on a phone keep the active one in view.
   useScrollIntoView(box, '[data-current]', [state.activeArrow, state.phase]);
@@ -484,8 +484,8 @@ export function Stage({ state, t }: { state: LifecycleState; t: T }) {
                 fontSize={10.5}
                 fontWeight={700}
                 fill={PROC_TONE[p.st]}
-                // zh shows 被中斷 for an interrupted process: no CJK inside font-mono
-                className={p.st === 'interrupted' ? undefined : 'font-mono'}
+                // zh names the states in Chinese (Fix16 L-U19-05): no CJK inside font-mono
+                className={locale === 'en' ? 'font-mono' : undefined}
               >
                 {t(`pstate.${p.st}` as StringKey)}
               </text>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PUNCT_ALLOWED } from './punctuation.allow';
 import { scanPunctuation, type PunctRule } from './punctuation.scan';
 
-// View code (lesson TSX, shared components) and engines (narration params).
+// View code (lesson TSX, shared components, site pages) and engines (narration params).
 const sources = {
   ...import.meta.glob<string>(
     ['./*/*/*.tsx', './*/*/engine.ts', '!./_templates/**', '!./**/*.test.*'],
@@ -12,14 +12,17 @@ const sources = {
       eager: true,
     },
   ),
-  ...import.meta.glob<string>(['../components/*.tsx', '!../components/*.test.*'], {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  }),
+  ...import.meta.glob<string>(
+    ['../components/*.tsx', '../app/**/*.tsx', '!../components/*.test.*', '!../app/**/*.test.*'],
+    {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    },
+  ),
 };
 
-/** `./cpu-scheduling/x/Stage.tsx` → `lessons/cpu-scheduling/x/Stage.tsx`, `../components/A.tsx` → `components/A.tsx`. */
+/** `./cpu-scheduling/x/Stage.tsx` → `lessons/cpu-scheduling/x/Stage.tsx`, `../app/A.tsx` → `app/A.tsx`. */
 const name = (path: string) => path.replace(/^\.\//, 'lessons/').replace(/^\.\.\//, '');
 
 const found: Record<PunctRule, Map<string, string[]>> = { colon: new Map(), list: new Map() };
@@ -51,6 +54,8 @@ describe('scanPunctuation', () => {
     expect(rules(`{t('ws.set')}:{' '}`)).toEqual(['colon']);
     expect(rules('title={`${label}: ${v}`}')).toEqual(['colon']);
     expect(rules(`hint={t('m.flushes') + ': ' + n}`)).toEqual(['colon']);
+    // a label with an object argument (Fix16 L-U25-04)
+    expect(rules(`{t('input.label', { n: s.length })}: {input}`)).toEqual(['colon']);
   });
 
   it('ignores keys, object types and object literals', () => {

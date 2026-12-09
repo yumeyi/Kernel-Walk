@@ -54,7 +54,7 @@ export default function LinuxCfsLesson() {
       if (st.done || st.running === null || st.rbOrder.length < 2) return null;
       // Mid-slice EEVDF does not pick at all (the running task keeps the CPU), so only ask at
       // real decisions; otherwise "which task will it pick" has a surprising answer.
-      if (trace[i]!.narration.key.startsWith('step.eevdfKeep')) return null;
+      if (st.kept) return null;
       const options = [...st.rbOrder]
         .sort((a, b) => a - b)
         .map((idx) => {

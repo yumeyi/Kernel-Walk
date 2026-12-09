@@ -7,7 +7,7 @@ import { ScenarioTabs } from '@/components/ScenarioTabs';
 import { useLessonParam } from '@/components/useLessonParam';
 import { usePlayer } from '@/components/usePlayer';
 import { Workbench } from '@/components/Workbench';
-import { code } from './code';
+import { codeFor } from './code';
 import { LIMITS, MODES, finishTime, normalizeQuantum, simulate, type Mode } from './engine';
 import { Stage } from './Stage';
 import { strings, type StringKey } from './strings';
@@ -47,7 +47,7 @@ export default function TimerProtectionLesson() {
         {
           id: 'code',
           label: tg('panel.code'),
-          content: <CodePanel code={code} active={step.marks} title="timer.c" />,
+          content: <CodePanel code={codeFor(quantum)} active={step.marks} title="timer.c" />,
         },
         {
           id: 'inputs',

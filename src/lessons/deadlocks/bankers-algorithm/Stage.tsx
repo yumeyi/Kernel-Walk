@@ -1,6 +1,6 @@
 import { changed, delta } from '@/components/delta';
 import { DeltaLegend } from '@/components/DeltaLegend';
-import { RESOURCE_NAMES, type BankerState } from './engine';
+import { RESOURCE_NAMES, type BankerState, type Verdict } from './engine';
 import type { StringKey } from './strings';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
@@ -133,9 +133,9 @@ export function Stage({ state, prev, t }: { state: BankerState; prev?: BankerSta
         </p>
       </div>
       <div>
-        <p className="label mb-1">{t('order.title')}</p>
+        <p className="label mb-1">{t(orderTitle(state.verdict))}</p>
         {state.order.length === 0 ? (
-          <span className="text-xs text-muted">{t('order.none')}</span>
+          <span className="text-xs text-muted">{t(orderNone(state.verdict))}</span>
         ) : (
           <ol className="m-0 flex list-none flex-wrap items-center gap-1 p-0">
             {state.order.map((i, k) => (
@@ -159,4 +159,15 @@ export function Stage({ state, prev, t }: { state: BankerState; prev?: BankerSta
       <DeltaLegend />
     </div>
   );
+}
+
+/* At a verdict nothing is "so far" or "yet" any more (L-U12-04). */
+function orderTitle(v: Verdict | null): StringKey {
+  if (v === 'unsafe' || v === 'denied-unsafe') return 'order.titleStuck';
+  return v === null ? 'order.title' : 'order.titleFinal';
+}
+function orderNone(v: Verdict | null): StringKey {
+  if (v === 'unsafe' || v === 'denied-unsafe') return 'order.noneStuck';
+  if (v === 'denied-exceeds' || v === 'denied-unavailable') return 'order.notRun';
+  return 'order.none';
 }

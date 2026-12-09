@@ -135,3 +135,30 @@ describe('Fix4 directory-implementation findings', () => {
       expect(strings[loc]['hash.init']).not.toMatch(/each a short chain|每個桶是一條很短/);
   });
 });
+
+describe('Fix16 directory-implementation findings', () => {
+  it('L-U22-05: the B+ tree keeps one node per level it read, not the whole level', () => {
+    for (const p of PRESETS) {
+      const t = simulate({ n: p.n, k: p.k, method: 'btree' });
+      for (const st of t) {
+        const { path, levels, focus } = st.state;
+        expect(path.length).toBeLessThanOrEqual(levels.length);
+        path.forEach((node, i) => expect(node).toBeLessThan(levels[i]!));
+        // one node per level read so far
+        if (focus?.kind === 'node') expect(path.length).toBe(focus.a + 1);
+      }
+      expect(t.at(-1)!.state.path).toHaveLength(t.at(-1)!.state.levels.length);
+    }
+  });
+
+  it('S-U22-01: a hash miss on an empty bucket says no comparison was needed', () => {
+    const t = simulate({ method: 'hash', n: 1, k: 0 });
+    expect(t.at(-1)!.state.compares).toBe(0);
+    expect(t.at(-1)!.narration).toMatchObject({ key: 'hash.missEmpty', params: { bucket: 3 } });
+    // a bucket with a chain still reads the whole chain
+    for (let n = 1; n <= 256; n++) {
+      const end = simulate({ method: 'hash', n, k: 0 }).at(-1)!;
+      expect(end.narration.key).toBe(end.state.compares === 0 ? 'hash.missEmpty' : 'hash.miss');
+    }
+  });
+});

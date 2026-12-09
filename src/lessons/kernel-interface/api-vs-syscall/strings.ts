@@ -20,7 +20,7 @@ export const strings = defineStrings({
     'all.note':
       'Counts are typical for glibc 2.35 on x86-64 Linux; run `strace` on your own machine to see yours. The same function can cause different calls depending on buffering and what ran before. Click a name to step through it.',
     'fn.printf-tty.libc':
-      'printf formats the text into the stdio buffer for stdout. It first asks the kernel what stdout is (fstat) to choose a buffering mode: a terminal gets line buffering.',
+      'printf formats the text into the stdio buffer for stdout. It first asks the kernel what stdout is (fstat) to choose a buffering mode: a terminal gets line buffering. (Allocating that buffer is also a malloc; here the heap is assumed to exist already. In apidemo.c this first printf is where the two brk calls of “First malloc” would appear.)',
     'fn.printf-tty.note':
       'The newline triggers a flush: one write() with the 6 bytes. Later printf calls to a terminal need only the write — one system call per line.',
     'fn.printf-tty-later.libc':
@@ -28,7 +28,7 @@ export const strings = defineStrings({
     'fn.printf-tty-later.note':
       'The newline flushes it: exactly one write() per line. The API call is “printf”; the system call is “write”.',
     'fn.printf-file.libc':
-      'With stdout redirected to a file, the first printf checks stdout (fstat), sees a regular file and chooses full buffering (4096 bytes or more).',
+      'With stdout redirected to a file, the first printf checks stdout (fstat), sees a regular file and chooses full buffering (4096 bytes or more). (Allocating that buffer is also a malloc; here the heap is assumed to exist already. In apidemo.c this first printf is where the two brk calls of “First malloc” would appear.)',
     'fn.printf-file.note':
       'Nothing is written yet: the text waits in the user-space buffer until it fills, fflush() is called or the program exits. Thousands of printf calls can become a handful of write() calls — that is why libraries buffer.',
     'fn.flush.libc':
@@ -98,14 +98,14 @@ export const strings = defineStrings({
     'all.note':
       '次數是 glibc 2.35 在 x86-64 Linux 上的典型值；請在你自己的機器上執行 `strace` 看實際結果。同一個函式會因為緩衝與先前執行的內容不同，而產生不同的呼叫。點選名稱即可逐步觀看。',
     'fn.printf-tty.libc':
-      'printf 把文字格式化到 stdout 的 stdio 緩衝區。它先問核心 stdout 是什麼（fstat）來選擇緩衝模式：終端機採用行緩衝。',
+      'printf 把文字格式化到 stdout 的 stdio 緩衝區。它先問核心 stdout 是什麼（fstat）來選擇緩衝模式：終端機採用行緩衝。（配置這個緩衝區也是一次 malloc；這裡假設 heap 已經存在。在 apidemo.c 裡，「第一次 malloc」的兩次 brk 其實會出現在這次 printf 底下。）',
     'fn.printf-tty.note':
       '換行字元觸發一次寫出：一個帶著 6 個位元組的 write()。之後對終端機的 printf 只需要 write，每一行一次系統呼叫。',
     'fn.printf-tty-later.libc': 'stdout 已經設定好行緩衝，所以 printf 只需格式化到緩衝區。',
     'fn.printf-tty-later.note':
       '換行字元把它寫出：每一行剛好一次 write()。API 呼叫是「printf」，系統呼叫是「write」。',
     'fn.printf-file.libc':
-      '標準輸出被重導向到檔案時，第一次 printf 會檢查 stdout（fstat），看到是一般檔案，於是選擇完全緩衝（4096 位元組以上）。',
+      '標準輸出被重導向到檔案時，第一次 printf 會檢查 stdout（fstat），看到是一般檔案，於是選擇完全緩衝（4096 位元組以上）。（配置這個緩衝區也是一次 malloc；這裡假設 heap 已經存在。在 apidemo.c 裡，「第一次 malloc」的兩次 brk 其實會出現在這次 printf 底下。）',
     'fn.printf-file.note':
       '現在還沒有寫出任何東西：文字留在使用者空間的緩衝區，直到緩衝區滿、呼叫 fflush() 或程式結束。幾千次 printf 可以變成寥寥幾次 write()，這就是函式庫要做緩衝的原因。',
     'fn.flush.libc':

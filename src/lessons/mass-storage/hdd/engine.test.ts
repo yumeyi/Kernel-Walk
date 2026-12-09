@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS, compute, curve, normalize, sizeForEfficiency, type HddInput } from './engine';
+import {
+  CHART_KB,
+  LIMITS,
+  compute,
+  curve,
+  formatEfficiency,
+  normalize,
+  sizeForEfficiency,
+  type HddInput,
+} from './engine';
 import { PRESETS } from './presets';
 
 const base: HddInput = {
@@ -94,5 +103,27 @@ describe('hdd access time', () => {
   it('the sequential curve rises and reaches the media rate with no overhead', () => {
     const pts = curve({ ...base, pattern: 'sequential', overheadMs: 0 });
     for (const [, v] of pts) expect(v).toBeCloseTo(base.mbps, 6);
+  });
+});
+
+describe('Fix16 hdd display', () => {
+  it('L-U17-05: a tiny but nonzero share of time moving data is "< 0.1%", not "0%"', () => {
+    const r = compute({
+      rpm: 3600,
+      seekMs: 20,
+      mbps: 300,
+      sizeKb: 0.5,
+      overheadMs: 2,
+      pattern: 'random',
+    });
+    expect(formatEfficiency(r.efficiency, 'en')).toBe('< 0.1%');
+    expect(formatEfficiency(0.5, 'en')).toBe('50%');
+  });
+
+  it('L-U17-06: the chart covers every request size the input allows', () => {
+    expect(CHART_KB).toEqual(LIMITS.sizeKb);
+    const pts = curve(base);
+    expect(pts[0]![0]).toBeCloseTo(LIMITS.sizeKb[0]);
+    expect(pts.at(-1)![0]).toBeCloseTo(LIMITS.sizeKb[1]);
   });
 });

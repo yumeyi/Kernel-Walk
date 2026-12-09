@@ -32,7 +32,7 @@ const atLeast = (m: HmtMetrics, v: number) => (m.truncated ? `≥ ${v}` : v);
 const partial = (m: HmtMetrics, v: string | number) => (m.truncated ? `${v}*` : v);
 
 export default function HardwareMultithreadingLesson() {
-  const { t: tg, tl, locale } = useI18n();
+  const { t: tg, tl } = useI18n();
   const t = useLessonStrings(strings);
   const [urlPreset, setUrlPreset] = useLessonParam('preset', PRESETS[0]!.id, PRESET_IDS);
   const [urlMode, setUrlMode] = useLessonParam<'' | HmtMode>('mode', '', ['', ...MODES]);
@@ -62,8 +62,6 @@ export default function HardwareMultithreadingLesson() {
     setUrlPreset(null);
     setInput(next);
   };
-
-  const nf = (n: number, d = 2) => n.toLocaleString(locale, { maximumFractionDigits: d });
 
   const toggleOp = (thread: 0 | 1, index: number) => {
     const key = thread === 0 ? 'ops0' : 'ops1';
@@ -201,6 +199,7 @@ export default function HardwareMultithreadingLesson() {
                 type="button"
                 className="btn py-0.5 text-xs"
                 disabled={ops.length <= LIMITS.minOps}
+                aria-label={t('in.remOpAria', { h: `H${h}` })}
                 onClick={() => changeLen(h, -1)}
               >
                 {t('in.remOp')}
@@ -209,6 +208,7 @@ export default function HardwareMultithreadingLesson() {
                 type="button"
                 className="btn py-0.5 text-xs"
                 disabled={ops.length >= LIMITS.maxOps}
+                aria-label={t('in.addOpAria', { h: `H${h}` })}
                 onClick={() => changeLen(h, 1)}
               >
                 {t('in.addOp')}
@@ -244,7 +244,7 @@ export default function HardwareMultithreadingLesson() {
                 {t(`mode.${c.mode}` as StringKey)}
               </th>
               <td className="px-2 font-mono">{atLeast(c.metrics, c.metrics.cycles)}</td>
-              <td className="px-2 font-mono">{partial(c.metrics, nf(c.metrics.ipc, 2))}</td>
+              <td className="px-2 font-mono">{partial(c.metrics, c.metrics.ipc.toFixed(2))}</td>
               <td className="px-2 font-mono">{partial(c.metrics, c.metrics.flushCycles)}</td>
               <td className="px-2 font-mono">{partial(c.metrics, c.metrics.stallCycles)}</td>
             </tr>

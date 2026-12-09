@@ -2,8 +2,16 @@ import conventionsEn from './conventions.en.mdx?raw';
 import conventionsZh from './conventions.zh-TW.mdx?raw';
 import contentZh from './content.zh-TW.mdx?raw';
 import { describe, expect, it } from 'vitest';
-import { code } from './code';
-import { LIMITS, MODES, WORK, finishTime, normalizeQuantum, simulate } from './engine';
+import { code, codeFor } from './code';
+import {
+  LIMITS,
+  MODES,
+  WORK,
+  finishTime,
+  normalizeQuantum,
+  simulate,
+  timerStopped,
+} from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 import { translate } from '@/i18n/locales';
@@ -154,5 +162,61 @@ describe('timer-protection lesson text', () => {
     const two = simulate('timer', 2)[0]!.narration;
     expect(translate(strings.en, two.key, two.params)).toContain('every 2 ticks');
     expect(translate(strings['zh-TW'], two.key, two.params)).toContain('每 2 個 tick');
+  });
+});
+
+describe('timer-protection Fix16', () => {
+  it('L-U02-02: the listing shows the quantum from the Quantum box', () => {
+    for (let q = 1; q <= LIMITS.maxQuantum; q++) {
+      expect(codeFor(q).code).toContain(`#define QUANTUM_TICKS ${q}\n`);
+      // the marks do not move with the number
+      expect(codeFor(q).marks).toEqual(code.marks);
+      for (const m of MODES)
+        for (const st of simulate(m, q))
+          for (const k of st.marks ?? [])
+            expect(codeFor(q).marks[k], `${m} q=${q} ${k}`).toBeDefined();
+    }
+    expect(code.code).toContain('#define QUANTUM_TICKS 2\n');
+  });
+
+  it('S-U02-01: killing A lights the dispatch that fault_handler() makes', () => {
+    const kill = simulate('hack', 2).find((s) => s.narration.key === 'hack.kill')!;
+    expect(kill.marks).toEqual(['kill', 'kill-switch', 'load']);
+    expect(code.code.split('\n')[code.marks['kill-switch']![0]! - 1]).toContain('dispatch(');
+  });
+
+  it('L-U02-03: after the last exit the counter shows as stopped, not as the value it was left at', () => {
+    for (const m of MODES)
+      for (let q = 1; q <= LIMITS.maxQuantum; q++)
+        for (const st of simulate(m, q))
+          expect(timerStopped(st.state), `${m} q=${q} ${st.narration.key}`).toBe(
+            m === 'hack' && st.state.alive.every((a) => !a),
+          );
+    // q = 1, 2, 4 left it at 0
+    for (const q of [1, 2, 4]) {
+      const last = simulate('hack', q).find((s) => s.narration.key === 'exit.last')!;
+      expect(last.state.counter, `q=${q}`).toBe(0);
+      expect(timerStopped(last.state), `q=${q}`).toBe(true);
+    }
+  });
+
+  it('L-U02-03: an exit on the tick the timer reaches zero draws no interrupt; the next dispatch reloads it (conventions)', () => {
+    expect(conventionsEn).toContain('no separate timer interrupt is drawn');
+    expect(conventionsZh).toContain('不另外畫計時器中斷');
+    let seen = 0;
+    for (const m of ['timer', 'hack'] as const)
+      for (let q = 1; q <= LIMITS.maxQuantum; q++) {
+        const t = simulate(m, q);
+        t.forEach((st, i) => {
+          const prev = t[i - 1];
+          if (!prev || prev.narration.key !== 'tick.run' || prev.state.counter !== 0) return;
+          if (!st.narration.key.startsWith('exit.')) return;
+          seen++;
+          expect(st.marks, `${m} q=${q}`).not.toContain('irq');
+          if (st.narration.key === 'exit.switch') expect(st.state.counter, `${m} q=${q}`).toBe(q);
+          else expect(timerStopped(st.state), `${m} q=${q}`).toBe(true);
+        });
+      }
+    expect(seen).toBeGreaterThan(0);
   });
 });

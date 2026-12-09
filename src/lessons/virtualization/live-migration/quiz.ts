@@ -11,6 +11,7 @@ const quiz: QuizQuestion[] = [
     answer: 819.2,
     tolerance: 0.5,
     unit: 'MB',
+    tryIt: { preset: 'typical' },
     explanation: {
       en: 'Round 1 takes 4096 / 1000 = 4.096 s, during which the guest dirties 200 × 4.096 = 819.2 MB. That is what round 2 sends — a factor r = 200 / 1000 = 0.2 of the previous round.',
       'zh-TW':

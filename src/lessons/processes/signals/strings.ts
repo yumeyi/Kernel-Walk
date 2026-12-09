@@ -13,7 +13,7 @@ export const strings = defineStrings({
     'def.running':
       'The program computes in a loop. It has not installed a handler for SIGINT, so SIGINT has its default action: terminate.',
     'def.press':
-      'The user presses Ctrl-C. The terminal driver sends SIGINT to the foreground process group, which here holds just this process: the kernel marks it pending in the process’s PCB.',
+      'The user presses Ctrl-C. The terminal driver echoes `^C` and sends SIGINT to the foreground process group, which here holds just this process: the kernel marks it pending in the process’s PCB.',
     'def.deliver':
       'Signals are delivered when the process is about to return to user mode. The kernel finds SIGINT pending, not blocked, and with the default disposition.',
     'def.terminate':
@@ -22,7 +22,8 @@ export const strings = defineStrings({
       'The program calls sigaction(SIGINT, handler): the disposition of SIGINT in the PCB is now “run this function”. (The signal() function does something similar but with less portable semantics.)',
     'hand.running':
       'The program reaches its main loop and sleeps in pause(), waiting for a signal.',
-    'hand.press': 'The user presses Ctrl-C: SIGINT becomes pending for the process.',
+    'hand.press':
+      'The user presses Ctrl-C: the terminal echoes `^C`, and SIGINT becomes pending for the process.',
     'hand.deliver':
       'On the way back to user mode, the kernel sees SIGINT pending. While the handler runs, SIGINT itself is blocked so the handler is not re-entered. The kernel arranges for the handler to run first, and for the original code to resume afterwards.',
     'hand.run':
@@ -110,7 +111,7 @@ export const strings = defineStrings({
     'def.running':
       '程式在迴圈中運算。它沒有為 SIGINT 安裝處理常式，所以 SIGINT 採用預設動作：終止。',
     'def.press':
-      '使用者按下 Ctrl-C。終端機驅動程式把 SIGINT 送給前景行程群組（這裡只有這個行程）：核心在行程的 PCB 中把它標為待處理。',
+      '使用者按下 Ctrl-C。終端機驅動程式回顯 `^C`，並把 SIGINT 送給前景行程群組（這裡只有這個行程）：核心在行程的 PCB 中把它標為待處理。',
     'def.deliver':
       '訊號在行程即將返回使用者模式時遞送。核心發現 SIGINT 處於待處理、沒有被阻擋，而且用預設的處置方式。',
     'def.terminate':
@@ -118,7 +119,7 @@ export const strings = defineStrings({
     'hand.install':
       '程式呼叫 sigaction(SIGINT, handler)：PCB 中 SIGINT 的處置方式變成「執行這個函式」。（signal() 函式做類似的事，但語意較不可攜。）',
     'hand.running': '程式進入主迴圈，在 pause() 中睡眠，等待訊號。',
-    'hand.press': '使用者按下 Ctrl-C：SIGINT 對行程變成待處理。',
+    'hand.press': '使用者按下 Ctrl-C：終端機回顯 `^C`，SIGINT 對行程變成待處理。',
     'hand.deliver':
       '在返回使用者模式的路上，核心看到 SIGINT 處於待處理。處理常式執行期間，SIGINT 本身會被阻擋，所以處理常式不會被重複進入。核心安排讓處理常式先執行，之後原本的程式碼再繼續。',
     'hand.run':

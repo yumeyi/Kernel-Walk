@@ -79,6 +79,25 @@ export interface State {
 export const effectiveDirty = (i: Input): number =>
   Math.round(i.dirtyMBps * (1 - i.throttlePct / 100) * 1e6) / 1e6;
 
+/**
+ * Downtime of plain stop-and-copy: the whole memory over the link plus the switch-over (the same
+ * formula as the pre-copy downtime). The narration and the Stage both use it.
+ */
+export function stopcopyMs(raw: Input): number {
+  const i = normalize(raw);
+  return (i.memoryMB / i.bandwidthMBps) * 1000 + SWITCH_MS;
+}
+
+/**
+ * A duration in seconds as narration and Stage show it: three decimals, but at least two
+ * significant digits, so a 1.3 MB round on a fast link reads 0.0013 s rather than 0 s.
+ */
+export const shownSeconds = (sec: number): number =>
+  sec >= 0.01 || sec === 0 ? Math.round(sec * 1000) / 1000 : Number(sec.toPrecision(2));
+
+/** Data sent over guest memory from which a round-limit migration is called heavy. */
+export const HEAVY_RATIO = 2;
+
 /** Why pre-copy stopped: dirty set at or under the threshold, no shrinking, or the round limit. */
 export type StopReason = 'threshold' | 'stall' | 'limit';
 
@@ -113,7 +132,12 @@ export function simulate(raw: Input): Trace<State, StringKey> {
     steps.push({ state: s, narration: { key, params }, marks });
   };
 
-  push({}, 'step.init', ['init'], { mem: i.memoryMB, bw: i.bandwidthMBps, dirty: Math.round(d) });
+  // one decimal: a throttled rate below 0.5 MB/s must not read "about 0 MB/s"
+  push({}, 'step.init', ['init'], {
+    mem: i.memoryMB,
+    bw: i.bandwidthMBps,
+    dirty: Math.round(d * 10) / 10,
+  });
 
   let toSend = i.memoryMB;
   let reason: StopReason = 'limit';
@@ -133,7 +157,7 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       {
         n,
         sent: Math.round(toSend * 10) / 10,
-        secs: Math.round(seconds * 1000) / 1000,
+        secs: shownSeconds(seconds),
         dirty: Math.round(dirtied * 10) / 10,
       },
     );
@@ -153,10 +177,13 @@ export function simulate(raw: Input): Trace<State, StringKey> {
 
   const stopSeconds = finalDirty / i.bandwidthMBps;
   const downtimeMs = stopSeconds * 1000 + SWITCH_MS;
+  const last = s.rounds.at(-1)!;
   push({ phase: 'stop', paused: true, runsOn: 'nowhere' }, STOP[reason].key, STOP[reason].marks, {
     dirty: Math.round(finalDirty * 10) / 10,
     thr: i.thresholdMB,
     n: s.rounds.length,
+    // how much each round kept of the one before (step.limit): r = dirty rate / bandwidth
+    pct: Math.round((last.dirtied / last.sent) * 100),
   });
   push(
     {
@@ -173,13 +200,16 @@ export function simulate(raw: Input): Trace<State, StringKey> {
     { ms: Math.round(downtimeMs * 10) / 10 },
   );
   // a summary of the whole run: nothing new is executed
-  push({}, STOP[reason].result, [], {
+  const ratio = s.sentMB / i.memoryMB;
+  const result =
+    reason === 'limit' && ratio < HEAVY_RATIO ? 'step.resultLimitLight' : STOP[reason].result;
+  push({}, result, [], {
     total: Math.round(s.elapsedSeconds * 100) / 100,
     ms: Math.round(downtimeMs * 10) / 10,
     sent: Math.round(s.sentMB),
     mem: i.memoryMB,
-    ratio: Math.round((s.sentMB / i.memoryMB) * 10) / 10,
-    stopcopy: Math.round((i.memoryMB / i.bandwidthMBps) * 100) / 100,
+    ratio: Math.round(ratio * 10) / 10,
+    stopcopy: Math.round(stopcopyMs(i) / 10) / 100,
   });
   return steps;
 }

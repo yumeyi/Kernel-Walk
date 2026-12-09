@@ -43,6 +43,29 @@ describe('io-performance formulas and chart', () => {
     expect(text).toMatch(/sendfile\(\) \+ SG-DMA202< 0\.1%/);
   });
 
+  it('a few interrupts a second keep decimals; rounded terms that miss the total use ≈ (Fix16 L-U19-03)', () => {
+    renderLesson(Lesson, { search: '?path=sendfile-sg' });
+    openInputs();
+    type(strings.en['in.rateMBs'], '10');
+    type(strings.en['in.chunkKB'], '256');
+    type(strings.en['in.coalesce'], '64');
+    type(strings.en['in.switchUs'], '0.2');
+    type(strings.en['in.memCopyGBs'], '40');
+    type(strings.en['in.irqUs'], '0.5');
+    expect(document.body.textContent).toContain(`${strings.en['out.irqRate']}0.61 /s`);
+    cleanup();
+    renderLesson(Lesson, { search: '?path=mmap-write' });
+    openInputs();
+    type(strings.en['in.rateMBs'], '10');
+    type(strings.en['in.chunkKB'], '1');
+    type(strings.en['in.coalesce'], '16');
+    type(strings.en['in.switchUs'], '0.2');
+    type(strings.en['in.memCopyGBs'], '40');
+    type(strings.en['in.irqUs'], '2');
+    // 0.8% + 0.03% + 0.13% is 0.96%, the total 0.95%
+    expect(document.body.textContent).toContain('0.8% + 0.03% + 0.13%≈0.95%');
+  });
+
   it('the max-throughput metric says it is a CPU-only ceiling (S-io-systems-11)', () => {
     renderLesson(Lesson, { search: '?path=sendfile-sg' });
     expect(document.body.textContent).toContain(strings.en['out.maxThroughputHint']);

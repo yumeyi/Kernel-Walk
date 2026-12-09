@@ -249,14 +249,16 @@ export function simulate(raw: DetInput, recovery: Recovery = 'none'): Trace<DetS
   for (let round = 0; round < n && stuck.length > 0; round++) {
     const v = pickVictim(allocation, stuck);
     const released = allocation[v]!;
+    // others holding as many units: the tie goes to the lowest number (L-U12-08)
+    const tied = stuck.filter((i) => i !== v && sum(allocation[i]!) === sum(released)).map(p);
     available = add(available, released);
     allocation = allocation.map((r, i) => (i === v ? zeros(m) : r));
     request = request.map((r, i) => (i === v ? zeros(m) : r));
     aborted = [...aborted, v];
     push(
       snap({ deadlocked: stuck, finish: allocation.map((_, i) => !stuck.includes(i) || i === v) }),
-      'rec.victim',
-      { n: v, held: sum(released), release: vec(released), avail: vec(available) },
+      tied.length > 0 ? 'rec.victimTie' : 'rec.victim',
+      { n: v, held: sum(released), release: vec(released), avail: vec(available), tied },
       ['victim'],
     );
     ({ stuck, work } = run(false));

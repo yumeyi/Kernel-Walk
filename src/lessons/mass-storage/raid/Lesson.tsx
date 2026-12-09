@@ -57,33 +57,42 @@ export default function RaidLesson() {
   const formatted = formatOps(norm.ops);
   const [text, setText] = useState(formatted);
   useEffect(() => setText(formatted), [formatted]);
+  // `input.ops` keeps the operations as given (preset or typed); only `norm` clamps them to the
+  // array on screen. Switching to a smaller array and back restores them, and a clamp is shown
+  // instead of silently rewriting the scenario (Fix16 L-U17-03).
+  const clamped = formatOps(norm.ops) !== formatOps(input.ops);
   const change = (patch: Partial<RaidInput>) => {
-    const next = normalize({ ...norm, ...patch });
-    if (
-      next.level === norm.level &&
-      next.disks === norm.disks &&
-      formatOps(next.ops) === formatOps(norm.ops)
-    )
-      return;
-    if (formatOps(next.ops) !== formatOps(norm.ops)) {
+    const raw = { ...input, ...patch };
+    const next = normalize(raw);
+    const opsChanged = formatOps(raw.ops) !== formatOps(input.ops);
+    if (next.level === norm.level && next.disks === norm.disks && !opsChanged) return;
+    if (opsChanged) {
       setPresetId('');
       setUrlPreset(null);
     }
     setUrlLevel(next.level);
     setUrlDisks(String(next.disks));
-    setInput(next);
+    setInput({ ...raw, level: next.level, disks: next.disks });
   };
   const apply = () => {
     const ops = parseOps(text);
     change({ ops });
     // Always show what the simulation really uses (ignored tokens vanish, values clamp).
-    setText(formatOps(normalize({ ...norm, ops }).ops));
+    setText(formatOps(normalize({ ...input, ops }).ops));
   };
-  const setLevel = (level: Level) =>
+  const setLevel = (level: Level) => {
+    // keep the disk count if the new level allows it, else the preset's own count, else the least
+    const own = PRESETS.find((p) => p.id === presetId)?.input.disks;
+    const range = DISK_RANGE[level];
     change({
       level,
-      disks: DISK_RANGE[level].includes(norm.disks) ? norm.disks : DISK_RANGE[level][0]!,
+      disks: range.includes(norm.disks)
+        ? norm.disks
+        : own !== undefined && range.includes(own)
+          ? own
+          : range[0]!,
     });
+  };
 
   const stage = (
     <div className="flex flex-col gap-3">
@@ -114,6 +123,7 @@ export default function RaidLesson() {
           scenarios={DISK_RANGE[norm.level].map((n) => ({ id: String(n), label: String(n) }))}
         />
       )}
+      {clamped && <p className="m-0 text-xs text-warn">{t('in.clamped')}</p>}
       <Stage state={step.state} t={t} />
     </div>
   );
@@ -139,6 +149,7 @@ export default function RaidLesson() {
             {t('in.apply')}
           </button>
         </div>
+        {clamped && <p className="m-0 text-xs text-warn">{t('in.clamped')}</p>}
       </div>
     </div>
   );

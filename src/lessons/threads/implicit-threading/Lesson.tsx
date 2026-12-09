@@ -71,6 +71,9 @@ export default function ImplicitThreadingLesson() {
   };
   const num = (v: number) => (v > 0 ? v.toFixed(1) : '0');
 
+  // a worker freed in this tick takes a task that was counted as waiting (engine: claimed)
+  const next = step.narration.params?.next;
+  const tNext = step.narration.params?.tNext;
   return (
     <Workbench
       onPanelChange={setPanel}
@@ -84,7 +87,10 @@ export default function ImplicitThreadingLesson() {
               // Keep the preset the data came from (and its URL): it lights again under its own
               // mode, and a reload shows the same data under this one.
               setUrlMode(nextMode);
-              edit({ mode: nextMode }, false);
+              // From the raw data, not `input`: a mode with a smaller range shows n clamped, but
+              // switching back must find the preset's data unchanged (M-U05-05).
+              setRaw((r) => ({ ...r, mode: nextMode }));
+              setEpoch((e) => e + 1);
             }}
             scenarios={MODES.map((x) => ({ id: x, label: t(`mode.${x}` as StringKey) }))}
           />
@@ -95,9 +101,10 @@ export default function ImplicitThreadingLesson() {
             perRequest={input.mode === 'perRequest'}
             t={t}
           />
-          <QueueView state={step.state} tasks={tasks} t={t} />
+          {/* a thread per request has no queue (the mode's description says so) */}
+          {mode !== 'perRequest' && <QueueView state={step.state} tasks={tasks} t={t} />}
           <MetricGrid>
-            <Metric label={t('m.time')} value={`${m.time} ${t('m.unit')}`} />
+            <Metric label={t('m.time')} value={t('m.ticks', { n: m.time })} />
             {/* S-threads-03: say what the percentage divides by */}
             <Metric
               label={t('m.util')}
@@ -113,7 +120,9 @@ export default function ImplicitThreadingLesson() {
               <Metric label={t('m.response')} value={num(m.avgResponse)} hint={t('m.soFarDone')} />
             )}
             {mode !== 'perRequest' && <Metric label={t('m.queue')} value={m.maxQueue} />}
-            {mode === 'perRequest' && <Metric label={t('m.threads')} value={m.threads} />}
+            {mode === 'perRequest' && (
+              <Metric label={t('m.threads')} value={m.created} hint={t('m.soFarStarted')} />
+            )}
             {mode === 'perRequest' && <Metric label={t('m.overhead')} value={m.overhead} />}
             {!requests && (
               <Metric
@@ -130,6 +139,12 @@ export default function ImplicitThreadingLesson() {
         t(step.narration.key, step.narration.params) +
         (step.narration.params?.done
           ? `${locale === 'zh-TW' ? '' : ' '}${t('tick.alsoDone', { ids: step.narration.params.done })}`
+          : '') +
+        (Array.isArray(next) && typeof tNext === 'number'
+          ? `${locale === 'zh-TW' ? '' : ' '}${t(
+              next.length > 1 ? 'tick.alsoNextMany' : 'tick.alsoNext',
+              { ids: next, t: tNext },
+            )}`
           : '')
       }
       panels={[

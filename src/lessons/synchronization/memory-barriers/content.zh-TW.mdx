@@ -8,7 +8,7 @@ Peterson 演算法（<LessonLink id="software-mutual-exclusion">軟體解法</Le
 
 在「*Store buffer（x86-TSO）*」模型中（TSO，*total store order*，是 x86 的記憶體模型），每顆 CPU 有一個 FIFO（first in, first out，先進先出）緩衝區：
 
-- **store** 進入該 CPU 自己的緩衝區，要按「清空」才會到達記憶體；
+- **store** 進入該 CPU 自己的緩衝區，要按「寫回」才會到達記憶體（每按一次寫回最舊的一筆）；
 - **load** 先看自己的緩衝區（*store forwarding*），否則讀記憶體；
 - 「*循序一致*」模式讓 store 直接寫入記憶體，供對照。
 

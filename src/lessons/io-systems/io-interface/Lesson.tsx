@@ -18,7 +18,7 @@ import {
   type IoInterfaceInput,
   type IoMode,
 } from './engine';
-import { PRESETS } from './presets';
+import { PRESETS, type DeviceClass } from './presets';
 import { Stage } from './Stage';
 import { strings, type StringKey } from './strings';
 
@@ -46,14 +46,19 @@ export default function IoInterfaceLesson() {
     structuredClone((PRESETS.find((p) => p.id === urlPreset) ?? PRESETS[0]!).input),
   );
 
+  // The device is part of the scenario, not of the slider values: editing an input keeps it, so a
+  // regular file stays one (Fix16 M-U18-01). Only choosing a preset changes it.
+  const [deviceClass, setDeviceClass] = useState<DeviceClass>(
+    () => (PRESETS.find((p) => p.id === urlPreset) ?? PRESETS[0]!).deviceClass,
+  );
+
   const norm = useMemo(() => normalize(input), [input]);
-  // O_NONBLOCK does not apply to the regular file of the block-device preset.
-  const regularFile = PRESETS.find((p) => p.id === presetId)?.deviceClass === 'block';
+  // O_NONBLOCK does not apply to a regular (disk) file.
+  const regularFile = deviceClass === 'block';
   const trace = useMemo(() => simulate(norm, mode, { regularFile }), [norm, mode, regularFile]);
   const player = usePlayer(trace.length, trace);
   const step = trace[Math.min(player.index, trace.length - 1)]!;
   const { comparison } = step.state;
-  const activePreset = PRESETS.find((p) => p.id === presetId);
 
   const updateInput = (patch: Partial<IoInterfaceInput>) => {
     setPresetId('');
@@ -81,18 +86,17 @@ export default function IoInterfaceLesson() {
           const p = PRESETS.find((x) => x.id === id)!;
           setPresetId(id);
           setUrlPreset(id);
+          setDeviceClass(p.deviceClass);
           setInput(structuredClone(p.input));
         }}
         scenarios={PRESETS.map((p) => ({ id: p.id, label: tl(p.label) }))}
       />
-      {activePreset && (
-        <div className="flex items-center gap-2 text-xs text-muted">
-          <span>{withColon(t('dev.badge'))}</span>
-          <span className="rounded-md border border-border bg-surface-2 px-2 py-0.5 font-medium text-text">
-            {t(`dev.${activePreset.deviceClass}` as StringKey)}
-          </span>
-        </div>
-      )}
+      <div className="flex items-center gap-2 text-xs text-muted">
+        <span>{withColon(t('dev.badge'))}</span>
+        <span className="rounded-md border border-border bg-surface-2 px-2 py-0.5 font-medium text-text">
+          {t(`dev.${deviceClass}` as StringKey)}
+        </span>
+      </div>
       <Stage state={step.state} t={t} onSelectMode={(m) => setMode(m)} />
     </div>
   );

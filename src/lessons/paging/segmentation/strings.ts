@@ -37,7 +37,8 @@ export const strings = defineStrings({
     'in.limit': '{pid} segment {s} limit',
     'in.accesses': 'Accesses: process:segment:offset, e.g. A:2:53 (up to {max})',
     'in.apply': 'Apply',
-    'in.clamped': 'only {n} fit before the end of memory',
+    'in.clamped': 'limit used: {n} bytes (only {n} bytes fit before the end of memory)',
+    'in.clamped.one': 'limit used: 1 byte (only 1 byte fits before the end of memory)',
     'preset.label': 'Example',
   },
   'zh-TW': {
@@ -72,7 +73,7 @@ export const strings = defineStrings({
     'in.limit': '{pid} 的 segment {s} 界限',
     'in.accesses': '存取：行程:segment:位移，例如 A:2:53（最多 {max} 筆）',
     'in.apply': '套用',
-    'in.clamped': '到記憶體結尾只放得下 {n}',
+    'in.clamped': '實際界限：{n} 位元組（到記憶體結尾只剩 {n} 位元組）',
     'preset.label': '範例',
   },
 });

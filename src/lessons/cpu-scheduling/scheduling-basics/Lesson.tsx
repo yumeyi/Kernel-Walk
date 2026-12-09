@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useI18n, useLessonStrings } from '@/i18n/I18nProvider';
 import { CodePanel } from '@/components/CodePanel';
 import { InlineCode } from '@/components/InlineCode';
@@ -6,14 +5,17 @@ import { ScenarioTabs } from '@/components/ScenarioTabs';
 import { ScrollArea } from '@/components/ScrollArea';
 import { minWidthFor } from '@/components/scrollLayout';
 import { useLessonParam } from '@/components/useLessonParam';
+import { useSelectionParam } from '@/components/useSelectionParam';
 import { Workbench } from '@/components/Workbench';
 import { code } from './code';
 import { BurstsDiagram, StateDiagram, TimelineDiagram } from './Diagram';
 import {
   BURSTS,
+  DECISIONS,
   DECISION_INFO,
   METRIC_INFO,
   METRICS,
+  decisionMarks,
   schedulesAt,
   TIMELINE,
   timelineMetrics,
@@ -32,10 +34,16 @@ export default function SchedulingBasicsLesson() {
   const { t: tg, tl } = useI18n();
   const t = useLessonStrings(strings);
   const [view, setView] = useLessonParam<View>('view', 'bursts', VIEWS);
-  const [burst, setBurst] = useState<BurstId | null>('io-bound');
-  const [decision, setDecision] = useState<DecisionId | null>('timeout');
-  const [metric, setMetric] = useState<MetricId>('response');
-  const [preemptive, setPreemptive] = useState(true);
+  // Every choice is in the URL, so a reload or a shared link opens the same view (M-U08-01).
+  // Each view has its own key: the three selections are different sets of ids.
+  const [burst, setBurst] = useSelectionParam(Object.keys(BURSTS) as BurstId[], 'io-bound');
+  const [dec, setDec] = useLessonParam<'' | DecisionId>('dec', 'timeout', ['', ...DECISIONS]);
+  const decision = dec === '' ? null : dec;
+  const setDecision = (next: DecisionId | null) => setDec(next ?? '');
+  const [metric, setMetric] = useLessonParam<MetricId>('metric', 'response', METRICS);
+  const [pre, setPre] = useLessonParam<'p' | 'n'>('pre', 'p', ['p', 'n']);
+  const preemptive = pre === 'p';
+  const setPreemptive = (on: boolean) => setPre(on ? 'p' : 'n');
 
   const tm = timelineMetrics(TIMELINE.arrival, TIMELINE.segments);
   const selectedPreset = PRESETS.find((p) => {
@@ -93,7 +101,7 @@ export default function SchedulingBasicsLesson() {
             <StateDiagram
               selected={decision}
               preemptive={preemptive}
-              onSelect={(id) => setDecision((d) => (d === id ? null : id))}
+              onSelect={(id) => setDecision(decision === id ? null : id)}
               t={t}
               tl={tl}
             />
@@ -173,7 +181,7 @@ export default function SchedulingBasicsLesson() {
     view === 'bursts' && burst
       ? [burst]
       : view === 'decisions' && decision
-        ? [decision]
+        ? decisionMarks(decision, preemptive)
         : view === 'metrics' && metric === 'dispatch'
           ? ['dispatch']
           : [];

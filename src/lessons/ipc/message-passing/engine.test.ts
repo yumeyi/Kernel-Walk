@@ -121,3 +121,30 @@ describe('message passing', () => {
     }
   });
 });
+
+describe('message-passing Fix16 L-U04-03', () => {
+  it('with a non-blocking receive and capacity 0 the narration never calls it a rendezvous', () => {
+    for (const addressing of ['direct', 'indirect'] as const) {
+      const cfg = { addressing, blockingSend: true, blockingReceive: false, capacity: 0 } as const;
+      const t = simulate([send, q], cfg);
+      const keys = t.map((s) => s.narration.key);
+      expect(keys, addressing).toContain('blk.sendNoBuffer');
+      expect(keys, addressing).toContain('ok.recvFromBlocked');
+      expect(
+        keys.some((k) => k.includes('Rendezvous')),
+        addressing,
+      ).toBe(false);
+      // both blocking: still the rendezvous
+      const both = simulate([send, q], { ...cfg, blockingReceive: true }).map(
+        (s) => s.narration.key,
+      );
+      expect(both, addressing).toEqual(
+        expect.arrayContaining(['blk.sendRendezvous', 'ok.recvRendezvous']),
+      );
+    }
+    for (const k of ['blk.sendNoBuffer', 'ok.recvFromBlocked'] as const) {
+      expect(strings.en[k]).not.toMatch(/that is the rendezvous|\(a rendezvous\)/);
+      expect(strings['zh-TW'][k]).toContain('不');
+    }
+  });
+});

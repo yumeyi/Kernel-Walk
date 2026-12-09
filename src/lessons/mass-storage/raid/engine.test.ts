@@ -193,9 +193,43 @@ describe('failures and rebuild', () => {
     expect(qDead.at(-2)!.state.result).toBe(9);
   });
 
-  it('writes to a lost array are refused (mirrors and RAID 0 as well)', () => {
+  it('writes to a lost block are refused (mirrors and RAID 0 as well)', () => {
     expect(run('raid10', 4, 'f0 f1 w0=5').map((x) => x.narration.key)).toContain('step.writeLost');
-    expect(last('raid0', 4, 'f0 w1=5').stats.writes).toBe(0);
+    expect(last('raid0', 4, 'f0 w0=5').stats.writes).toBe(0);
+  });
+
+  // Fix16 M-U17-01: the whole-array "lost" flag refused writes to healthy disks that reads served
+  it('a block on a healthy disk or pair is still written and read back on a lost array', () => {
+    const r10 = run('raid10', 4, 'f0 f1 w3=5 r3');
+    expect(r10.map((x) => x.narration.key)).not.toContain('step.writeLost');
+    expect(r10.at(-2)!.state.result).toBe(5);
+    const r0 = run('raid0', 3, 'f0 w2=7 r2');
+    expect(r0.map((x) => x.narration.key)).not.toContain('step.writeLost');
+    expect(r0.at(-2)!.state.result).toBe(7);
+    // a parity stripe that cannot be solved refuses even a write to a healthy disk
+    expect(run('raid5', 4, 'f0 f2 w1=3').map((x) => x.narration.key)).toContain('step.writeLost');
+    expect(
+      run('raid0', 4, 'f0 w0=5').find((x) => x.narration.key === 'step.writeLost')!.narration
+        .params,
+    ).toMatchObject({ lbn: 0 });
+  });
+
+  // Fix16 L-U17-02, L-U17-V-01
+  it('a stripe that cannot be rebuilt reads nothing; a RAID 10 pair rebuilt next to a lost pair is summed up', () => {
+    for (const x of run('raid5', 4, 'f0 f2 rb0'))
+      if (x.narration.key === 'step.rebuildLost') expect(x.state.reading).toEqual([]);
+    const keys = run('raid10', 4, 'f0 f1 f2 rb2').map((x) => x.narration.key);
+    expect(keys.at(-2)).toBe('step.rebuildDoneLost');
+    expect(keys).not.toContain('step.rebuildLost');
+  });
+
+  // Fix16 L-U17-04: a degraded read reconstructs (RAID 6 may need Q), not "XOR the rest"
+  it('the degraded-read code line names reconstruction, not a plain XOR', () => {
+    const text = code.code
+      .split('\n')
+      .filter((_, i) => code.marks['read-degraded']!.includes(i + 1));
+    expect(text.join('\n')).toMatch(/reconstruct\(lbn\)/);
+    expect(text.join('\n')).not.toMatch(/XOR the rest/);
   });
 
   it('ignores a repeated failure and a replace of a healthy disk', () => {

@@ -11,6 +11,8 @@ import Raid from './mass-storage/raid/Lesson';
 import ContiguousAllocation from './memory-basics/contiguous-allocation/Lesson';
 import Authentication from './security/authentication/Lesson';
 import ExploitMitigations from './security/exploit-mitigations/Lesson';
+import DeadlockDetection from './deadlocks/deadlock-detection/Lesson';
+import Livelock from './deadlocks/livelock/Lesson';
 
 function mount(Lesson: ComponentType, search: string) {
   const router = createMemoryRouter([{ path: '/:lang/lessons/x', element: <Lesson /> }], {
@@ -76,4 +78,17 @@ describe('settings changed by hand survive a reload', () => {
     mount(Lesson, search);
     expect(box()).toHaveValue(value);
   });
+
+  // Fix16 M-U12-01: these settings were plain useState; a reload or a shared link lost them.
+  const tabSurvives = (Lesson: ComponentType, group: string, name: string) => {
+    const { router, view } = mount(Lesson, '');
+    fireEvent.click(tab(group, name));
+    const search = router.state.location.search;
+    view.unmount();
+    mount(Lesson, search);
+    expect(tab(group, name)).toHaveAttribute('aria-pressed', 'true');
+  };
+  it('deadlock-detection keeps the recovery', () =>
+    tabSurvives(DeadlockDetection, 'Recovery', 'Abort all'));
+  it('livelock keeps the back-off', () => tabSurvives(Livelock, 'Back-off', 'Random (0–3 ticks)'));
 });

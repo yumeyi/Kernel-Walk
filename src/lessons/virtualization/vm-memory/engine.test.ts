@@ -185,3 +185,108 @@ describe('VM memory management', () => {
     expect(full.narration.params).toMatchObject({ gswap: 0 });
   });
 });
+
+describe('Fix16 M-U26-01/02, L-U26-04/05, L-U26-V-01: narration and marks follow the state', () => {
+  const start: Action = { kind: 'start', vm: 0 };
+  const up: Action = { kind: 'demand', vm: 0, delta: 256 };
+  const down: Action = { kind: 'demand', vm: 0, delta: -256 };
+  const bUp: Action = { kind: 'balloon', vm: 0, delta: 256 };
+  const bDown: Action = { kind: 'balloon', vm: 0, delta: -256 };
+  const times = (n: number, a: Action): Action[] => Array.from({ length: n }, () => a);
+  /** The presets plus pseudo-random action logs on two VMs. */
+  const traces = () => {
+    const acts: Action[] = [
+      start,
+      up,
+      down,
+      bUp,
+      bDown,
+      { kind: 'start', vm: 1 },
+      { kind: 'demand', vm: 1, delta: 256 },
+      { kind: 'ksm', on: true },
+      { kind: 'cow', vm: 0 },
+    ];
+    const out = PRESETS.map((p) => simulate(p.actions));
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    for (let k = 0; k < 400; k++)
+      out.push(simulate(Array.from({ length: 30 }, () => acts[Math.floor(rnd() * acts.length)]!)));
+    return out;
+  };
+
+  it('regrowing into pages already backed does not claim new backing', () => {
+    const t = simulate([start, up, up, up, up, down, down, up]);
+    expect(t.at(-1)!.narration.key).toBe('step.demandUpReuse');
+    for (const tr of traces())
+      tr.forEach((s, i) => {
+        if (s.narration.key !== 'step.demandUp') return;
+        const vm = s.state.focus!;
+        expect(residentOf(s.state.vms[vm]!)).toBeGreaterThan(residentOf(tr[i - 1]!.state.vms[vm]!));
+      });
+  });
+
+  it('a deflate that hands back never-used memory says nothing new is backed', () => {
+    expect(simulate([start, bUp, bDown]).at(-1)!.narration.key).toBe('step.balloonDownNoBacking');
+    // backing that does grow keeps the old key: touched 2048, the balloon squeezes it, then deflate
+    const grow = simulate([start, ...times(6, up), ...times(6, bUp), ...times(6, down), bDown]);
+    const last = grow.at(-1)!;
+    expect(residentOf(last.state.vms[0]!)).toBeGreaterThan(residentOf(grow.at(-2)!.state.vms[0]!));
+    expect(last.narration.key).toBe('step.balloonDown');
+  });
+
+  it('KSM with fewer than two running VMs says nothing can be merged', () => {
+    const ksm: Action = { kind: 'ksm', on: true };
+    expect(simulate([ksm]).at(-1)!.narration.key).toBe('step.ksmOnAlone');
+    expect(simulate([start, ksm]).at(-1)!.narration.key).toBe('step.ksmOnAlone');
+    expect(simulate([start, { kind: 'start', vm: 1 }, ksm]).at(-1)!.narration.key).toBe(
+      'step.ksmOn',
+    );
+  });
+
+  it('host swapping that starts, stops or changes is narrated and lights the swap lines', () => {
+    const pressure = simulate(PRESETS.find((p) => p.id === 'pressure')!.actions);
+    const p9 = pressure.at(-1)!;
+    expect(summarize(p9.state).hostSwap).toBeGreaterThan(0);
+    expect(p9.narration.params?.swapNote).toBe('starts');
+    expect(p9.marks).toContain('host-swap');
+    const balloon = simulate(PRESETS.find((p) => p.id === 'balloon')!.actions);
+    const stops = balloon.filter((s) => s.narration.params?.swapNote === 'stops');
+    expect(stops).toHaveLength(1);
+    expect(stops[0]!.marks).toContain('host-swap');
+    for (const tr of traces())
+      tr.forEach((s, i) => {
+        if (i === 0) return;
+        const changed = summarize(s.state).hostSwap !== summarize(tr[i - 1]!.state).hostSwap;
+        expect(Boolean(s.narration.params?.swapNote), s.narration.key).toBe(changed);
+        expect((s.marks ?? []).includes('host-swap')).toBe(changed);
+      });
+  });
+
+  it('marks name the lines that run: touch, shrink, balloon direction, guest swap', () => {
+    for (const tr of traces())
+      tr.forEach((s, i) => {
+        if (i === 0) return;
+        const prev = tr[i - 1]!.state;
+        const vm = s.state.focus;
+        const marks = s.marks ?? [];
+        // a start backs its first 512 MB under its own line; `touch` is the working-set update
+        if (
+          s.narration.key.startsWith('step.demand') &&
+          s.state.vms[vm!]!.touched > prev.vms[vm!]!.touched
+        )
+          expect(marks, s.narration.key).toContain('touch');
+        else expect(marks, s.narration.key).not.toContain('touch');
+        expect(marks.includes('guest-swap'), s.narration.key).toBe(/Swap$/.test(s.narration.key));
+        if (s.narration.key.startsWith('step.demandDown')) expect(marks).toContain('demand-down');
+      });
+    for (const m of [
+      'touch',
+      'demand-down',
+      'balloon-up',
+      'balloon-down',
+      'guest-swap',
+      'host-swap',
+    ])
+      expect(code.marks[m], m).toBeDefined();
+  });
+});

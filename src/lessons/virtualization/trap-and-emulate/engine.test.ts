@@ -127,3 +127,18 @@ describe('Fix14 trap-and-emulate: cli comes before the read of counter', () => {
     expect(strings['zh-TW']['step.scan']).toContain('`cli` … `pushf`');
   });
 });
+
+describe('Fix16 L-U26-03, L-U26-01', () => {
+  it('the emulate step lights the decode line it narrates', () => {
+    expect(strings.en['step.emulate']).toMatch(/decodes/);
+    const lines = code.code.split('\n');
+    expect(code.marks['emulate']!.map((n) => lines[n - 1]!.trim())).toContain(
+      'decode the faulting instruction',
+    );
+  });
+  it('setup steps are no phase, so a rail jump never lands on an unlit step', () => {
+    for (const sc of SCENARIOS)
+      for (const s of simulate(sc))
+        if (s.state.phase === null) expect(s.narration.key).toMatch(/^step\.init/);
+  });
+});

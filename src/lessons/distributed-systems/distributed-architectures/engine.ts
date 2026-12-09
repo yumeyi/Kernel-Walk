@@ -140,7 +140,8 @@ function apply(s: State, a: Action): R {
         }
       }
     } else if (s.arch === 'sym') {
-      if (s.up.some((u, i) => !u && !detected[i])) {
+      // with every node down nobody is left to notice; the failures still count as known
+      if (s.up.some(Boolean) && s.up.some((u, i) => !u && !detected[i])) {
         key = 'step.detect';
         marks.push('hb-detect');
       }
@@ -149,6 +150,16 @@ function apply(s: State, a: Action): R {
       });
     } else marks.push('hb-none');
     const st = derive({ ...s, active, missed, detected, last: null });
+    // "nothing needs to change" only while everything is served (Fix16 L-U27-01/02)
+    if (key === 'step.tick' && st.served < st.total)
+      key =
+        s.arch === 'cs'
+          ? 'step.tickDown.cs'
+          : s.arch === 'p2p'
+            ? 'step.tickDown.p2p'
+            : s.up.some(Boolean)
+              ? 'step.tickFull.sym'
+              : 'step.tickDown.symNone';
     return {
       state: st,
       key,
@@ -157,6 +168,7 @@ function apply(s: State, a: Action): R {
         limit: MISS_LIMIT,
         node: active === null ? '–' : names[active]!,
         pct: pct(st),
+        cap: NODE_CAPACITY,
       },
       marks,
     };
@@ -170,6 +182,17 @@ function apply(s: State, a: Action): R {
     const up = s.up.map((u, j) => (j === i ? false : u));
     const detected = s.detected.map((d, j) => (j === i ? false : d));
     const st = derive({ ...s, up, detected, last: { node: i } });
+    // symmetric: what the next heartbeat can bring back, by the same served() formula
+    const symKey: StringKey = !up.some(Boolean)
+      ? 'step.fail.symAll'
+      : served(
+            'sym',
+            up,
+            null,
+            up.map((u, j) => u || detected[j]! || j === i),
+          ) <= st.served
+        ? 'step.fail.symFull'
+        : 'step.fail.sym';
     // peer-to-peer: the items whose other holder is already down lose their last copy
     const lostWith =
       s.arch === 'p2p'
@@ -190,7 +213,9 @@ function apply(s: State, a: Action): R {
               : s.active !== null && s.up[s.active]
                 ? 'step.fail.asymStandby'
                 : 'step.fail.asymLast'
-            : (`step.fail.${s.arch}` as StringKey),
+            : s.arch === 'sym'
+              ? symKey
+              : (`step.fail.${s.arch}` as StringKey),
       params: {
         node: name,
         pct: pct(st),
@@ -198,6 +223,7 @@ function apply(s: State, a: Action): R {
         limit: MISS_LIMIT,
         a: lostWith[0] === undefined ? '–' : names[lostWith[0]]!,
         b: lostWith[1] === undefined ? '–' : names[lostWith[1]]!,
+        cap: NODE_CAPACITY,
       },
       marks: ['fail'],
     };

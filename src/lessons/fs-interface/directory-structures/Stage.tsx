@@ -1,36 +1,11 @@
-import { ROOT, linkCount, type State } from './engine';
+import { ROOT, linkCount, listing, type State } from './engine';
 import type { StringKey } from './strings';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
 
-interface Row {
-  key: string;
-  depth: number;
-  label: string;
-  id: number;
-  again: boolean;
-  isDir: boolean;
-}
-
-/** Depth-first listing from the root; a node reached twice (a link or a cycle) is shown once, then marked. */
-function rows(s: State, t: T): Row[] {
-  const out: Row[] = [];
-  const seen = new Set<number>();
-  const walk = (id: number, name: string, depth: number, path: string) => {
-    const node = s.nodes[id];
-    if (!node) return;
-    const again = seen.has(id);
-    out.push({ key: path, depth, label: name, id, again, isDir: node.kind === 'dir' });
-    if (again) return;
-    seen.add(id);
-    for (const e of node.entries) walk(e.id, e.name, depth + 1, `${path}/${e.name}`);
-  };
-  walk(ROOT, t('tree.root'), 0, '');
-  return out;
-}
-
 export function Stage({ state, t }: { state: State; t: T }) {
-  const list = rows(state, t);
+  const list = listing(state).map((r) => (r.key === '' ? { ...r, name: t('tree.root') } : r));
+  // rows, not nodes: a second name of a node lights its own row (Fix16 M-U21-01)
   const hit = new Set(state.walked);
   return (
     <div className="rounded-lg bg-surface px-3 py-3 text-sm">
@@ -41,14 +16,14 @@ export function Stage({ state, t }: { state: State; t: T }) {
             key={r.key || '/'}
             style={{ paddingLeft: `${r.depth * 1.25}rem` }}
             className={`flex flex-wrap items-center gap-x-2 rounded ${
-              hit.has(r.id) && !r.again ? 'bg-accent/15' : ''
+              hit.has(r.key) ? 'bg-accent/15' : ''
             }`}
           >
             <span>{r.isDir ? '📁' : '📄'}</span>
             <span
               className={`${r.isDir ? 'font-semibold' : ''} ${r.id === ROOT ? '' : 'font-mono'}`}
             >
-              {r.label}
+              {r.name}
               {r.isDir && r.id !== ROOT ? '/' : ''}
             </span>
             {r.id === state.cwd && (

@@ -240,3 +240,106 @@ describe('implicit threading', () => {
     expect(rows[0]!.speedup).toBeCloseTo(16 / 9, 10);
   });
 });
+
+describe('Fix16: the queue shown and the words for threads', () => {
+  // every preset under every mode, and a few corners of the input grid
+  const inputs = (): [string, Input][] => {
+    const out: [string, Input][] = [];
+    for (const p of PRESETS)
+      for (const mode of MODES) out.push([`${p.id}×${mode}`, { ...p.input, mode }]);
+    for (const mode of MODES)
+      for (const workers of [1, 3, 8])
+        for (const gap of [0, 1, 6])
+          for (const create of [0, 4])
+            out.push([
+              `${mode} w${workers} g${gap} c${create}`,
+              { ...preset('pool-steady'), mode, workers, gap, create, n: 12, cost: 1 },
+            ]);
+    return out;
+  };
+
+  it('M-U05-04: a queued task has no idle worker that could take it, and Longest queue is the longest shown', () => {
+    for (const [name, i] of inputs()) {
+      const input = normalize(i);
+      const tasks = buildTasks(input);
+      const trace = simulate(input);
+      for (const [k, s] of trace.entries()) {
+        // ready tasks left out of the queue are the ones idle workers take at this moment
+        const taken = s.state.tasks.filter(
+          (x, id) => x.status === 'ready' && !s.state.queue.includes(id),
+        ).length;
+        const idle = s.state.workers.filter((w) => w === null).length;
+        for (const id of s.state.queue) {
+          const owner = tasks[id]!.owner;
+          const at = `${name} #${k} ${tasks[id]!.label}`;
+          // a task of its own: its worker is busy; a task for anyone: every idle worker took one
+          if (owner !== null) expect(s.state.workers[owner], at).not.toBeNull();
+          else expect(taken, at).toBe(idle);
+        }
+      }
+      const longest = Math.max(...trace.map((s) => s.state.queue.length));
+      expect(trace.at(-1)!.state.maxQueue, name).toBe(longest);
+      if (input.mode === 'perRequest') expect(longest, name).toBe(0);
+    }
+    // the fork-join example: idle workers take the leaves and joins as they become ready
+    const fj = simulate(preset('fork-join'));
+    expect(fj.every((s) => s.state.queue.length === 0)).toBe(true);
+    // the burst still queues six requests behind two busy workers
+    expect(run(preset('pool-burst')).m.maxQueue).toBe(6);
+  });
+
+  it('L-U05-V-01, S-U05-01: a thread per request is not called a worker; one task is singular', () => {
+    for (const [name, i] of inputs())
+      for (const s of simulate(i)) {
+        const en = translate(strings.en, s.narration.key, s.narration.params);
+        if (i.mode === 'perRequest') expect(en, name).not.toMatch(/\bworkers?\b/);
+        const ids = s.narration.params?.ids;
+        // (a join step combines “their results”: the two halves', see pluralHedge PLURAL_OK)
+        if (Array.isArray(ids) && ids.length === 1 && s.narration.key !== 'tick.startJoin')
+          expect(en, `${name} ${s.narration.key}`).not.toMatch(/\b(workers|their|they)\b/);
+      }
+    const gap = simulate({ ...preset('per-request'), gap: 6, cost: 1, create: 0 });
+    expect(gap.map((s) => s.narration.key)).toContain('tick.idleThreads');
+  });
+
+  it('L-U05-06: thread per request counts the threads created so far', () => {
+    const i = preset('per-request');
+    const trace = simulate(i);
+    expect(metrics(trace[1]!.state, i).created).toBe(1);
+    expect(metrics(trace.at(-1)!.state, i).created).toBe(6);
+    expect(strings.en['m.ticks.one']).toBe('{n} tick');
+  });
+});
+
+describe('a task counted as waiting that a freed worker takes is named (visual review, Fix16)', () => {
+  const Q_KEYS = new Set(['tick.start', 'tick.startOne', 'tick.startLeaf', 'tick.startLeafOne']);
+  const runs = PRESETS.flatMap((p) =>
+    MODES.map((mode) => ({ id: `${p.id}/${mode}`, input: { ...p.input, mode } })),
+  );
+
+  it('every waiting task the sentence counts is still queued or named as taken next', () => {
+    let named = 0;
+    for (const r of runs) {
+      for (const s of simulate(r.input)) {
+        const params = s.narration.params as { q?: number; next?: readonly string[] } | undefined;
+        if (!Q_KEYS.has(s.narration.key) || params?.q === undefined) continue;
+        if (params.next) named++;
+        expect(
+          params.q - (params.next?.length ?? 0),
+          `${r.id} t=${s.state.time}`,
+        ).toBeLessThanOrEqual(s.state.queue.length);
+      }
+    }
+    // the case from the visual review (fork-join on another preset's data) does occur
+    expect(named).toBeGreaterThan(0);
+  });
+
+  it('the hand-off sentence has both forms in both locales', () => {
+    for (const loc of ['en', 'zh-TW'] as const) {
+      expect(translate(strings[loc], 'tick.alsoNext', { ids: ['[0,5)'], t: 4 })).toContain('[0,5)');
+      expect(translate(strings[loc], 'tick.alsoNextMany', { ids: ['a', 'b'], t: 4 })).toContain(
+        't = 4',
+      );
+    }
+  });
+});

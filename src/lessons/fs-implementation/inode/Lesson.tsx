@@ -66,7 +66,14 @@ export default function InodeLesson() {
         <Metric
           label={t('m.max')}
           value={human(maxBytes(input))}
-          hint={`${group(maxBytes(input))} B`}
+          hint={
+            pointerLimited(input)
+              ? t('m.maxLimited', {
+                  bytes: group(maxBytes(input)),
+                  size: human(maxBlocksWithIndex(input) * B),
+                })
+              : `${group(maxBytes(input))} B`
+          }
         />
         <Metric label={t('m.level')} value={t(`level.${loc.level}` as StringKey)} />
         <Metric
@@ -126,6 +133,15 @@ export default function InodeLesson() {
               pct: pct(ovh.filePct),
             })}
           </p>
+          {!ovh.fits && (
+            <p className="m-0 mt-1 text-xs text-warn tabular-nums">
+              {t('ovh.tooBig', {
+                sum: group(ovh.fileBlocks + ovh.fileIndex),
+                addressable: group(addressableBlocks(input)),
+                bits: 8 * input.pointerSize,
+              })}
+            </p>
+          )}
           <p className="m-0 mt-1 text-xs text-muted tabular-nums">
             {t('ovh.rule', { p: group(p), pct: pct(100 / Number(p)) })}
           </p>
@@ -172,6 +188,8 @@ export default function InodeLesson() {
         min={1}
         max={LIMITS.maxOffset}
         log
+        // a byte offset is whole: round where the slider steps, not after (Fix16 M-U19-02 class)
+        integer
         onChange={(offset) => set({ offset })}
       />
     </div>

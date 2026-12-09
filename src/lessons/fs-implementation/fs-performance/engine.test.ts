@@ -155,19 +155,27 @@ describe('Fix4 fs-performance: cachesim.c matches the engine (M-fs-implementatio
 });
 
 describe('Fix4 fs-performance: read-ahead evictions are narrated (M-fs-implementation-21, D3)', () => {
-  it('keeps the shared-LRU behaviour: scan, cache 8, window 8 reads 54 blocks', () => {
-    expect(summary({ ...base, readAhead: 8 }).diskReads).toBe(54);
+  it('keeps the shared-LRU behaviour: a big window pushes out hot blocks (D3)', () => {
+    // Fix16 M-U23-01: a scan no longer evicts its own window (it was 54 reads at window 8)
+    expect(summary({ ...base, readAhead: 8 }).diskReads).toBe(24);
     expect(summary({ ...base, readAhead: 4 }).diskReads).toBe(24);
+    // hot blocks share the LRU list with prefetched ones: a bigger window is slower
+    const hot = { ...base, workload: 'hotscan' as const };
+    expect(summary({ ...hot, readAhead: 2 }).diskReads).toBe(27);
+    expect(summary({ ...hot, readAhead: 4 }).diskReads).toBe(64);
+    expect(summary({ ...hot, readAhead: 4 }).time).toBeGreaterThan(
+      summary({ ...hot, readAhead: 2 }).time,
+    );
   });
 
-  it('a read-ahead step names the blocks it evicts, and flags unused prefetched ones', () => {
-    const t = simulate({ ...base, readAhead: 8 });
-    const thrash = t.filter((x) => x.narration.key === 'step.readaheadThrash');
-    expect(thrash.length).toBeGreaterThan(0);
-    for (const x of thrash) expect(x.narration.params!.unused).not.toEqual([]);
-    // block 4 is evicted unused when block 10 is prefetched (audit trace)
+  it('a read-ahead step names the blocks it evicts; a miss names an unread prefetched victim', () => {
+    const t = simulate({ ...base, workload: 'hotscan', readAhead: 4 });
+    const evict = t.filter((x) => x.narration.key === 'step.readaheadEvict');
+    expect(evict.length).toBeGreaterThan(0);
     // block lists are array params (joined per locale, phase 4 punctuation)
-    expect(thrash.some((x) => (x.narration.params!.unused as number[]).includes(4))).toBe(true);
+    for (const x of evict) expect(x.narration.params!.evicted).not.toEqual([]);
+    // the hot blocks pushed out come back and evict prefetched blocks not read yet (Fix16 S-U23-V-01)
+    expect(t.some((x) => x.narration.key === 'step.missEvictPrefetched')).toBe(true);
     for (const x of t)
       if (x.narration.key === 'step.readahead') {
         const i = t.indexOf(x);
@@ -175,6 +183,27 @@ describe('Fix4 fs-performance: read-ahead evictions are narrated (M-fs-implement
           Number(x.narration.params!.n),
         );
       }
+  });
+
+  it('read-ahead never evicts a prefetched block not read yet (Fix16: step.readaheadThrash removed)', () => {
+    // every setting: thrashing shows on a miss (step.missEvictPrefetched), never on read-ahead
+    for (const w of WORKLOADS)
+      for (let cache = LIMITS.minCache; cache <= LIMITS.maxCache; cache++)
+        for (let readAhead = 1; readAhead <= LIMITS.maxReadAhead; readAhead++)
+          for (const freeBehind of [false, true])
+            for (const write of ['sync', 'async'] as const) {
+              const t = simulate({ workload: w, cache, readAhead, freeBehind, write });
+              t.forEach((x, i) => {
+                if (!x.marks?.includes('readahead') || i === 0) return;
+                const prev = t[i - 1]!.state.cache;
+                const evicted = (x.narration.params?.evicted ?? []) as number[];
+                for (const b of evicted)
+                  expect(
+                    prev.find((y) => y.block === b)?.pre,
+                    `${w} c${cache} r${readAhead}`,
+                  ).not.toBe(true);
+              });
+            }
   });
 
   it('conventions document read-ahead thrashing and the 20-unit dirty-victim miss (L-fs-implementation-35)', () => {
@@ -191,7 +220,8 @@ describe('Fix14 L-fs-performance-01: free-behind runs before read-ahead on a hit
     const off = summary({ ...base, readAhead: 8, freeBehind: false });
     expect(on.time).toBeLessThanOrEqual(off.time);
     expect(on.time).toBe(42);
-    expect(off.time).toBe(60);
+    // Fix16 M-U23-01: without the self-evicting window, free-behind is not needed here (was 60)
+    expect(off.time).toBe(42);
   });
 
   it('on every step, a free-behind precedes the read-ahead of the same access', () => {
@@ -219,5 +249,59 @@ describe('Fix14 L-fs-performance-01: free-behind runs before read-ahead on a hit
       240, 42, 291, 480,
     ]);
     expect([t('rewrite-sync'), t('rewrite-async')]).toEqual([121, 13]);
+  });
+});
+
+describe('Fix16 fs-performance findings', () => {
+  it('M-U23-01: read-ahead never evicts a block it fetches in the same step', () => {
+    for (const workload of WORKLOADS)
+      for (let cache = 2; cache <= 16; cache++)
+        for (let readAhead = 0; readAhead <= 8; readAhead++)
+          for (const freeBehind of [false, true]) {
+            const t = simulate({ workload, cache, readAhead, freeBehind, write: 'sync' });
+            for (const st of t) {
+              const p = st.narration.params as { list?: number[]; evicted?: number[] };
+              if (!p.evicted) continue;
+              const id = `${workload} c${cache} ra${readAhead} fb${freeBehind}`;
+              for (const b of p.evicted) {
+                expect(p.list, id).not.toContain(b);
+                expect(
+                  st.state.cache.map((x) => x.block),
+                  id,
+                ).not.toContain(b);
+              }
+            }
+          }
+  });
+
+  it('M-U23-01: a scan with a large window reads each block once; preset totals stay', () => {
+    const x = simulate({ ...base, cache: 8, readAhead: 7 }).at(-1)!.state;
+    expect(x.diskReads).toBe(24);
+    const totals = PRESETS.map((p) => {
+      const s = simulate(p.input).at(-1)!.state;
+      return [p.id, s.time, s.diskReads, s.diskWrites, s.hits];
+    });
+    expect(totals).toEqual([
+      ['scan-plain', 240, 24, 0, 0],
+      ['scan-ra', 42, 24, 0, 22],
+      ['hot-scan', 291, 27, 0, 21],
+      ['rewrite-sync', 121, 0, 12, 1],
+      ['rewrite-async', 13, 0, 6, 1],
+    ]);
+    expect(convEn).toContain('Read-ahead never evicts the block just read');
+    expect(convZh).toContain('預讀不會逐出剛讀的區塊');
+    expect(code.code).toContain('never one of blocks from..to');
+  });
+
+  it('S-U23-V-01: a miss that evicts an unread prefetched block says the read-ahead was wasted', () => {
+    const t = simulate({
+      workload: 'hotscan',
+      cache: 3,
+      readAhead: 2,
+      freeBehind: false,
+      write: 'sync',
+    });
+    const st = t.find((x) => x.narration.key === 'step.missEvictPrefetched');
+    expect(st).toBeDefined();
   });
 });

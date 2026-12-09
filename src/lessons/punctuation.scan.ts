@@ -17,8 +17,9 @@ export type PunctRule = 'colon' | 'list';
 const RULES: Record<PunctRule, RegExp> = {
   // `{expr}:` / `${expr}:` followed by a space, `{`, `<` or the end of the line (not `${a}:${b}`
   // keys), or a `': '` string concatenated with `+`.
+  // `)}:` is a call with an object argument, `{t('n', { n })}: ` (Fix16 L-U25-04).
   colon:
-    /(?:\$?\{[^{}\s][^{}]*[^{}\s]\}|\$?\{\w\}):(?=[ {<]|$)|\+\s*['"`]: ?['"`]|['"`]: ?['"`]\s*\+/,
+    /(?:\$?\{[^{}\s][^{}]*[^{}\s]\}|\$?\{\w\}|\)\}):(?=[ {<]|$)|\+\s*['"`]: ?['"`]|['"`]: ?['"`]\s*\+/,
   list: /\.join\(\s*(['"`]), \1\s*\)/,
 };
 

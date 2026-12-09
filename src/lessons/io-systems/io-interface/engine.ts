@@ -488,8 +488,16 @@ export function simulate(
         activeBuffer: null,
         buffersGathered: 0,
       },
-      'step.blk.copy',
-      { copyTime },
+      // the last step when no work is left: it carries the total (Fix16 L-U18-02); data that is
+      // already buffered does not "arrive" (L-U18-04)
+      deviceWait > 0
+        ? doneAtCopy
+          ? 'step.blk.copyDone'
+          : 'step.blk.copy'
+        : doneAtCopy
+          ? 'step.blk.copyBufferedDone'
+          : 'step.blk.copyBuffered',
+      { copyTime, totalTime: sum.totalTime },
       ['blk-copy', 'blk-return'],
     );
 
@@ -548,8 +556,8 @@ export function simulate(
         activeBuffer: null,
         buffersGathered: 0,
       },
-      'step.nb.regularCopy',
-      { copyTime },
+      appWork === 0 ? 'step.nb.regularCopyDone' : 'step.nb.regularCopy',
+      { copyTime, totalTime: sum.totalTime },
       ['nb-ok'],
     );
     if (appWork > 0) {
@@ -603,8 +611,12 @@ export function simulate(
             activeBuffer: null,
             buffersGathered: 0,
           },
-          'step.nb.ready',
-          { callNum: syscalls, syscallCost, copyTime },
+          doneAtCopy
+            ? eagain === 1
+              ? 'step.nb.readyDoneOne'
+              : 'step.nb.readyDone'
+            : 'step.nb.ready',
+          { callNum: syscalls, syscallCost, copyTime, totalTime: sum.totalTime, eagain },
           isFirst ? ['nb-flag', 'nb-call', 'nb-ok'] : ['nb-call', 'nb-ok'],
         );
         break;
@@ -644,9 +656,20 @@ export function simulate(
           activeBuffer: null,
           buffersGathered: 0,
         },
-        workSlice > 0 ? 'step.nb.work' : 'step.nb.idle',
-        workSlice > 0 ? { workSlice, pollInterval, workDone, appWork } : { pollInterval },
-        workSlice > 0 ? ['nb-work'] : ['nb-idle'],
+        // a slice shorter than the interval works, then waits out the rest (Fix16 L-U18-03)
+        workSlice === 0
+          ? 'step.nb.idle'
+          : workSlice < pollInterval
+            ? 'step.nb.workIdle'
+            : 'step.nb.work',
+        workSlice > 0
+          ? { workSlice, pollInterval, workDone, appWork, idle: pollInterval - workSlice }
+          : { pollInterval },
+        workSlice === 0
+          ? ['nb-idle']
+          : workSlice < pollInterval
+            ? ['nb-work', 'nb-idle']
+            : ['nb-work'],
       );
     }
 
@@ -779,8 +802,16 @@ export function simulate(
           activeBuffer: null,
           buffersGathered: 0,
         },
-        doneAtIo ? 'step.aio.bgDoneTogether' : 'step.aio.bgDone',
-        {},
+        // already-buffered data skips the device wait (Fix16 L-U18-04); the joint finish is the
+        // last step and carries the total (L-U18-02)
+        doneAtIo
+          ? deviceWait > 0
+            ? 'step.aio.bgDoneTogether'
+            : 'step.aio.bgDoneTogetherBuffered'
+          : deviceWait > 0
+            ? 'step.aio.bgDone'
+            : 'step.aio.bgCopied',
+        { totalTime: sum.totalTime },
         doneAtIo ? ['aio-work', 'aio-kcopy', 'aio-suspend', 'aio-reap'] : ['aio-work', 'aio-kcopy'],
       );
       if (!doneAtIo) {

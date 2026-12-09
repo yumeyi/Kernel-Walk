@@ -53,9 +53,12 @@ export function LineChart({
   refLines = [],
   onSelectX,
 }: LineChartProps) {
-  const { withColon } = usePunctuation();
+  const { withColon, joinList } = usePunctuation();
   const clipId = useId();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  // The point reached with the arrow keys, read out by the live region below (L-U00-04). Mouse
+  // hover does not set it: every pixel would be announced.
+  const [keyIdx, setKeyIdx] = useState<number | null>(null);
   const scale = (a: Axis, size: number, flip: boolean) => (v: number) => {
     const [lo, hi] = a.domain;
     const t = a.log
@@ -113,23 +116,38 @@ export function LineChart({
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       const step = e.key === 'ArrowRight' ? 1 : -1;
-      setHoverIdx(hoverIdx === null ? 0 : Math.max(0, Math.min(primary.length - 1, cur + step)));
+      const next = hoverIdx === null ? 0 : Math.max(0, Math.min(primary.length - 1, cur + step));
+      setHoverIdx(next);
+      setKeyIdx(next);
     } else if ((e.key === 'Enter' || e.key === ' ') && hoverIdx !== null && onSelectX) {
       e.preventDefault();
       onSelectX(primary[hoverIdx]![0]);
     }
   };
 
+  // Every series' value at a point's x (the nearest point of each), named when there are several.
+  const valuesAt = (pt: readonly [number, number] | undefined) =>
+    pt
+      ? series.map((s) => {
+          let best = s.points[0];
+          for (const q of s.points)
+            if (Math.abs(q[0] - pt[0]) < Math.abs(best![0] - pt[0])) best = q;
+          return { label: s.label, value: best ? best[1] : null };
+        })
+      : [];
   const hoverPt = hoverIdx !== null ? primary[hoverIdx] : undefined;
-  // Every series' value at the hovered x (the nearest point of each), named when there are several.
-  const hoverValues = hoverPt
-    ? series.map((s) => {
-        let best = s.points[0];
-        for (const pt of s.points)
-          if (Math.abs(pt[0] - hoverPt[0]) < Math.abs(best![0] - hoverPt[0])) best = pt;
-        return { label: s.label, value: best ? best[1] : null };
-      })
-    : [];
+  const hoverValues = valuesAt(hoverPt);
+  const keyPt = keyIdx !== null ? primary[keyIdx] : undefined;
+  const readout = keyPt
+    ? joinList([
+        withColon(x.label) + x.format(keyPt[0]),
+        ...(series.length > 1
+          ? valuesAt(keyPt).map(
+              (h) => withColon(h.label) + (h.value === null ? '—' : y.format(h.value)),
+            )
+          : [withColon(y.label) + y.format(keyPt[1])]),
+      ])
+    : '';
   const markerX = marker ? sx(marker.x) : 0;
   const markerY = marker ? Math.max(0, Math.min(ih, sy(marker.y))) : 0;
   // Flip marker label below the dot when near the top border so it is never clipped, and to the
@@ -146,6 +164,12 @@ export function LineChart({
     : clashes(below) && markerY - 10 >= 12
       ? above
       : below;
+  // The marker label sits on the right of its dot near the right edge, on the left otherwise.
+  const markerOnRight = markerX > iw * 0.7;
+  // When neither height is free (the marker near the bottom of a tall axis), a reference label at
+  // the marker label's height moves to the other end of its line (L-U00-02).
+  const refLabelAtStart = (ry: number) =>
+    !!marker && markerOnRight && Math.abs(ry - markerLabelY) < 14;
 
   return (
     <div>
@@ -199,9 +223,9 @@ export function LineChart({
                   strokeDasharray="5 4"
                 />
                 <text
-                  x={iw - 4}
+                  x={refLabelAtStart(Math.max(12, sy(r.y) - 5)) ? 4 : iw - 4}
                   y={Math.max(12, sy(r.y) - 5)}
-                  textAnchor="end"
+                  textAnchor={refLabelAtStart(Math.max(12, sy(r.y) - 5)) ? 'start' : 'end'}
                   fontSize={11}
                   fill="rgb(var(--warn))"
                 >
@@ -291,9 +315,9 @@ export function LineChart({
                 strokeWidth={2}
               />
               <text
-                x={markerX + (markerX > iw * 0.7 ? -10 : 10)}
+                x={markerX + (markerOnRight ? -10 : 10)}
                 y={markerLabelY}
-                textAnchor={markerX > iw * 0.7 ? 'end' : 'start'}
+                textAnchor={markerOnRight ? 'end' : 'start'}
                 fontSize={12}
                 fontWeight={600}
                 fill="rgb(var(--text))"
@@ -316,7 +340,14 @@ export function LineChart({
             role={onSelectX ? 'button' : undefined}
             aria-label={onSelectX ? withColon(title) + x.label : undefined}
             onKeyDown={onSelectX ? handleKey : undefined}
-            onBlur={onSelectX ? () => setHoverIdx(null) : undefined}
+            onBlur={
+              onSelectX
+                ? () => {
+                    setHoverIdx(null);
+                    setKeyIdx(null);
+                  }
+                : undefined
+            }
           />
           <text x={iw / 2} y={ih + 36} textAnchor="middle" fontSize={12} fill="rgb(var(--muted))">
             {x.label}
@@ -331,6 +362,11 @@ export function LineChart({
           </text>
         </g>
       </svg>
+      {onSelectX && (
+        <p className="sr-only" aria-live="polite">
+          {readout}
+        </p>
+      )}
       {series.length > 1 && (
         <ul className="m-0 mt-1 flex list-none flex-wrap justify-center gap-x-4 gap-y-1 p-0 text-xs text-muted">
           {series.map((s, idx) => (

@@ -96,6 +96,7 @@ export default function MemoryBarriersLesson() {
         <div className="flex flex-col gap-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <ScenarioTabs
+              ignoreActive
               label={t('scenario.label')}
               value={scenario}
               onChange={(s) => {
@@ -104,6 +105,7 @@ export default function MemoryBarriersLesson() {
               scenarios={SCENARIOS.map((s) => ({ id: s, label: t(`scenario.${s}` as StringKey) }))}
             />
             <ScenarioTabs
+              ignoreActive
               label={t('model.label')}
               value={model}
               onChange={(m) => {
@@ -112,6 +114,7 @@ export default function MemoryBarriersLesson() {
               scenarios={MODELS.map((m) => ({ id: m, label: t(`model.${m}` as StringKey) }))}
             />
             <ScenarioTabs
+              ignoreActive
               label={t('fence.label')}
               value={fence ? 'on' : 'off'}
               onChange={(f) => {
@@ -200,7 +203,9 @@ export default function MemoryBarriersLesson() {
           label: t('panel.verify'),
           content: result && (
             <div className="flex flex-col gap-2">
-              <p className="m-0 text-sm">{t('verify.intro', { states: result.states })}</p>
+              <p className="m-0 text-sm">
+                {t(model === 'sc' ? 'verify.introSc' : 'verify.intro', { states: result.states })}
+              </p>
               {scenario === 'peterson' ? (
                 <div className="rounded-lg border border-border p-2 text-sm">
                   <p className="m-0 flex flex-wrap items-center gap-2 font-semibold">
@@ -240,7 +245,11 @@ export default function MemoryBarriersLesson() {
                   </ul>
                 </div>
               )}
-              {scenario === 'sb' && <p className="m-0 text-xs text-muted">{t('verify.sbHint')}</p>}
+              {scenario === 'sb' && (
+                <p className="m-0 text-xs text-muted">
+                  {t(fence ? 'verify.sbHintFence' : 'verify.sbHint')}
+                </p>
+              )}
               {scenario === 'mp' && <p className="m-0 text-xs text-muted">{t('verify.mpHint')}</p>}
             </div>
           ),

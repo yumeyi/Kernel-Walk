@@ -38,6 +38,8 @@ export const strings = defineStrings({
       'The coordinator P{crashed} (the highest-numbered process) has crashed. P2 tries to contact it, gets no answer and starts an election. The bully algorithm gives priority to the highest process id.',
     'bully.election':
       'P{p} sends ELECTION to every process with a higher id ({to}): {cnt} messages. The live ones ({ok}) answer OK, which means “I am higher than you — I will take over”. Each of them starts its own election. Total messages: {total}.',
+    'bully.electionOne':
+      'P{p} sends ELECTION to every process with a higher id ({to}): {cnt} messages. The live one ({ok}) answers OK, which means “I am higher than you — I will take over”, and starts its own election. Total messages: {total}.',
     'bully.noanswer':
       'P{p} sends ELECTION to {to} ({cnt} messages) and nobody answers: there is no live process with a higher id. P{p} wins. Total messages: {total}.',
     'bully.noanswerOne':
@@ -113,6 +115,8 @@ export const strings = defineStrings({
       '協調者 P{crashed}（編號最高的行程）當機了。P2 試著聯絡它，沒有回應，於是開始選舉。霸道選舉演算法讓行程編號最高的優先。',
     'bully.election':
       'P{p} 對每個編號較高的行程（{to}）送出 ELECTION：{cnt} 個訊息。存活的（{ok}）回答 OK，意思是「我比你高——我來接手」。它們各自開始自己的選舉。訊息總數：{total}。',
+    'bully.electionOne':
+      'P{p} 對每個編號較高的行程（{to}）送出 ELECTION：{cnt} 個訊息。存活的 {ok} 回答 OK，意思是「我比你高——我來接手」，並開始自己的選舉。訊息總數：{total}。',
     'bully.noanswer':
       'P{p} 對 {to} 送出 ELECTION（{cnt} 個訊息），沒有人回答：沒有編號更高而存活的行程。P{p} 獲勝。訊息總數：{total}。',
     'bully.noanswerOne':

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useI18n, useLessonStrings } from '@/i18n/I18nProvider';
 import { CodePanel } from '@/components/CodePanel';
 import { Player } from '@/components/Player';
@@ -41,7 +41,11 @@ export default function StorageHierarchyLesson() {
           </tr>
         </thead>
         <tbody>
-          {LEVELS.map((l) => {
+          {LEVELS.map((l, i) => {
+            const group = 'group' in l ? l.group : null;
+            const prev = LEVELS[i - 1];
+            const startsGroup =
+              group !== null && (!prev || !('group' in prev) || prev.group !== group);
             const text =
               scale === 'real'
                 ? (() => {
@@ -52,13 +56,30 @@ export default function StorageHierarchyLesson() {
                     const h = humanTime(l.ns);
                     return `${nf(h.value)} ${t(`unit.${h.unit}` as StringKey)}`;
                   })();
-            return (
+            const row = (
               <tr key={l.id} className="border-t border-border/60">
                 <th scope="row" className="py-1.5 pr-2 text-left font-normal">
                   {t(`level.${l.id}` as StringKey)}
                 </th>
                 <td className="py-1.5 tabular-nums">{text}</td>
               </tr>
+            );
+            // Fix16 L-U01-06: the network rows are a group of their own, not the next storage level
+            return startsGroup ? (
+              <Fragment key={l.id}>
+                <tr className="border-t-2 border-border">
+                  <th
+                    colSpan={2}
+                    scope="colgroup"
+                    className="pt-2 pb-1 text-left font-medium text-muted"
+                  >
+                    {t('tbl.network')}
+                  </th>
+                </tr>
+                {row}
+              </Fragment>
+            ) : (
+              row
             );
           })}
         </tbody>

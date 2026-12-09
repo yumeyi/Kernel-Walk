@@ -29,3 +29,18 @@ describe('segmentation InputsPanel', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 });
+
+// Fix16 L-U14-04: the clamp note names the unit and says it is the limit in use
+describe('segmentation clamp note', () => {
+  it('reads as the limit used, in bytes, with a singular form', async () => {
+    const { translate } = await import('@/i18n/locales');
+    const { strings } = await import('./strings');
+    expect(translate(strings.en, 'in.clamped', { n: 2 })).toBe(
+      'limit used: 2 bytes (only 2 bytes fit before the end of memory)',
+    );
+    expect(translate(strings.en, 'in.clamped', { n: 1 })).toContain('1 byte fits');
+    expect(translate(strings['zh-TW'], 'in.clamped', { n: 2 })).toBe(
+      '實際界限：2 位元組（到記憶體結尾只剩 2 位元組）',
+    );
+  });
+});

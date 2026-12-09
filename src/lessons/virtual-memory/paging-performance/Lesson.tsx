@@ -38,8 +38,20 @@ export default function PagingPerformanceLesson() {
   };
   const ns = (v: number) => `${nf(v, 1)} ns`;
   const over = r.p / r.maxP;
-
   const { maNs, pftNs, oneIn, maxSlowdownPct } = input;
+  // Fix16 L-U15-05: 1.000002× the budget is not "Over budget by 1×"
+  const overText = () => {
+    if (over >= 1.05) return t('out.over', { x: nf(over, 1) });
+    const pct = nf((over - 1) * 100, 2);
+    return t('out.overSlight', { pct: pct === '0' ? '< 0.01' : pct });
+  };
+  // Fix16 L-U15-04: the two terms and the EAT in one format (ns, 3 decimals), so they add up
+  const ns3 = (v: number) => `${nf(v, 3)} ns`;
+  const termA = (1 - r.p) * maNs;
+  const termB = r.p * pftNs;
+  const round3 = (v: number) => Math.round(v * 1000);
+  const eatOp = round3(termA) + round3(termB) === round3(r.eatNs) ? '=' : '≈';
+
   const target = maNs * (1 + maxSlowdownPct / 100);
   // the target can allow more than one fault per access; the engine caps p at 1
   const raw = uncappedFaultRate(maNs, pftNs, maxSlowdownPct / 100);
@@ -61,7 +73,7 @@ export default function PagingPerformanceLesson() {
           label={t('out.budget', { pct: maxSlowdownPct })}
           value={
             <span className={over <= 1 ? 'text-ok' : 'text-err'}>
-              {over <= 1 ? t('out.ok') : t('out.over', { x: nf(over, 1) })}
+              {over <= 1 ? t('out.ok') : overText()}
             </span>
           }
         />
@@ -71,8 +83,15 @@ export default function PagingPerformanceLesson() {
         lines={[
           { lhs: 'EAT', rhs: '(1 − p) × ma + p × pft' },
           { rhs: `(1 − 1/${nf(oneIn, 0)}) × ${ns(maNs)} + 1/${nf(oneIn, 0)} × ${ns(pftNs)}` },
-          { rhs: `${ns((1 - r.p) * maNs)} + ${ns(r.p * pftNs)}` },
-          { rhs: `${ns(r.eatNs)} ≈ ${time(r.eatNs)}`, result: true },
+          { rhs: `${ns3(termA)} + ${ns3(termB)}` },
+          {
+            op: eatOp,
+            rhs:
+              splitTime(r.eatNs).unit === 'ns'
+                ? ns3(r.eatNs)
+                : `${ns3(r.eatNs)} ≈ ${time(r.eatNs)}`,
+            result: true,
+          },
         ]}
       />
       <FormulaView
@@ -187,7 +206,8 @@ export default function PagingPerformanceLesson() {
         min={RANGES.oneIn[0]}
         max={RANGES.oneIn[1]}
         log
-        onChange={(v) => set({ oneIn: Math.round(v) })}
+        integer
+        onChange={(v) => set({ oneIn: v })}
       />
       <NumberSlider
         label={t('in.target')}

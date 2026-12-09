@@ -79,7 +79,8 @@ function apply(s: State, a: Action): R {
             state: g.state,
             key: 'step.convertSGrant',
             params: { p: name, who: g.granted },
-            marks: [mark, 'unlock'],
+            // one flock(fd, LOCK_SH) call: no LOCK_UN runs (Fix16 L-U20-V-01)
+            marks: [mark],
           }
         : {
             state: held,

@@ -1,4 +1,5 @@
 import type { Localized } from '@/i18n/locales';
+import type { StringKey } from './strings';
 
 export type Group = 'emulation' | 'jvm';
 export const GROUPS: Group[] = ['emulation', 'jvm'];
@@ -12,9 +13,14 @@ export interface Item {
   a: Localized;
   b: Localized;
   c: Localized;
+  /** Field titles when the group's do not fit this box. */
+  labels?: [StringKey, StringKey, StringKey];
 }
 
-/** Fields — emulation: how it works / examples / trade-off. jvm: what it does / compared with an OS / keep in mind. */
+/**
+ * Fields — emulation: how it works / examples / trade-off. jvm: what it does / compared with an OS /
+ * keep in mind. Items with `labels` use their own titles.
+ */
 export const ITEMS: Item[] = [
   // --------------------------------------------------------- emulation
   {
@@ -197,6 +203,8 @@ export const ITEMS: Item[] = [
     group: 'jvm',
     tone: 'accent',
     name: { en: 'Interpreter and JIT compiler', 'zh-TW': '直譯器與 JIT 編譯器' },
+    // the second field compares the JIT with binary translation, not with an OS
+    labels: ['detail.what', 'detail.vsEmulation', 'detail.note'],
     sub: { en: 'start interpreting, compile what is hot', 'zh-TW': '先直譯，把熱門的部分編譯' },
     a: {
       en: 'The JVM starts by interpreting bytecode, counts how often methods and loops run, and compiles the hot ones to native machine code at run time (just-in-time compilation). HotSpot has tiers: a fast C1 compiler first, then the optimizing C2 for the hottest code.',

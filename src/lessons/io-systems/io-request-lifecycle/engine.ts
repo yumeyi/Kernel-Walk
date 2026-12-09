@@ -505,7 +505,8 @@ function buildDeviceError(): Trace<LifecycleState, StringKey> {
         ctrlStatus: 'ERR',
         dmaState: 'abort',
         userBufState: 'unchanged',
-        returnVal: '-1 (EIO)',
+        // still in the kernel: sys_read() returns -EIO; the user sees -1 / errno after the exit
+        returnVal: '-EIO',
         isError: true,
         modeSwitches: 3,
         contextSwitches: 2,

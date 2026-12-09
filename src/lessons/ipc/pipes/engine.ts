@@ -49,6 +49,8 @@ export interface State {
     writers: number;
     /** Byte counts, for the scenario that fills the buffer (its data are not shown as text). */
     bytes?: { used: number; capacity: number };
+    /** A FIFO: it has a name, so with no end open it waits to be opened (an anonymous pipe is freed). */
+    named?: true;
   } | null;
   /** Lines shown on the terminal. */
   output: string[];
@@ -124,7 +126,16 @@ const tryWrite = (len: number) => (s: State) => {
 };
 const drain = (len: number) => (s: State) => setNote('process', 'running')(addBytes(s, -len));
 
-const SCRIPTS: Record<ScenarioId, { names: string[]; forked?: string[]; steps: Scripted[] }> = {
+const SCRIPTS: Record<
+  ScenarioId,
+  {
+    names: string[];
+    forked?: string[];
+    /** Marks of the opening step besides `init`: lines main() has already run (Fix16 L-U04-06). */
+    initMarks?: string[];
+    steps: Scripted[];
+  }
+> = {
   basic: {
     names: ['parent', 'child'],
     forked: ['child'],
@@ -195,8 +206,14 @@ const SCRIPTS: Record<ScenarioId, { names: string[]; forked?: string[]; steps: S
         key: 'basic.eof',
         mark: 'eof',
         phase: 'eof',
-        // read() returning 0 is silent: the program prints nothing for EOF
-        apply: (s) => withProc(s, 'child', (p) => ({ ...p, note: 'got-eof' })),
+        // read() returning 0 is silent: the program prints nothing for EOF. The parent has gone
+        // on to wait(NULL) for the child (Fix16 L-U04-04).
+        apply: (s) =>
+          withProc(
+            withProc(s, 'child', (p) => ({ ...p, note: 'got-eof' })),
+            'parent',
+            (p) => ({ ...p, note: 'blocked' }),
+          ),
       },
     ],
   },
@@ -366,20 +383,28 @@ const SCRIPTS: Record<ScenarioId, { names: string[]; forked?: string[]; steps: S
   },
   fifo: {
     names: ['writer', 'reader'],
+    // fifodemo.c forks the writer after mkfifo; the reader is the parent
+    forked: ['writer'],
     steps: [
       {
         key: 'fifo.mkfifo',
         mark: 'mkfifo',
         phase: 'create',
-        apply: (s) => ({ ...s, pipe: { data: '', readers: 0, writers: 0 } }),
+        apply: (s) => ({ ...s, pipe: { data: '', readers: 0, writers: 0, named: true } }),
       },
       {
         key: 'fifo.openW',
-        mark: 'open',
+        mark: ['fork', 'open'],
         // both opens share the FIFO through its name
         phase: 'inherit',
-        // open() has not returned yet, so the writer has no descriptor so far
-        apply: (s) => withProc(s, 'writer', (p) => ({ ...p, note: 'blocked' })),
+        // the parent forks the writer (a copy of its descriptors); its open() has not returned
+        // yet, so it has no FIFO descriptor so far
+        apply: (s) =>
+          withProc(s, 'writer', (p) => ({
+            ...p,
+            note: 'blocked',
+            fds: { ...s.procs.find((x) => x.name === 'reader')!.fds },
+          })),
       },
       {
         key: 'fifo.openR',
@@ -427,6 +452,8 @@ const SCRIPTS: Record<ScenarioId, { names: string[]; forked?: string[]; steps: S
   },
   sigpipe: {
     names: ['parent', 'child'],
+    // main() ignores SIGPIPE before anything else
+    initMarks: ['sig-ign'],
     forked: ['child'],
     steps: [
       {
@@ -486,12 +513,20 @@ const SCRIPTS: Record<ScenarioId, { names: string[]; forked?: string[]; steps: S
         key: 'sigpipe.childExit',
         mark: 'child-exit',
         phase: 'broken',
-        // exit closes every descriptor of the child, including the last read end
-        apply: (s) => sync(withProc(s, 'child', (p) => ({ ...p, note: 'exited', fds: {} }))),
+        // exit closes every descriptor of the child, including the last read end; the parent
+        // is blocked in waitpid() until then (Fix16 L-U04-04)
+        apply: (s) =>
+          sync(
+            withProc(
+              withProc(s, 'child', (p) => ({ ...p, note: 'exited', fds: {} })),
+              'parent',
+              (p) => ({ ...p, note: 'blocked' }),
+            ),
+          ),
       },
       {
         key: 'sigpipe.epipe',
-        mark: ['waitpid', 'epipe', 'sig-ign'],
+        mark: ['waitpid', 'epipe'],
         phase: 'broken',
         apply: (s) => say(setNote('parent', 'got-epipe')(s), 'write: Broken pipe'),
       },
@@ -544,7 +579,11 @@ export function simulate(scenario: ScenarioId): Trace<State, StringKey> {
   const sc = SCRIPTS[scenario];
   let s = base(sc.names, sc.forked ?? []);
   const steps: Step<State, StringKey>[] = [
-    { state: s, narration: { key: `init.${scenario}` as StringKey }, marks: ['init'] },
+    {
+      state: s,
+      narration: { key: `init.${scenario}` as StringKey },
+      marks: ['init', ...(sc.initMarks ?? [])],
+    },
   ];
   for (const st of sc.steps) {
     s = { ...st.apply(s), phase: st.phase };
@@ -561,6 +600,7 @@ export function pipeHint(pipe: NonNullable<State['pipe']>): StringKey {
   if (pipe.readers === 0 && pipe.writers > 0) return 'pipe.noReader';
   if (pipe.bytes && pipe.bytes.used >= pipe.bytes.capacity) return 'pipe.full';
   if (pipe.data !== '' || (pipe.bytes?.used ?? 0) > 0) return 'pipe.data';
-  if (pipe.readers === 0 && pipe.writers === 0) return 'pipe.unopened';
+  // no end open: a FIFO still waits to be opened; an anonymous pipe has been freed (Fix16 M-U04-02)
+  if (pipe.readers === 0 && pipe.writers === 0) return pipe.named ? 'pipe.unopened' : 'pipe.freed';
   return readerSeesEof(pipe) ? 'pipe.eof' : 'pipe.wait';
 }

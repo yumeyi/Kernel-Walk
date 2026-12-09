@@ -30,6 +30,18 @@ export const LIMITS = {
   overheadMs: [0, 2],
 } as const;
 
+/** The chart's size axis covers every request size the input allows (Fix16 L-U17-06). */
+export const CHART_KB = LIMITS.sizeKb;
+
+/**
+ * The share of time spent moving data, as shown: below 0.1% it reads "< 0.1%", not a "0%" that
+ * contradicts the nonzero transfer time beside it (Fix16 L-U17-05).
+ */
+export function formatEfficiency(efficiency: number, locale: string): string {
+  if (efficiency > 0 && efficiency < 0.0005) return '< 0.1%';
+  return `${(efficiency * 100).toLocaleString(locale, { maximumFractionDigits: 1 })}%`;
+}
+
 export interface HddResult {
   rotationMs: number;
   rotLatencyMs: number;
@@ -82,8 +94,7 @@ export function compute(raw: HddInput): HddResult {
 /** Throughput (MB/s) against request size on a log grid, for the chart. */
 export function curve(raw: HddInput, n = 48): [number, number][] {
   const i = normalize(raw);
-  const lo = 1;
-  const hi = 102_400; // 100 MB in KB
+  const [lo, hi] = CHART_KB;
   const pts: [number, number][] = [];
   for (let k = 0; k <= n; k++) {
     const kb = lo * Math.pow(hi / lo, k / n);

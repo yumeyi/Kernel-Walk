@@ -64,6 +64,7 @@ export default function MonitorsLesson() {
       stage={
         <div className="flex flex-col gap-3">
           <ScenarioTabs
+            ignoreActive
             label={t('scenario.label')}
             value={scenario}
             onChange={(s) => {

@@ -54,15 +54,21 @@ export default function SchedulingEvaluationLesson() {
       ? n.toLocaleString(locale, { maximumSignificantDigits: 3 })
       : nf(n, d);
 
-  const editQueue = (patch: Partial<QueueingInput>) => {
+  // Editing a value drops the preset from the URL; the mode the preset implied stays in it, so a
+  // reload keeps the mode (M-U08-06).
+  const dropPreset = () => {
     setActivePreset('');
     setUrlPreset(null);
+    setUrlMode(mode === PRESETS[0]!.mode ? null : mode);
+  };
+
+  const editQueue = (patch: Partial<QueueingInput>) => {
+    dropPreset();
     setQueueing((q) => ({ ...q, ...patch }));
   };
 
   const editDet = (patch: Partial<DeterministicInput>) => {
-    setActivePreset('');
-    setUrlPreset(null);
+    dropPreset();
     setDeterministic((d) => ({ ...d, ...patch }));
   };
 
@@ -88,7 +94,12 @@ export default function SchedulingEvaluationLesson() {
         <>
           <MetricGrid>
             <Metric label={t('out.littleN')} value={nOut(qRes.littleN)} />
-            <Metric label={t('out.rho')} value={`${nf(qRes.rho * 100, 1)}%`} />
+            {/* a server is at most 100 % busy: past 1, ρ is the offered load (L-U08-08) */}
+            <Metric
+              label={t('out.rho')}
+              value={qRes.rho >= 1 ? '≥ 100%' : `${nf(qRes.rho * 100, 1)}%`}
+              hint={qRes.rho >= 1 ? t('out.rhoOver', { rho: nf(qRes.rho, 2) }) : undefined}
+            />
             <Metric
               label={t('out.wSys')}
               value={qRes.stable ? `${nOut(qRes.wSys, 3)} s` : t('out.unstable')}
@@ -146,7 +157,7 @@ export default function SchedulingEvaluationLesson() {
                   ? {
                       x: qRes.lambda,
                       y: Math.min(qRes.wSys, yTop),
-                      label: t('chart.you', { lam: nf(qRes.lambda, 1) }),
+                      label: t('chart.you', { lam: nIn(qRes.lambda) }),
                     }
                   : undefined
               }
@@ -364,6 +375,7 @@ export default function SchedulingEvaluationLesson() {
                   <button
                     type="button"
                     className="btn py-0.5 text-xs"
+                    aria-label={t('in.removeOf', { i: i + 1 })}
                     disabled={dRes.bursts.length <= LIMITS.minProcs}
                     onClick={() =>
                       editDet({

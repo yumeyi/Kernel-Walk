@@ -100,6 +100,17 @@ export function applyWindowsEvent(base: number, current: number, event: WinEvent
   return Math.max(base, current - 1);
 }
 
+/**
+ * The code line an event runs (M-U08-04): a real-time thread leaves the boost handler at its early
+ * return; a decay at the base only tests its condition. A boost that changes nothing (already at
+ * 15) still runs the `max` assignment.
+ */
+export function windowsEventMark(base: number, current: number, event: WinEvent): string {
+  if (event === 'quantum-expire')
+    return base < 16 && current > base ? 'win-decay' : 'win-decay-check';
+  return base >= 16 ? 'win-rt-skip' : 'win-boost';
+}
+
 export interface SolarisTsRow {
   prio: number;
   quantum: number;

@@ -36,11 +36,10 @@ export default function EmulationJvmLesson() {
             label: tl(i.name),
             sub: tl(i.sub),
             tone: i.tone,
-            details: [
-              { label: t(LABELS[i.group][0]), text: tl(i.a) },
-              { label: t(LABELS[i.group][1]), text: tl(i.b) },
-              { label: t(LABELS[i.group][2]), text: tl(i.c) },
-            ],
+            details: [i.a, i.b, i.c].map((text, k) => ({
+              label: t((i.labels ?? LABELS[i.group])[k]!),
+              text: tl(text),
+            })),
           }))}
         />
       }

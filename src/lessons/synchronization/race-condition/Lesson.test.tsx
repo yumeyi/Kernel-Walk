@@ -38,7 +38,9 @@ describe('race-condition example replay', () => {
     });
     const n = stepCount(container) - 1;
     expect(
-      screen.getByText(`Loaded a ${n}-step run. Press Play or step through it to see how it ends.`),
+      screen.getByText(
+        `Loaded a run of ${n} actions. Press Play or step through it to see how it ends.`,
+      ),
     ).toBeInTheDocument();
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'Jump to the end' }));

@@ -75,7 +75,7 @@ const KERN_INK: Record<KernSegKind, string> = {
 
 function ModelsView({ state, t, onSelectMode }: StageProps) {
   const uid = useId();
-  const { withColon } = useI18n();
+  const { withColon, locale } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const blockPatternId = `${uid}-blk`;
   const clipId = `${uid}-clip`;
@@ -508,7 +508,7 @@ function ModelsView({ state, t, onSelectMode }: StageProps) {
         <span className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5">
           <span className="text-muted">{t('ctrl.thread')}</span>
           <span
-            className={`font-mono font-semibold ${
+            className={`${locale === 'en' ? 'font-mono ' : ''}font-semibold ${
               state.threadState === 'blocked'
                 ? 'text-warn'
                 : state.threadState === 'done'

@@ -284,7 +284,7 @@ export function simulate(
 ): Trace<State, StringKey> {
   const start = withViolation(initialState(scenario, model, fence));
   return buildActionTrace<State, Action, StringKey>(
-    { state: start, narration: { key: 'n.init' }, marks: [] },
+    { state: start, narration: { key: model === 'sc' ? 'n.initSc' : 'n.init' }, marks: [] },
     actions.slice(0, LIMITS.maxActions),
     (state, a) => {
       const tr = apply(state, a);

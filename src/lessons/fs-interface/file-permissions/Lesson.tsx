@@ -291,6 +291,10 @@ export default function FilePermissionsLesson() {
           inputMode="numeric"
           value={draft ?? octal(mode)}
           aria-describedby={`${octalId}-hint`}
+          // Text that is not 1–4 octal digits is not applied: say so, as the umask box does.
+          aria-invalid={
+            draft !== null && draft.trim() !== '' && parseOctal(draft) === null ? true : undefined
+          }
           onChange={(e) => {
             setDraft(e.target.value);
             const v = parseOctal(e.target.value);

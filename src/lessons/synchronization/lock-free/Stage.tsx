@@ -64,7 +64,7 @@ export function Stage({
           </ul>
         </div>
         <p className="m-0 mt-2 text-xs text-muted">
-          {t('heap.chain')}{' '}
+          {withColon(t('heap.chain'))}
           <span className="font-mono text-text">
             {live.length === 0 ? t('heap.empty') : live.join(' → ')}
           </span>
@@ -101,34 +101,39 @@ export function Stage({
                   </span>
                 </span>
               </p>
-              <ol
+              <div
                 tabIndex={0}
-                aria-label={NAMES[th]}
-                className="m-0 flex max-h-72 list-none flex-col gap-1 overflow-y-auto p-0 font-mono text-[10.5px] leading-4"
+                role="region"
+                aria-label={t('thread.code', { who: NAMES[th] })}
+                className="max-h-72 overflow-y-auto"
               >
-                {PROGRAMS[th].map((o, i) => {
-                  const isNext = op !== undefined && i === state.pc[th];
-                  return (
-                    <li
-                      key={i}
-                      aria-current={isNext ? 'step' : undefined}
-                      className={`flex items-start gap-1.5 rounded border px-1.5 py-0.5 ${
-                        isNext
-                          ? 'border-accent bg-accent/10 font-semibold'
-                          : i < state.pc[th]
-                            ? 'border-transparent text-muted'
-                            : 'border-border'
-                      }`}
-                    >
-                      <span aria-hidden="true" className="w-2.5 shrink-0">
-                        {isNext ? '▶' : ''}
-                      </span>
-                      <span className="w-5 shrink-0 text-muted">@{i}</span>
-                      <span className="min-w-0 break-words">{opText(o, PROGRAMS[th].length)}</span>
-                    </li>
-                  );
-                })}
-              </ol>
+                <ol className="m-0 flex list-none flex-col gap-1 p-0 font-mono text-[10.5px] leading-4">
+                  {PROGRAMS[th].map((o, i) => {
+                    const isNext = op !== undefined && i === state.pc[th];
+                    return (
+                      <li
+                        key={i}
+                        aria-current={isNext ? 'step' : undefined}
+                        className={`flex items-start gap-1.5 rounded border px-1.5 py-0.5 ${
+                          isNext
+                            ? 'border-accent bg-accent/10 font-semibold'
+                            : i < state.pc[th]
+                              ? 'border-transparent text-muted'
+                              : 'border-border'
+                        }`}
+                      >
+                        <span aria-hidden="true" className="w-2.5 shrink-0">
+                          {isNext ? '▶' : ''}
+                        </span>
+                        <span className="w-5 shrink-0 text-muted">@{i}</span>
+                        <span className="min-w-0 break-words">
+                          {opText(o, PROGRAMS[th].length)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
               <button
                 type="button"
                 className="btn btn-primary px-2 py-1 text-xs"

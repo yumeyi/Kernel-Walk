@@ -14,16 +14,16 @@ void on_blocking_call(struct task *cur) {                                //@bloc
 }
 void on_timer_tick(struct task *cur) {                                   //@timeout
     if (preemptive && --cur->quantum == 0) { /* quantum used up */      //@timeout
-        cur->state = READY; enqueue(cur);                                //@timeout
-        schedule();          /* 2 */                                     //@timeout
-    }
+        cur->state = READY; enqueue(cur);                                //@timeout-preempt
+        schedule();          /* 2 */                                     //@timeout-preempt
+    }                                                                    //@timeout-preempt
 }
 void on_io_complete(struct task *t) {                                    //@wake
     t->state = READY; enqueue(t);                                        //@wake
     if (preemptive && t->prio < current->prio) { /* lower = higher */   //@wake
-        current->state = READY; enqueue(current);  /* preempted */       //@wake
-        schedule();          /* 3: may preempt */                        //@wake
-    }                                                                    //@wake
+        current->state = READY; enqueue(current);  /* preempted */       //@wake-preempt
+        schedule();          /* 3: may preempt */                        //@wake-preempt
+    }                                                                    //@wake-preempt
 }
 void on_exit(struct task *cur) {                                         //@exit
     cur->state = TERMINATED;                                             //@exit

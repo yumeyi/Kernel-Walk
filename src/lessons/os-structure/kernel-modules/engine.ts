@@ -162,12 +162,13 @@ const SCRIPTS: Record<ScenarioId, Scripted[]> = {
       patch: {
         phase: 'run',
         refcount: 1,
-        shell: { cmd: 'exec 3< /dev/hello   (stays open)', result: '$' },
+        shell: { cmd: 'exec 3< /dev/hello   # fd 3 stays open', result: '$' },
       },
     },
     {
       key: 'step.rmBusy',
-      mark: 'rmmod',
+      // the refusal is its own branch in delete_module()
+      mark: ['rmmod', 'busy'],
       patch: {
         phase: 'unload',
         shell: { cmd: 'sudo rmmod hello', result: 'rmmod: ERROR: Module hello is in use' },

@@ -20,6 +20,26 @@ describe('file-permissions umask box', () => {
     fireEvent.change(box, { target: { value: '0027' } });
     expect(box).not.toHaveAttribute('aria-invalid');
   });
+
+  it('Fix16 L-U21-04: the octal mode box marks text it does not apply, too', () => {
+    render(
+      <I18nProvider locale="en">
+        <MemoryRouter>
+          <FilePermissions />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    const box = screen.getByLabelText('Octal mode', { selector: 'input' });
+    for (const bad of ['8', '17777', '-', '6.4']) {
+      fireEvent.change(box, { target: { value: bad } });
+      expect(box, bad).toHaveAttribute('aria-invalid', 'true');
+    }
+    fireEvent.change(box, { target: { value: '644' } });
+    expect(box).not.toHaveAttribute('aria-invalid');
+    fireEvent.change(box, { target: { value: '8' } });
+    fireEvent.blur(box);
+    expect(box).not.toHaveAttribute('aria-invalid');
+  });
 });
 
 describe('file-permissions formula', () => {

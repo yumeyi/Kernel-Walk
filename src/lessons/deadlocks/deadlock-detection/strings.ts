@@ -26,6 +26,8 @@ export const strings = defineStrings({
       'Recovery: abort every deadlocked process ({set}). They release ({release}), so Available becomes ({avail}). Simple but throws away all their work.',
     'rec.victim':
       'Recovery: abort the victim P{n}, which holds the most resource units ({held}). It releases ({release}); Available becomes ({avail}).',
+    'rec.victimTie':
+      'Recovery: abort the victim P{n}, which holds the most resource units ({held}, tied with {tied}; the lowest number is chosen). It releases ({release}); Available becomes ({avail}).',
     'rec.done':
       'Detection finds no deadlock any more. Recovered after aborting {count} processes: {set}.',
     'rec.doneOne':
@@ -41,6 +43,7 @@ export const strings = defineStrings({
     'mx.proc': 'Process',
     'order.title': 'Finish order found',
     'order.none': 'none yet',
+    'order.noneFinal': 'nobody',
     'dead.title': 'Deadlocked set',
     'aborted.title': 'Aborted',
     'rec.label': 'Recovery',
@@ -56,7 +59,8 @@ export const strings = defineStrings({
     'in.alloc': 'Allocation of {p} for {r}',
     'in.reqCell': 'Request of {p} for {r}',
     'in.availCell': 'Available {r}',
-    'in.hint': 'Values 0–20, up to 6 processes and 4 resource types.',
+    'in.hint':
+      'Values 0–20, up to 6 processes and 4 resource types. A request is capped at the total of that resource minus what the process already holds.',
   },
   'zh-TW': {
     start:
@@ -80,6 +84,8 @@ export const strings = defineStrings({
       '復原：中止所有死結的行程（{set}）。它們釋放 ({release})，Available 變成 ({avail})。簡單，但會丟掉它們全部已做的工作。',
     'rec.victim':
       '復原：中止犧牲者 P{n}，它持有最多資源單位（{held}）。它釋放 ({release})；Available 變成 ({avail})。',
+    'rec.victimTie':
+      '復原：中止犧牲者 P{n}，它持有最多資源單位（{held}，與 {tied} 一樣多；平手時選編號最小的）。它釋放 ({release})；Available 變成 ({avail})。',
     'rec.done': '偵測不再發現死結。中止 {count} 個行程後復原：{set}。',
     'rec.doneOne': '偵測不再發現死結。中止 {count} 個行程後復原：{set}。',
     'rec.still': '仍然死結：{set}。選下一個犧牲者。',
@@ -87,12 +93,13 @@ export const strings = defineStrings({
     'verdict.deadlock': '死結',
     'verdict.recovered': '死結已復原',
     'mx.alloc': 'Allocation（已配置）',
-    'mx.request': 'Request（要求）',
+    'mx.request': 'Request（請求）',
     'mx.avail': 'Available（可用）',
     'mx.work': 'Work',
     'mx.proc': '行程',
     'order.title': '找到的完成順序',
     'order.none': '尚無',
+    'order.noneFinal': '沒有任何行程',
     'dead.title': '死結的集合',
     'aborted.title': '已中止',
     'rec.label': '復原方式',
@@ -104,11 +111,12 @@ export const strings = defineStrings({
     'in.available': 'Available（可用）',
     'in.matrix': 'Allocation 與 Request',
     'in.allocShort': '配置',
-    'in.reqShort': '要求',
+    'in.reqShort': '請求',
     'in.alloc': '{p} 對 {r} 的配置',
-    'in.reqCell': '{p} 對 {r} 的要求',
+    'in.reqCell': '{p} 對 {r} 的請求',
     'in.availCell': '可用的 {r}',
-    'in.hint': '數值 0–20，最多 6 個行程與 4 種資源。',
+    'in.hint':
+      '數值 0–20，最多 6 個行程與 4 種資源。請求量最多是該資源的總數減去行程已持有的數量。',
   },
 });
 

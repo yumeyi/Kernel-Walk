@@ -1,5 +1,5 @@
-- 三種模式描述的是同一台機器：<Term id="frame" first /> 陣列。雜湊模式由各行程擁有的 frame 建出該行程的節點；鏈中的節點依 frame 順序排列。
+- 三種模式描述的是同一台機器：<Term id="frame" first /> 陣列。Hashed page table 模式由各行程擁有的 frame 建出該行程的節點；鏈中的節點依 frame 順序排列。
 - 一個 <Term id="page" first /> 最多只在一個 frame 中（不處理共享）；輸入中重複的（行程編號，page）會被丟棄。
 - <Term id="hashed-page-table" first /> 的雜湊函數是 *page mod B*；索引表的雜湊函數是（page + 行程編號）mod B。真實硬體會用混合效果更好的函數；這裡的選擇是為了讓碰撞可以手算。
 - 「比較次數」指與目標鍵比較過的項目數；讀取桶的開頭不計入。
-- 「所需的表項目數」在兩種反轉模式中是每個實體 frame 一個項目；在雜湊模式中是每個常駐 page 一個節點，並把所有行程加總。桶的開頭不計入。
+- 「所需的表項目數」在兩種 inverted page table 模式中是每個實體 frame 一個項目；在 Hashed page table 模式中是每個常駐 page 一個節點，並把所有行程加總。桶的開頭不計入。

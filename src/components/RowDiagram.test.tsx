@@ -55,4 +55,15 @@ describe('RowDiagram', () => {
     await userEvent.keyboard('{Enter}');
     expect(onSelect).toHaveBeenCalledTimes(2);
   });
+
+  // Fix16 C2: an id that is none of the boxes (a stale ?sel=) used to dim every box.
+  it.each([false, true])('an unknown selection dims nothing (narrow: %s)', (narrow) => {
+    setNarrow(narrow);
+    const { container } = render(
+      <RowDiagram items={ITEMS} selected="bogus" onSelect={() => {}} label="Disk layout" />,
+    );
+    expect(container.querySelectorAll('[data-hotspot]')).toHaveLength(2);
+    expect(container.querySelectorAll('.opacity-50')).toHaveLength(0);
+    expect(container.querySelectorAll('[aria-pressed="true"]')).toHaveLength(0);
+  });
 });

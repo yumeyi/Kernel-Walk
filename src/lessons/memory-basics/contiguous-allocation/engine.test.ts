@@ -319,7 +319,11 @@ describe('contiguous-allocation lesson text', () => {
     expect(t[5]!.narration.key).toBe('n.freeMergeOne');
     const last = t.at(-1)!;
     expect(last.state.segments.find((s) => s.owner === 'P4')!.start).toBe(20);
-    expect(last.narration).toMatchObject({ key: 'n.allocNext', params: { from: 30, at: 20 } });
+    // Fix16 L-U13-01: the pointer (30) lies inside the chosen hole (20): say the search starts there
+    expect(last.narration).toMatchObject({
+      key: 'n.allocNextInside',
+      params: { from: 30, at: 20 },
+    });
     const wrap = simulate({
       policy: 'next',
       granularity: 1,
@@ -332,6 +336,24 @@ describe('contiguous-allocation lesson text', () => {
       ],
     });
     expect(wrap.at(-1)!.narration).toMatchObject({ key: 'n.allocNextWrap', params: { from: 90 } });
+  });
+
+  // Fix16 L-U13-02: engine and code panel are one rule
+  it('the code resets the rover only after a compaction that moved something, and caps the rounding', () => {
+    const src = codeFor().code;
+    expect(src).toMatch(/if \(moved\) rover = 0;/);
+    expect(src).toMatch(/min\(round_up\(size, GRANULARITY\), MEMORY_SIZE\)/);
+    const t = simulate({
+      policy: 'next',
+      granularity: 1,
+      layout: HOLES,
+      actions: [{ kind: 'alloc', id: 'P1', size: 10 }, { kind: 'compact' }, { kind: 'compact' }],
+    });
+    const [moved, noop] = [t.at(-2)!, t.at(-1)!];
+    expect(moved.narration.key).toBe('n.compact');
+    expect(moved.state.pointer).toBe(0);
+    expect(noop.narration.key).not.toBe('n.compact');
+    expect(noop.marks).toEqual([]);
   });
 
   // L-memory-basics-04: freeing next to one hole said “merges with its neighbors”

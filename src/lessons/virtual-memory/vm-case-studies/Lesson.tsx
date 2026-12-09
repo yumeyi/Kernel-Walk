@@ -14,7 +14,10 @@ export default function VmCaseStudiesLesson() {
   const { tl } = useI18n();
   const t = useLessonStrings(strings);
   const [mode, setMode] = useLessonParam<Mode>('mode', 'linux', MODES);
-  const [selected, setSelected] = useSelectionParam();
+  // Only a box of the view on screen counts: a stale or other-view id leaves the URL (Fix16 C2).
+  const [selected, setSelected] = useSelectionParam((raw) =>
+    NODES.some((x) => x.id === raw && x.mode === mode),
+  );
   const node = selected ? NODES.find((x) => x.id === selected && x.mode === mode) : null;
   const edges = EDGES.filter((e) => e.mode === mode);
   const touching = node ? edges.filter((e) => e.from === node.id || e.to === node.id) : [];

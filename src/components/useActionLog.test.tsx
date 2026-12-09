@@ -1,9 +1,16 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+  useLocation,
+  useSearchParams,
+} from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import type { Trace } from '@/engine/trace';
 import { useActionLog } from './useActionLog';
+import { usePresetSetting } from './usePresetSetting';
 
 type A = number;
 // One step per action plus the initial step; the state is the running sum.
@@ -165,6 +172,65 @@ describe('useActionLog', () => {
     expect(at('/?mode=x&preset=b').actions).toEqual([10]);
     expect(at('/').actions).toEqual([1, 2, 3]);
   });
+  // Fix16 C1: with a `usePresetSetting` for each manual key (as in the lessons).
+  describe('with a preset setting', () => {
+    const SET = [
+      { id: 'a', mode: 'x' as const, actions: [1, 2, 3] },
+      { id: 'b', mode: 'y' as const, actions: [10, 20] },
+    ];
+    function useLesson() {
+      const [params] = useSearchParams();
+      const named = SET.find((p) => p.id === params.get('preset')) ?? SET[0]!;
+      const [mode, setMode] = usePresetSetting('mode', ['x', 'y'], named.mode);
+      const log = useActionLog(SET, 5, simulate, {
+        fits: (id) => SET.some((p) => p.id === id && p.mode === mode),
+        manualKeys: ['mode'],
+      });
+      return { log, mode, setMode, search: useLocation().search };
+    }
+    // A data router, as on the site: it applies a navigation made while the page mounts.
+    const at = (url: string) =>
+      renderHook(useLesson, {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <RouterProvider
+            router={createMemoryRouter([{ path: '/', element: children }], {
+              initialEntries: [url],
+            })}
+          />
+        ),
+      }).result;
+
+    it('a hand-made run pins the setting; restoring the preset unpins it (M-U09-01)', () => {
+      const r = at('/?preset=b');
+      act(() => r.current.log.player.seek(1));
+      act(() => r.current.log.undo());
+      expect(r.current.search).toBe('?mode=y');
+      act(() => r.current.log.restore());
+      expect(r.current.search).toBe('?preset=b');
+      act(() => r.current.log.player.last());
+      act(() => r.current.log.dispatch(5));
+      expect(r.current.search).toBe('?mode=y');
+    });
+
+    it('a preset that does not fit the setting in the URL opens empty (L-U10-07)', async () => {
+      const r = at('/?preset=b&mode=x');
+      await act(async () => {});
+      expect(r.current.log.actions).toEqual([]);
+      expect(r.current.log.activePreset).toBe('');
+      expect(r.current.mode).toBe('x');
+      expect(r.current.search).toBe('?mode=x');
+    });
+
+    it('an invalid setting opens on the first preset (L-U11-02)', async () => {
+      const r = at('/?mode=bogus');
+      await act(async () => {});
+      expect(r.current.log.actions).toEqual([1, 2, 3]);
+      expect(r.current.log.activePreset).toBe('a');
+      expect(r.current.search).toBe('');
+      expect(at('/?mode=y').current.log.actions).toEqual([]);
+    });
+  });
+
   it('records whether the dropped steps came from an undo or a branch', () => {
     const { result } = mount();
     act(() => result.current.player.seek(2));

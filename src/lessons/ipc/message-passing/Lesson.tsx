@@ -86,8 +86,10 @@ export default function MessagePassingLesson() {
       <ScenarioTabs
         label={t('cfg.addressing')}
         value={addressing}
+        ignoreActive
         onChange={(a) => {
-          setAddressing(a as Addressing);
+          // a default picked by hand is written too: ?preset= stays and would fill in its own value
+          setAddressing(a as Addressing, { explicit: true });
           log.detach();
         }}
         scenarios={ADDR.map((a) => ({ id: a, label: t(`cfg.${a}` as StringKey) }))}
@@ -98,7 +100,7 @@ export default function MessagePassingLesson() {
             type="checkbox"
             checked={bs === 'yes'}
             onChange={(e) => {
-              setBs(e.target.checked ? 'yes' : 'no');
+              setBs(e.target.checked ? 'yes' : 'no', { explicit: true });
               log.detach();
             }}
           />
@@ -109,7 +111,7 @@ export default function MessagePassingLesson() {
             type="checkbox"
             checked={br === 'yes'}
             onChange={(e) => {
-              setBr(e.target.checked ? 'yes' : 'no');
+              setBr(e.target.checked ? 'yes' : 'no', { explicit: true });
               log.detach();
             }}
           />
@@ -119,8 +121,9 @@ export default function MessagePassingLesson() {
       <ScenarioTabs
         label={t('cfg.capacity')}
         value={cap}
+        ignoreActive
         onChange={(c) => {
-          setCap(c as (typeof CAPS)[number]);
+          setCap(c as (typeof CAPS)[number], { explicit: true });
           log.detach();
         }}
         scenarios={CAPS.map((c) => ({ id: c, label: t(`cap.${c}` as StringKey) }))}

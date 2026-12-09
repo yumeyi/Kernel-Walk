@@ -37,9 +37,14 @@ export default function DeadlockConditionsLesson() {
   const full = !log.canDispatch;
   const result = useMemo(() => (panel === 'verify' ? explore(scenario) : null), [panel, scenario]);
 
-  const load = (sc: ScenarioId, list: readonly Action[], presetId: string | null = null) => {
+  const load = (
+    sc: ScenarioId,
+    list: readonly Action[],
+    presetId: string | null = null,
+    replay = false,
+  ) => {
     setScenario(sc, presetId !== null);
-    log.load(list, presetId);
+    log.load(list, presetId, { replay });
   };
   const dispatch = (thread: number) => log.dispatch({ thread });
 
@@ -49,6 +54,7 @@ export default function DeadlockConditionsLesson() {
       stage={
         <div className="flex flex-col gap-3">
           <ScenarioTabs
+            ignoreActive
             label={t('scenario.label')}
             value={scenario}
             onChange={(s) => {
@@ -140,9 +146,12 @@ export default function DeadlockConditionsLesson() {
                       type="button"
                       className="btn mt-2 px-2 py-0.5 text-xs"
                       onClick={() => {
+                        // a loaded schedule gets the replay notice with "Jump to the end" (L-U12-10)
                         load(
                           scenario,
                           path.map((thread) => ({ thread })),
+                          null,
+                          true,
                         );
                       }}
                     >

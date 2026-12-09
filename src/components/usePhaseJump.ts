@@ -57,6 +57,10 @@ export function completedPhases(trace: readonly PhaseStep[], index: number): Set
 /**
  * Tracks finished phases and seeks to the next (or first) step whose `state.phase` matches a phase
  * selected in `PhaseRail`.
+ *
+ * The rail's `active` must be that same `state.phase`: a setup step the rail shows as no phase needs
+ * `phase: null` in the engine, not a condition in the view, or a jump that wraps around lands on
+ * that setup step with nothing lit (L-U26-01, guarded by `phaseRail.test.ts`).
  */
 export function usePhaseJump<S extends { phase: string | null }>(
   trace: readonly { state: S }[],

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { code } from './code';
-import { DOMS, LIMITS, METHODS, simulate, statusOf, type Action, type Method } from './engine';
+import {
+  DOMS,
+  isRefusedStale,
+  LIMITS,
+  METHODS,
+  simulate,
+  statusOf,
+  type Action,
+  type Method,
+} from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 
@@ -224,20 +233,100 @@ describe('Fix14 L-revocation-02: keys method revoking a domain with no working c
     expect(last.marks).toEqual(['revoke-key']);
   });
   it('a target with a working capability keeps the original sentence', () => {
-    const t = simulate('key', [grant, { kind: 'revoke', target: 'D2' }]);
+    const t = simulate('key', [
+      grant,
+      { kind: 'grant', from: 'D1', to: 'D3' },
+      { kind: 'revoke', target: 'D2' },
+    ]);
     expect(t.at(-1)!.narration.key).toBe('step.revokeKey');
+    expect(t.at(-1)!.narration.params?.lost).toEqual(['D2', 'D3']);
   });
   it('revoking a holder of a dead capability, or everyone when nobody works, uses the idle keys', () => {
     const r: Action = { kind: 'revoke', target: 'D2' };
-    expect(simulate('key', [grant, r, r]).at(-1)!.narration.key).toBe('step.revokeKeyIdle');
+    // Fix16 L-U24-03: nobody holds a working capability any more -> nobody loses anything
+    expect(simulate('key', [grant, r, r]).at(-1)!.narration.key).toBe('step.revokeKeyNobody');
     const all: Action = { kind: 'revoke', target: 'all' };
     expect(simulate('key', [all]).at(-1)!.narration.key).toBe('step.revokeKeyIdleAll');
-    expect(simulate('key', [grant, all]).at(-1)!.narration.key).toBe('step.revokeKey');
+    expect(simulate('key', [grant, all]).at(-1)!.narration.key).toBe('step.revokeKeyAll');
   });
   it('the idle sentences no longer mention a revoked holder', () => {
-    for (const k of ['step.revokeKeyIdle', 'step.revokeKeyIdleAll'] as const) {
+    for (const k of [
+      'step.revokeKeyIdle',
+      'step.revokeKeyIdleAll',
+      'step.revokeKeyNobody',
+    ] as const) {
       expect(strings.en[k]).not.toContain('revoked holder');
       expect(strings['zh-TW'][k]).not.toContain('被撤銷者');
     }
+  });
+});
+
+describe('Fix16 L-U24-02/03, L-U24-V-01: revocation narration follows the state', () => {
+  const g = (to: 'D2' | 'D3' | 'D4'): Action => ({ kind: 'grant', from: 'D1', to });
+  const keyOf = (m: Parameters<typeof simulate>[0], a: Action[]) => simulate(m, a).at(-1)!;
+  it('an expired capability on the denied list says reacquiring will fail too', () => {
+    const t = keyOf('reacq', [
+      g('D3'),
+      { kind: 'revoke', target: 'D3' },
+      { kind: 'tick' },
+      { kind: 'use', dom: 'D3' },
+    ]);
+    expect(t.narration.key).toBe('step.useStaleDenied');
+    expect(isRefusedStale(t.state, 'D3')).toBe(true);
+    // the "all" preset: D3 is expired and denied at the use step
+    const all = PRESETS.find((p) => p.id === 'all')!.actions.slice(0, 8);
+    expect(keyOf('reacq', all).narration.key).toBe('step.useStaleDenied');
+    // expired but not denied keeps the old sentence
+    expect(
+      keyOf('reacq', [g('D2'), { kind: 'tick' }, { kind: 'use', dom: 'D2' }]).narration.key,
+    ).toBe('step.useStale');
+  });
+  it('revoking a domain already on the denied list changes nothing and says so', () => {
+    const r: Action = { kind: 'revoke', target: 'D2' };
+    const t = simulate('reacq', [g('D2'), r, r]);
+    expect(t.at(-1)!.narration.key).toBe('step.revokeReacqAgain');
+    expect(t.at(-1)!.state).toEqual({ ...t.at(-2)!.state, last: null });
+    expect(t.at(-1)!.marks).toEqual([]);
+    const all: Action = { kind: 'revoke', target: 'all' };
+    expect(keyOf('reacq', [g('D2'), all, all]).narration.key).toBe('step.revokeReacqAgainAll');
+    // only part of the targets already denied: the normal sentence
+    expect(keyOf('reacq', [g('D2'), r, all]).narration.key).toBe('step.revokeReacqAll');
+  });
+  it('time passing with nothing left to expire says so', () => {
+    expect(keyOf('reacq', [{ kind: 'tick' }]).narration.key).toBe('step.tickNothing');
+    const twice = simulate('reacq', [g('D2'), { kind: 'tick' }, { kind: 'tick' }]);
+    expect(twice.at(-1)!.narration.key).toBe('step.tickNothing');
+    expect(twice.at(-1)!.state).toEqual(twice.at(-2)!.state);
+    expect(twice.at(-2)!.narration.key).toBe('step.tick');
+  });
+  it('keys: the narration names who lost access', () => {
+    const all = PRESETS.find((p) => p.id === 'all')!.actions.slice(0, 4);
+    const a = keyOf('key', all);
+    expect(a.narration.key).toBe('step.revokeKeyAll');
+    expect(a.narration.params?.lost).toEqual(['D2', 'D3', 'D4']);
+    // only the target holds one: no "not only the revoked holder's"
+    const only = keyOf('key', [g('D2'), { kind: 'revoke', target: 'D2' }]);
+    expect(only.narration.key).toBe('step.revokeKeyOnly');
+    expect(only.narration.params?.lost).toEqual(['D2']);
+    // the target holds nothing, but D2 loses access
+    const idle = keyOf('key', [g('D2'), { kind: 'revoke', target: 'D3' }]);
+    expect(idle.narration.key).toBe('step.revokeKeyIdle');
+    expect(idle.narration.params?.lost).toEqual(['D2']);
+    // nobody but the owner holds one
+    expect(keyOf('key', [{ kind: 'revoke', target: 'D3' }]).narration.key).toBe(
+      'step.revokeKeyNobody',
+    );
+  });
+  it('the owner re-granting to a denied domain says it leaves the denied list', () => {
+    const t = keyOf('reacq', [
+      g('D2'),
+      { kind: 'revoke', target: 'D2' },
+      { kind: 'tick' },
+      g('D2'),
+    ]);
+    expect(t.narration.key).toBe('step.grantOwnerUndeny');
+    expect(t.state.denied).toEqual([]);
+    // a plain owner grant keeps the method sentence
+    expect(keyOf('reacq', [g('D2')]).narration.key).toBe('step.grantOwner.reacq');
   });
 });

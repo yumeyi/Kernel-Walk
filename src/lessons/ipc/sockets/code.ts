@@ -107,7 +107,7 @@ int main(void) {                                              //@init
     int yes = 1;
     setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);
     struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-    bind(ls, (struct sockaddr *)&addr, sizeof addr);
+    bind(ls, (struct sockaddr *)&addr, sizeof addr);           //@bind
     listen(ls, 1);                                            /* backlog 1: Linux queues up to 2 */  //@listen
     if (fork() == 0) {                                        /* ---- client: three connections ---- */
         close(ls);

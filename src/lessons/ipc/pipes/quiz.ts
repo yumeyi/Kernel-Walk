@@ -82,6 +82,7 @@ const quiz: QuizQuestion[] = [
       'zh-TW':
         '不超過 PIPE_BUF 的寫入是原子的，不能切成 2048；又不能阻塞，就只能回傳 EAGAIN。部分寫入只發生在超過 PIPE_BUF 的寫入，SIGPIPE 則只在沒有讀取端時發生。',
     },
+    tryIt: { scenario: 'nonblock' },
   },
   {
     kind: 'choice',

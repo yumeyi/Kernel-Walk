@@ -68,3 +68,13 @@ describe('Fix4 vfs findings', () => {
     expect(strings.en['step.init']).not.toMatch(/ a \{fs\}/);
   });
 });
+
+describe('Fix16 vfs findings', () => {
+  it('L-U22-06: the fdget step names the function of the listing it lights', () => {
+    for (const sc of SCENARIOS) {
+      const st = simulate(sc).find((x) => x.narration.key === 'step.fdget')!;
+      expect(st.state.fn).toBe('sys_read');
+      expect(code.code).toContain('sys_read(');
+    }
+  });
+});

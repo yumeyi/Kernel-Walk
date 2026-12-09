@@ -24,9 +24,9 @@ void page_fault_handler(struct proc *p, vaddr_t va) {
         victim->pte.valid = 0;           /* the old owner loses its frame */  //@update-victim
         f = victim->frame;                                                    //@update-victim
     }
-    block_process(p);                    /* running → waiting (I/O queue) */    //@read
-    disk_read(backing_block(p, page), f); /* slow: other processes run now */ //@read
-    /* ... disk interrupt: the read is complete, p becomes ready again ... */ //@read
+    block_process(p);                    /* running → waiting (I/O queue) */    //@read-start
+    disk_read(backing_block(p, page), f); /* slow: other processes run now */ //@read-start
+    /* ... disk interrupt: the read is complete, p becomes ready again ... */ //@read-done
     p->page_table[page].frame = f;                                            //@update
     p->page_table[page].valid = 1;       /* the page is now in memory */      //@update
     /* return from trap: the faulting instruction runs again from scratch */  //@restart

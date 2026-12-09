@@ -24,7 +24,8 @@ export default function ConsistencySemanticsLesson() {
   const [mode, setMode] = useLessonParam<Mode>('mode', 'unix', MODES);
   const sim = useCallback((a: readonly Action[]) => simulate(a, mode), [mode]);
   const log = useActionLog(PRESETS, LIMITS.maxActions, sim, {
-    fits: (id) => PRESETS.some((p) => p.id === id && p.mode === mode),
+    // the blank preset keeps the mode the user picked, so it fits every mode (Fix16 L-U20-01)
+    fits: (id) => id === 'empty' || PRESETS.some((p) => p.id === id && p.mode === mode),
   });
   usePresetUrlFill((id, has) => {
     const p = PRESETS.find((x) => x.id === id);
@@ -52,7 +53,8 @@ export default function ConsistencySemanticsLesson() {
         label={t('mode.label')}
         value={mode}
         onChange={(m) => {
-          setMode(m as Mode);
+          // a mode picked by hand stays in the URL even when it is the default (Fix16 M-U04-01)
+          setMode(m as Mode, { explicit: true });
           log.detach();
         }}
         scenarios={MODES.map((m) => ({ id: m, label: t(`mode.${m}` as StringKey) }))}

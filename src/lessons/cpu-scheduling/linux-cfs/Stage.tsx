@@ -44,9 +44,13 @@ export function Stage({
       {/* Virtual runtime progress track */}
       <div className="rounded-lg border border-border bg-surface-2 p-2.5 text-xs">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="label">{t('stage.rbTitle')}</span>
+          <span className="label">
+            {state.kept && state.running !== null
+              ? t('stage.rbTitleKept', { task: state.tasks[state.running]!.id })
+              : t('stage.rbTitle')}
+          </span>
           {/* only the identifier and the value are monospace (CJK stays out of font-mono) */}
-          <span className="text-accent">
+          <span className="shrink-0 whitespace-nowrap text-accent">
             {state.mode === 'cfs' ? (
               <span className="whitespace-nowrap font-mono">
                 {t('stage.vclkCfs', { v: state.virtualClock.toFixed(2) })}
@@ -89,8 +93,8 @@ export function Stage({
                     </span>
                   </span>
                   {isPicked && (
-                    <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white dark:text-bg">
-                      {t('stage.nextTag')}
+                    <span className="shrink-0 whitespace-nowrap rounded bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white dark:text-bg">
+                      {t(state.kept ? 'stage.keptTag' : 'stage.nextTag')}
                     </span>
                   )}
                 </div>

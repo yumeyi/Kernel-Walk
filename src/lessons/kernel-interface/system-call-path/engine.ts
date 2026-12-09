@@ -124,7 +124,8 @@ function script(s: ScenarioId): Scripted[] {
         mark: 'sysret',
         phase: 'return',
         layer: 'cpu',
-        kernel: false,
+        // still ring 0 while sysret runs (as in dual-mode); the next step is in user mode
+        kernel: true,
         regs: { ...kregs, rax: '3' },
       },
       {
@@ -168,7 +169,7 @@ function script(s: ScenarioId): Scripted[] {
       mark: 'sysret',
       phase: 'return',
       layer: 'cpu',
-      kernel: false,
+      kernel: true,
       regs: { ...kregs, rax: '-9' },
     },
     {

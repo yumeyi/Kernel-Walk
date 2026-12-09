@@ -24,11 +24,16 @@ describe('storage hierarchy', () => {
     expect(humanTime(8_000_000).unit).toBe('month');
     expect(humanTime(150_000_000).unit).toBe('year');
     expect(realTime(80_000)).toEqual({ value: 80, unit: 'µs' });
+    // each group (storage levels, then network round trips) is ordered by access time
+    const groupOf = (l: (typeof LEVELS)[number]) => ('group' in l ? l.group : 'storage');
     expect(
       LEVELS.every(
-        (l, i) => i === 0 || l.id === 'lan' || l.id === 'wan' || l.ns > LEVELS[i - 1]!.ns,
+        (l, i) => i === 0 || groupOf(l) !== groupOf(LEVELS[i - 1]!) || l.ns > LEVELS[i - 1]!.ns,
       ),
     ).toBe(true);
+    expect(LEVELS.filter((l) => groupOf(l) === 'network').map((l) => l.id)).toEqual(['lan', 'wan']);
+    // the network group comes after every storage level (Fix16 L-U01-06, D6 (a))
+    expect(LEVELS.at(-3)!.id).toBe('hdd');
   });
   it('locality gives a much lower average access time than a scan of the same length', () => {
     const loc = last('locality');

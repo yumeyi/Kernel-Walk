@@ -112,7 +112,11 @@ export function Timeline({
         </div>
       </ScrollArea>
       <ul className="m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[11px] text-muted">
-        {(['run', 'ready', 'blocked'] as const).map((s) => (
+        {/* starvation has no lock, so nothing is ever blocked on it (L-U10-05) */}
+        {(id === 'inversion'
+          ? (['run', 'ready', 'blocked'] as const)
+          : (['run', 'ready'] as const)
+        ).map((s) => (
           <li key={s} className="flex items-center gap-1.5">
             <span
               className={`inline-flex h-4 w-4 items-center justify-center rounded text-[9px] ${CELL[s]}`}

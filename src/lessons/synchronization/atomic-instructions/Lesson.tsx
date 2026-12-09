@@ -63,6 +63,7 @@ export default function AtomicInstructionsLesson() {
       stage={
         <div className="flex flex-col gap-3">
           <ScenarioTabs
+            ignoreActive
             label={t('scenario.label')}
             value={scenario}
             onChange={(s) => {
@@ -99,6 +100,8 @@ export default function AtomicInstructionsLesson() {
               const inCs = st?.inside[a.thread] === 'cs';
               const spin = st?.threads[a.thread]?.spinning ?? false;
               const done = (st?.threads[a.thread]?.iter ?? 0) >= ROUNDS;
+              // leaving the critical section is an exit, as in Software Solutions (S-U09-01)
+              const left = log.trace[i]?.state.inside[a.thread] === 'cs' && !inCs;
               return {
                 laneId: String(a.thread),
                 label: tg(
@@ -108,9 +111,11 @@ export default function AtomicInstructionsLesson() {
                       ? 'swimlane.cell.cs'
                       : spin
                         ? 'swimlane.cell.spin'
-                        : done
-                          ? 'swimlane.cell.done'
-                          : 'swimlane.cell.step',
+                        : left
+                          ? 'swimlane.cell.exit'
+                          : done
+                            ? 'swimlane.cell.done'
+                            : 'swimlane.cell.step',
                 ),
                 tone: newlyViolated ? 'err' : spin ? 'warn' : inCs ? 'ok' : 'normal',
                 title: tr ? t(tr.narration.key as StringKey, tr.narration.params) : undefined,

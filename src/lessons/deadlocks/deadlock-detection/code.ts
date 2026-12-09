@@ -18,7 +18,7 @@ int find_deadlock(int deadlocked[]) {
 
 void recover(void) {
     while (find_deadlock(set)) {
-        v = process in set holding the most units;                          //@victim
+        v = process in set holding the most units;  /* tie: lowest number */ //@victim
         abort(v);  available += allocation[v];  /* release everything it held */ //@victim
     }                                                                       //@rerun
 }

@@ -68,6 +68,22 @@ describe('io-request-lifecycle walkthrough scenarios', () => {
     expect(last.returnVal).toBe('-1 (EIO)');
     expect(last.isError).toBe(true);
   });
+
+  // Fix16 L-U19-V-01: the user's -1 / errno appears only after the return to user mode
+  it('a kernel-mode step shows the kernel return value -EIO, not the user-level -1 (EIO)', () => {
+    for (const step of simulate('device-error'))
+      if (step.state.cpuMode === 'kernel') expect(step.state.returnVal).not.toBe('-1 (EIO)');
+    const retErr = simulate('device-error').find((s) => s.narration.key === 'err.retErr')!;
+    expect(retErr.state.returnVal).toBe('-EIO');
+  });
+
+  // Fix16 L-U19-05, L-U19-06: zh names every process state in Chinese; full-width ！
+  it('zh process states are all Chinese, and the DMA abort label ends with ！', () => {
+    const zh = strings['zh-TW'];
+    for (const k of ['running', 'blocked', 'ready', 'interrupted'] as const)
+      expect(zh[`pstate.${k}`]).toMatch(/^[一-鿿]+$/);
+    expect(zh['arrow.dmaAbort']).toBe('DMA 中止！');
+  });
 });
 
 describe('io-request-lifecycle structural & string invariants', () => {

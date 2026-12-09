@@ -418,6 +418,8 @@ export const runProgram: Scenario<RunProgramVariant> = {
     });
     ev.push({
       narration: 'rp.map',
+      // the retried fetch walks the page table again (see counting.ts: fault retry)
+      counts: { tlbMiss: 1 },
       pte: pte('0x401000', '0x1b7c4', 0x25, false),
       procs: { p2: { vm: helloVm('partial') } },
       tlb: {
@@ -496,7 +498,8 @@ export const runProgram: Scenario<RunProgramVariant> = {
       // takes a page fault in kernel mode, served from the page cache like the code page. (In a
       // real static binary libc start-up has usually mapped that page already: Fix13
       // L-run-program-02.)
-      counts: { exception: 1, tlbMiss: 1, copyBytes: 6 },
+      // two TLB misses: the copy's access that faults, and its retry (counting.ts)
+      counts: { exception: 1, tlbMiss: 2, copyBytes: 6 },
       faultInKernel: true,
       procs: { p2: { vm: helloVm('partial', 'partial') } },
       ns: 6_500,

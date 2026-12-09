@@ -127,3 +127,38 @@ describe('mounting menus follow the mount layout (S-fs-interface-12)', () => {
     expect(new Set(lookupMenu(s)).size).toBe(lookupMenu(s).length);
   });
 });
+
+describe('Fix16 mounting findings', () => {
+  const fsOf = (a: Action[], path: string) =>
+    visible(simulate(a).at(-1)!.state).find((e) => e.path === path)?.fs;
+
+  it('M-U21-02: a mount point is listed as the root of the mounted device', () => {
+    for (const at of ['/mnt', '/data', '/home'] as const) {
+      expect(fsOf([{ kind: 'mount', dev: 'usb', at }], at)).toBe('usb');
+      expect(fsOf([{ kind: 'mount', dev: 'cd', at }], at)).toBe('cd');
+      expect(
+        fsOf(
+          [
+            { kind: 'mount', dev: 'usb', at },
+            { kind: 'umount', dev: 'usb' },
+          ],
+          at,
+        ),
+      ).toBe('root');
+    }
+    const two: Action[] = [
+      { kind: 'mount', dev: 'usb', at: '/mnt' },
+      { kind: 'mount', dev: 'cd', at: '/data' },
+    ];
+    expect(fsOf(two, '/mnt')).toBe('usb');
+    expect(fsOf(two, '/data')).toBe('cd');
+    expect(fsOf(two, '/home')).toBe('root');
+    // listed once: no second row for the mount point
+    const paths = visible(simulate(two).at(-1)!.state).map((e) => e.path);
+    expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  it('L-U21-03: zh mountHide names the files, not “它們”', () => {
+    expect(strings['zh-TW']['step.mountHide']).not.toMatch(/它們|這些/);
+  });
+});

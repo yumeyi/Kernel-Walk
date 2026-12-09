@@ -26,7 +26,7 @@ export const strings = defineStrings({
     'op.exitInit':
       'Process {p} exits with status {status}. Its parent is init, which calls wait() continuously and reaps it immediately — no zombie remains.',
     'op.exitInitOrphans':
-      'Process {p} exits. Its child {orphans} is still running and becomes an orphan: the kernel makes init (PID 1) its new parent. {p} itself is reaped by init.',
+      'Process {p} exits. Its child {orphans} is still running and becomes an orphan: the kernel makes init (PID 1) its new parent. {p} itself is reaped by its own parent, the shell that started it (not drawn).',
     'op.exitZombie':
       'Process {p} exits with status {status}, but its parent {parent} has not called wait(). The kernel cannot forget the child yet — the parent may still want the status — so it keeps a small entry: a ZOMBIE (shown as Z in ps). Its address space is already freed; only that process-table entry (holding the exit status) remains.',
     'op.exitOrphan':
@@ -42,6 +42,8 @@ export const strings = defineStrings({
       'The process has printed hello. It has no children to reap, so it would return next; the simulation stops here, so 1 process besides init is still shown.',
     'step.end.one':
       'Done. 1 process besides init remains. Notice the PIDs and who the parents are.',
+    'step.end.none':
+      'Done. Both processes have ended and were reaped, 101 by init and 100 by the shell that started it: no zombie is left, only init remains.',
     'scenario.label': 'Scenario',
     'scenario.loop': 'fork() in a loop',
     'scenario.execwait': 'fork + exec + wait',
@@ -96,7 +98,7 @@ export const strings = defineStrings({
     'op.exitInit':
       '行程 {p} 以狀態 {status} 結束。它的父行程是 init，init 會持續呼叫 wait()，所以立刻回收它，不會留下殭屍行程。',
     'op.exitInitOrphans':
-      '行程 {p} 結束。它的子行程 {orphans} 仍在執行，成為孤兒行程：核心讓 init（PID 1）成為它新的父行程。{p} 本身則由 init 回收。',
+      '行程 {p} 結束。它的子行程 {orphans} 仍在執行，成為孤兒行程：核心讓 init（PID 1）成為它新的父行程。{p} 本身則由啟動它的 shell（圖中未畫出）回收。',
     'op.exitZombie':
       '行程 {p} 以狀態 {status} 結束，但它的父行程 {parent} 還沒有呼叫 wait()。核心還不能忘掉這個子行程（父行程可能還想要它的狀態），所以保留一個小項目，這個行程成為殭屍行程（在 ps 中顯示為 Z）。它的位址空間已經釋放，只剩這個行程表項目（保存結束狀態）。',
     'op.exitOrphan': '行程 {p} 結束時還有子行程在執行（{orphans}）：它們被 init 收養。',
@@ -105,6 +107,8 @@ export const strings = defineStrings({
     'note.afterWait':
       'wait() 在父行程中返回：子行程的結果已被取回。父行程在子行程結束之後才繼續，這就是經典的 shell 行為。',
     'step.end': '完成。除了 init 之外還剩 {n} 個行程。請注意 PID 與各自的父行程是誰。',
+    'step.end.none':
+      '完成。兩個行程都已結束並被回收：101 由 init 回收，100 由啟動它的 shell 回收。沒有留下殭屍行程，只剩 init。',
     'step.endLoop.one':
       '這個行程印出了 hello。它沒有子行程要回收，接下來會直接返回；模擬在這裡停止，所以畫面上除了 init 之外仍有 1 個行程。',
     'step.endLoop':

@@ -12,6 +12,8 @@ export const strings = defineStrings({
       'P sends message {m} to {dest}; it is copied into the buffer ({n} queued) and P continues immediately — the receiver need not be ready.',
     'blk.sendRendezvous':
       'P sends message {m} to {dest}. Capacity is 0: there is no buffer, so P must wait for a receiver to arrive (a rendezvous). P is BLOCKED holding message {m}.',
+    'blk.sendNoBuffer':
+      'P sends message {m} to {dest}. Capacity is 0: there is no buffer, so P must wait until a receiver takes the message. P is BLOCKED holding message {m}. (Receive does not block here, so this is not a rendezvous: a receiver that comes too early just gets nothing.)',
     'blk.sendFull':
       'P sends message {m} to {dest}, but the buffer already holds {cap} messages. With a blocking send P is BLOCKED until a receiver makes room.',
     'no.sendFail':
@@ -27,6 +29,8 @@ export const strings = defineStrings({
       '{who} receives message {m} from the buffer. That frees a slot, so the blocked sender’s message {extra} goes in and P is unblocked.',
     'ok.recvRendezvous':
       '{who} receives message {m} directly from the blocked sender. Both processes are now ready to continue — that is the rendezvous.',
+    'ok.recvFromBlocked':
+      '{who} receives message {m} directly from the blocked sender with a non-blocking receive, and P can continue. Only the sender waited, so this is not a rendezvous.',
     'blk.recv':
       '{who} calls receive(), but no message is available. A blocking receive puts {who} to sleep until a message arrives.',
     'no.recvEmpty':
@@ -82,6 +86,8 @@ export const strings = defineStrings({
       'P 把訊息 {m} 傳給 {dest}；它被複製進緩衝區（共 {n} 個排隊中），P 立刻繼續，接收者不需要已經就緒。',
     'blk.sendRendezvous':
       'P 把訊息 {m} 傳給 {dest}。容量是 0：沒有緩衝區，所以 P 必須等接收者出現（會合，rendezvous）。P 在手上拿著訊息 {m} 的情況下「阻塞」。',
+    'blk.sendNoBuffer':
+      'P 把訊息 {m} 傳給 {dest}。容量是 0：沒有緩衝區，所以 P 必須等到有接收者取走訊息。P 在手上拿著訊息 {m} 的情況下「阻塞」。（這裡的 receive 不會阻塞，所以不算會合：太早來的接收者只會什麼都拿不到。）',
     'blk.sendFull':
       'P 把訊息 {m} 傳給 {dest}，但緩衝區已有 {cap} 個訊息。使用阻塞式 send 時，P 會「阻塞」，直到接收者騰出空間。',
     'no.sendFail':
@@ -95,6 +101,8 @@ export const strings = defineStrings({
       '{who} 從緩衝區接收到訊息 {m}。這空出了一個位置，所以被阻塞的寄送者的訊息 {extra} 放了進去，P 解除阻塞。',
     'ok.recvRendezvous':
       '{who} 直接從被阻塞的寄送者接收到訊息 {m}。兩個行程現在都可以繼續，這就是會合。',
+    'ok.recvFromBlocked':
+      '{who} 以非阻塞的 receive 直接從被阻塞的寄送者取得訊息 {m}，P 可以繼續。只有寄送者等待過，所以這不是會合。',
     'blk.recv':
       '{who} 呼叫 receive()，但沒有可用的訊息。阻塞式 receive 會讓 {who} 睡眠，直到訊息到達。',
     'no.recvEmpty':

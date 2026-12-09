@@ -103,7 +103,10 @@ export function MemoryPanel({
             return (
               <>
                 <h2 className="mb-2 text-xs font-medium text-muted">
-                  {t('mem.vm', { p: componentName(state, shown, t), pid: state.procs[shown].pid })}
+                  {tidyFullWidth(
+                    t('mem.vm', { p: componentName(state, shown, t), pid: state.procs[shown].pid }),
+                    locale,
+                  )}
                 </h2>
                 <table className="w-full border-collapse text-left text-xs">
                   <tbody>
@@ -142,7 +145,7 @@ export function MemoryPanel({
         ) : (
           <>
             <h2 className="mb-2 text-xs font-medium text-muted">
-              {t('mem.pte', { va: note(state.pte.va) })}
+              {tidyFullWidth(t('mem.pte', { va: note(state.pte.va) }), locale)}
             </h2>
             <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
               <dt className="text-muted">{t('mem.raw')}</dt>
@@ -287,7 +290,10 @@ export function MemoryPanel({
             const task = state.tasks[i];
             return c.mode === 'user' && isProc(task) ? (
               <li key={`u${i}`}>
-                {t('mem.userSp', { p: componentName(state, task, t), sp: state.regs[i]!.rsp })}
+                {tidyFullWidth(
+                  t('mem.userSp', { p: componentName(state, task, t), sp: state.regs[i]!.rsp }),
+                  locale,
+                )}
               </li>
             ) : null;
           })}
@@ -295,12 +301,15 @@ export function MemoryPanel({
             const r = state.ptRegs[id]!;
             return (
               <li key={id} className="break-all">
-                {t('mem.ptregs', {
-                  p: componentName(state, id, t),
-                  rip: r.rip,
-                  rsp: r.rsp,
-                  fl: r.rflags,
-                })}
+                {tidyFullWidth(
+                  t('mem.ptregs', {
+                    p: componentName(state, id, t),
+                    rip: r.rip,
+                    rsp: r.rsp,
+                    fl: r.rflags,
+                  }),
+                  locale,
+                )}
               </li>
             );
           })}

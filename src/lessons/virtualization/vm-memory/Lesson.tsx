@@ -7,16 +7,24 @@ import { PresetStrip } from '@/components/PresetStrip';
 import { useActionLog } from '@/components/useActionLog';
 import { Workbench } from '@/components/Workbench';
 import { code } from './code';
-import { LIMITS, SLOTS, STEP_MB, simulate } from './engine';
+import { LIMITS, SLOTS, STEP_MB, simulate, type SwapNote } from './engine';
 import { PRESETS } from './presets';
 import { Stage } from './Stage';
-import { strings } from './strings';
+import { strings, type StringKey } from './strings';
+
+/** The sentence appended when a step starts, stops or changes host swapping (see `swapNoteOf`). */
+const SWAP_NOTE: Record<SwapNote, StringKey> = {
+  starts: 'step.hostSwapStarts',
+  stops: 'step.hostSwapStops',
+  now: 'step.hostSwapNow',
+};
 
 export default function VmMemoryLesson() {
-  const { t: tg, tl } = useI18n();
+  const { t: tg, tl, locale } = useI18n();
   const t = useLessonStrings(strings);
   const log = useActionLog(PRESETS, LIMITS.maxActions, simulate);
   const { step } = log;
+  const note = step.narration.params?.swapNote as SwapNote | undefined;
   // Branching from an earlier step is still allowed when the log is full.
   const full = !log.canDispatch;
   const [vm, setVm] = useState(0);
@@ -91,7 +99,10 @@ export default function VmMemoryLesson() {
       stage={stage}
       controls={<Player player={log.player} />}
       notice={<ActionLogNotice log={log} />}
-      narration={t(step.narration.key, step.narration.params)}
+      narration={
+        t(step.narration.key, step.narration.params) +
+        (note ? `${locale === 'zh-TW' ? '' : ' '}${t(SWAP_NOTE[note], step.narration.params)}` : '')
+      }
       panels={[
         {
           id: 'code',

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import contentEn from './content.en.mdx?raw';
 import contentZh from './content.zh-TW.mdx?raw';
 import { ITEMS } from './model';
+import { strings } from './strings';
 
 // Fix4 M-virtualization-04: the Rosetta box said run-time code falls back to JIT, then that code
 // "that cannot be translated statically" is not covered; and it filed the 2006 Rosetta (a dynamic
@@ -37,5 +38,16 @@ describe('emulation-jvm profiling (Fix6)', () => {
   it('the text introduces profiling before the quiz relies on it', () => {
     expect(contentEn).toContain('which **profiling** finds');
     expect(contentZh).toContain('由 **profiling**（剖析：');
+  });
+});
+
+// Fix16 L-U26-08: the JIT box's second field compares it with binary translation, not with an OS
+describe('emulation-jvm field titles', () => {
+  it('the JIT box titles its second field as a comparison with emulation', () => {
+    const jit = ITEMS.find((i) => i.id === 'jit')!;
+    expect(jit.labels?.[1]).toBe('detail.vsEmulation');
+    expect(jit.b.en).toMatch(/binary translation/);
+    expect(strings.en['detail.vsEmulation']).toBe('Compared with emulation');
+    expect(strings['zh-TW']['detail.vsEmulation']).toBe('與模擬相比');
   });
 });

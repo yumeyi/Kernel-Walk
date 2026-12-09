@@ -16,7 +16,7 @@ describe('hardware-assisted virtualization walkthrough', () => {
   it('the guest runs in non-root mode whenever its state is loaded, and vice versa', () => {
     for (const sc of SCENARIOS)
       for (const s of simulate(sc))
-        if (s.state.phase !== 'enter' || s.state.guestState === 'loaded')
+        if (s.state.phase !== null)
           expect(s.state.mode === 'nonroot').toBe(s.state.guestState === 'loaded');
   });
 
@@ -50,5 +50,28 @@ describe('hardware-assisted virtualization walkthrough', () => {
       const end = simulate(sc).at(-1)!;
       if (end.state.phase === 'result') expect(end.state.line, sc).toBeNull();
     }
+  });
+});
+
+describe('Fix16 L-U26-01/02: rail phases and exit dispatch', () => {
+  it('the VMCS setup step is no phase; a jump to "VM entry" lands on the real entry', () => {
+    for (const sc of SCENARIOS) {
+      const t = simulate(sc);
+      for (const [i, s] of t.entries()) {
+        if (s.state.phase === null) expect(s.narration.key, `${sc} ${i}`).toBe('step.init');
+        if (s.state.phase === 'enter') expect(s.narration.key, `${sc} ${i}`).toBe('step.enter');
+      }
+      // what usePhaseJump does when nothing lies ahead: the first step with that phase
+      for (const p of new Set(t.map((s) => s.state.phase).filter(Boolean)))
+        expect(t[t.findIndex((s) => s.state.phase === p)]!.state.phase).toBe(p);
+    }
+  });
+  it('both handler steps light the switch on exit_reason, then their own case', () => {
+    const marksOf = (sc: (typeof SCENARIOS)[number]) =>
+      simulate(sc).find((s) => s.state.phase === 'handle')!.marks;
+    expect(marksOf('exit')).toEqual(['dispatch', 'handle']);
+    expect(marksOf('ept')).toEqual(['dispatch', 'ept-handle']);
+    expect(code.marks['dispatch']).toHaveLength(1);
+    expect(code.marks['handle']).toHaveLength(1);
   });
 });

@@ -50,4 +50,14 @@ describe('burst-prediction engine', () => {
       }
     }
   });
+
+  it('Fix16 L-U07-09: alpha is used as shown (4 decimals), so marks, half-life and products agree', () => {
+    const tiny = compute({ alpha: 0.00001, tau0: 4, bursts: [12, 6, 3] });
+    expect(tiny.alpha).toBe(0);
+    expect(activeMarks(tiny.alpha)).toContain('alpha-zero');
+    expect(tiny.halfLife).toBe(Infinity);
+    const odd = compute({ alpha: 0.12345, tau0: 4, bursts: [7, 6, 3] });
+    expect(odd.alpha).toBe(0.1235);
+    expect(Number((odd.alpha * 7).toFixed(4))).toBe(Number((0.1235 * 7).toFixed(4)));
+  });
 });

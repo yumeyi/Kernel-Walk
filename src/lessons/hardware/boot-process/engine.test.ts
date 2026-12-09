@@ -17,12 +17,25 @@ describe('boot process', () => {
     }
   });
   it('only the BIOS path loads an MBR; both load bootloader, kernel, initramfs, then init — in that order', () => {
-    const bios = simulate('bios').at(-1)!.state.inRam;
-    const uefi = simulate('uefi').at(-1)!.state.inRam;
-    expect(bios[0]).toBe('mbr');
-    expect(uefi).not.toContain('mbr');
-    for (const ram of [bios.filter((x) => x !== 'mbr'), uefi])
-      expect(ram).toEqual(['bootloader', 'kernel', 'init']);
+    // the order in which components first appear in RAM
+    const loaded = (sc: (typeof SCENARIOS)[number]) => [
+      ...new Set(simulate(sc).flatMap((s) => s.state.inRam)),
+    ];
+    expect(loaded('bios')).toEqual(['mbr', 'bootloader', 'kernel', 'initramfs', 'init']);
+    expect(loaded('uefi')).toEqual(['bootloader', 'kernel', 'initramfs', 'init']);
+    // the box lists what is in RAM now (Fix16 L-U01-05): once the kernel takes over memory the
+    // MBR and bootloader are gone, and switch_root frees the initramfs
+    for (const sc of SCENARIOS) {
+      const t = simulate(sc);
+      const k = t.findIndex((s) => s.narration.key.startsWith('step.kernelInit'));
+      expect(t[k - 1]!.state.inRam, sc).toContain('bootloader');
+      expect(t[k]!.state.inRam, sc).toEqual(['kernel', 'initramfs']);
+      expect(t.at(-1)!.state.inRam, sc).toEqual(['kernel', 'init']);
+      // UEFI loads no MBR code, so its kernel step does not mention freeing it
+      expect(t[k]!.narration.key, sc).toBe(
+        sc === 'bios' ? 'step.kernelInit' : 'step.kernelInitUefi',
+      );
+    }
     // the initramfs is loaded with the kernel and freed by switch_root
     for (const sc of SCENARIOS) {
       const t = simulate(sc);

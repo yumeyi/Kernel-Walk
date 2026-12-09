@@ -115,12 +115,13 @@ export default function ContiguousAllocationLesson() {
         if (s.state.failed === 'fragmented' || s.state.failed === 'full') {
           return [{ index, tone: 'err', label: t('mark.fail') }];
         }
-        if (index > 0 && log.actions[index - 1]?.kind === 'compact') {
+        // only a compaction that moved something (Fix16 S-U13-01): no-op compactions light nothing
+        if (s.narration.key === 'n.compact') {
           return [{ index, tone: 'accent', label: t('ctl.compact') }];
         }
         return [];
       }),
-    [log.trace, log.actions, t],
+    [log.trace, t],
   );
   const input = useMemo<MemInput>(() => ({ ...base, actions: log.actions }), [base, log.actions]);
   const [vs, setVs] = useCompareParam<Policy>(POLICIES, input.policy);

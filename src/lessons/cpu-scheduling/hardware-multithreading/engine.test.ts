@@ -88,4 +88,41 @@ describe('hardware-multithreading engine', () => {
     expect(m.cycles).toBeGreaterThan(0);
     expect(worst.at(-1)!.state.done).toBe(true);
   });
+
+  it('Fix16 M-U07-01: coarse says when both threads wait, and the cards show this cycle’s stalls', () => {
+    const mem = PRESETS.find((p) => p.id === 'memory-bound')!.input;
+    const coarse = simulate({ ...mem, mode: 'coarse' });
+    expect(coarse[5]!.narration.key).toBe('step.bothStall');
+    expect(coarse[5]!.state.stallNow.every((n) => n > 0)).toBe(true);
+    // the active thread already finished: the other one alone is named
+    const asym = PRESETS.find((p) => p.id === 'asymmetric')!.input;
+    for (const s of simulate({ ...asym, mode: 'coarse' }))
+      if (s.narration.key === 'step.bothStall')
+        expect(
+          s.state.pc.every(
+            (pc, h) => pc < [asym.ops0, asym.ops1][h]!.length || s.state.stallNow[h]! > 0,
+          ),
+        ).toBe(true);
+    // in every mode, a thread the narration calls stalled has a stall on its card
+    for (const p of PRESETS)
+      for (const mode of ['single', 'coarse', 'fine', 'smt'] as const)
+        for (const s of simulate({ ...p.input, mode })) {
+          const { key, params } = s.narration;
+          if (key === 'step.stall')
+            expect(
+              s.state.stallNow[Number(String(params!.h).slice(1))],
+              `${p.id} ${mode} c${s.state.cycle}`,
+            ).toBeGreaterThan(0);
+          if (key === 'step.bothStall')
+            expect(
+              s.state.stallNow.every((n) => n > 0),
+              `${p.id} ${mode} c${s.state.cycle}`,
+            ).toBe(true);
+          // the load issue says the stall starts next cycle: its card shows none yet
+          if (key === 'step.memIssue') {
+            const h = Number(String(params!.h).slice(1));
+            expect(s.state.stallNow[h], `${p.id} ${mode} c${s.state.cycle}`).toBe(0);
+          }
+        }
+  });
 });

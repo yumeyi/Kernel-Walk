@@ -8,7 +8,7 @@ Why not? Waiting for every store to reach memory (or the shared cache) before go
 
 In the *Store buffers (x86-TSO)* model (TSO, *total store order*, is x86’s memory model) each CPU has a FIFO (first in, first out) buffer:
 
-- a **store** goes into the CPU’s own buffer and reaches memory only when you press *Drain*;
+- a **store** goes into the CPU’s own buffer and reaches memory only when you press *Write back* (one store per press, oldest first);
 - a **load** first looks in its own buffer (*store forwarding*), otherwise reads memory;
 - *Sequentially consistent* mode writes stores directly to memory, for comparison.
 

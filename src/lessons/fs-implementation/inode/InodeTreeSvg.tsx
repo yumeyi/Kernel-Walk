@@ -16,6 +16,7 @@ const WIDE = {
   slot: (i: number) => ({ x: 30 + i * 140, y: 24, w: 120 }),
   chainY: 82,
   box: 108,
+  leaf: 108,
   gap: 18,
   font: 10,
   small: 8.5,
@@ -25,7 +26,9 @@ const NARROW = {
   w: 340,
   slot: (i: number) => ({ x: 4 + (i % 2) * 168, y: 22 + Math.floor(i / 2) * 40, w: 164 }),
   chainY: 110,
-  box: 76,
+  box: 70,
+  // the data block's number can be 11 digits (#15,258,789,062): its box is wider (Fix16 L-U23-01)
+  leaf: 94,
   gap: 10,
   font: 11,
   small: 10.5,
@@ -80,9 +83,9 @@ export function InodeTreeSvg({
   // the hop chain below: index blocks, then the data block; the arrow from the inode slot
   // points at its first box
   const chain = [...hops, `#${group(loc.block)}`];
-  const totalW = chain.length * G.box + (chain.length - 1) * G.gap;
+  const totalW = (chain.length - 1) * (G.box + G.gap) + G.leaf;
   const startX = Math.max(W === WIDE.w ? 20 : 3, (W - totalW) / 2);
-  const arrowX = lv === 'beyond' ? mid : startX + G.box / 2;
+  const arrowX = lv === 'beyond' ? mid : startX + (chain.length === 1 ? G.leaf : G.box) / 2;
 
   return (
     <div className="rounded-lg border border-border bg-surface p-2">
@@ -194,6 +197,7 @@ export function InodeTreeSvg({
           chain.map((lbl, idx) => {
             const bx = startX + idx * (G.box + G.gap);
             const isLeaf = idx === chain.length - 1;
+            const bw = isLeaf ? G.leaf : G.box;
             return (
               <g key={idx}>
                 {idx > 0 && (
@@ -210,7 +214,7 @@ export function InodeTreeSvg({
                 <rect
                   x={bx}
                   y={cy}
-                  width={G.box}
+                  width={bw}
                   height={38}
                   rx={6}
                   fill={isLeaf ? 'rgb(var(--ok) / 0.16)' : 'rgb(var(--surface-2))'}
@@ -218,7 +222,7 @@ export function InodeTreeSvg({
                   strokeWidth={2}
                 />
                 <text
-                  x={bx + G.box / 2}
+                  x={bx + bw / 2}
                   y={cy + 17}
                   textAnchor="middle"
                   fontSize={G.chainFont}
@@ -228,7 +232,7 @@ export function InodeTreeSvg({
                   {isLeaf ? t('svg.data') : t('svg.ptr', { n: idx + 1 })}
                 </text>
                 <text
-                  x={bx + G.box / 2}
+                  x={bx + bw / 2}
                   y={cy + 31}
                   textAnchor="middle"
                   fontSize={G.chainFont}

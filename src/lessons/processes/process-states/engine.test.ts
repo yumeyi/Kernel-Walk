@@ -102,3 +102,68 @@ describe('process states', () => {
     for (const s of STATES) expect(keys.has(`state.${s}`)).toBe(true);
   });
 });
+
+describe('process-states Fix16', () => {
+  const run = (actions: Action[]) => simulate(actions).at(-1)!;
+  const toSusp: Action[] = [
+    { event: 'admit', proc: 0 },
+    { event: 'dispatch', proc: 0 },
+    { event: 'ioWait', proc: 0 },
+    { event: 'swapOut', proc: 0 },
+  ];
+  it('L-U03-03: an accepted ioDone / swapOut / swapIn lights the branch it takes', () => {
+    const cases: [Action[], string[], string][] = [
+      [
+        toSusp.slice(0, 3).concat({ event: 'ioDone', proc: 0 }),
+        ['ioDone', 'ioDone-waiting'],
+        'ok.ioDone',
+      ],
+      [toSusp.concat({ event: 'ioDone', proc: 0 }), ['ioDone', 'ioDone-susp'], 'ok.ioDoneSusp'],
+      [toSusp, ['swapOut', 'swapOut-waiting'], 'ok.swapOut'],
+      [
+        [
+          { event: 'admit', proc: 0 },
+          { event: 'swapOut', proc: 0 },
+        ],
+        ['swapOut', 'swapOut-ready'],
+        'ok.swapOut',
+      ],
+      [toSusp.concat({ event: 'swapIn', proc: 0 }), ['swapIn', 'swapIn-blocked'], 'ok.swapIn'],
+      [
+        [
+          { event: 'admit', proc: 0 },
+          { event: 'swapOut', proc: 0 },
+          { event: 'swapIn', proc: 0 },
+        ],
+        ['swapIn', 'swapIn-ready'],
+        'ok.swapIn',
+      ],
+    ];
+    for (const [actions, marks, key] of cases) {
+      const st = run(actions);
+      expect(st.marks).toEqual(marks);
+      expect(st.narration.key).toBe(key);
+      for (const m of marks) expect(code.marks[m], m).toBeDefined();
+    }
+    // the branch line is the one that sets the new state
+    const line = (m: string) => code.code.split('\n')[code.marks[m]![0]! - 1]!;
+    expect(line('ioDone-susp')).toContain('READY_SUSPENDED');
+    expect(line('swapIn-blocked')).toContain('p->state = WAITING');
+    expect(line('swapOut-ready')).toContain('dequeue_ready');
+  });
+  it('S-U03-V-01: every accepted transition names {from} → {to}', () => {
+    for (const lang of ['en', 'zh-TW'] as const)
+      for (const [k, v] of Object.entries(strings[lang]))
+        if (k.startsWith('ok.')) expect(v, `${lang} ${k}`).toContain('{from} → {to}');
+  });
+  it('S-U03-04: refusing dispatch to a running or terminated process says why', () => {
+    expect(strings.en['no.dispatch']).toContain('A running process already has the CPU');
+    expect(strings['zh-TW']['no.dispatch']).toContain('執行中的行程已經在使用 CPU');
+    const running = run([
+      { event: 'admit', proc: 0 },
+      { event: 'dispatch', proc: 0 },
+      { event: 'dispatch', proc: 0 },
+    ]);
+    expect(running.narration.key).toBe('no.dispatch');
+  });
+});

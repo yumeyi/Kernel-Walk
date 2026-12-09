@@ -111,3 +111,31 @@ describe('scheduling queues', () => {
       }
   });
 });
+
+describe('scheduling-queues Fix16 L-U03-V-02', () => {
+  it('a refused request lights the guard of its handler', () => {
+    const kinds: Action[] = [
+      { kind: 'submit' },
+      { kind: 'admit' },
+      { kind: 'dispatch' },
+      { kind: 'timeout' },
+      { kind: 'io', device: 'disk' },
+      { kind: 'ioDone', device: 'disk' },
+      { kind: 'exit' },
+      { kind: 'swapOut' },
+      { kind: 'swapIn' },
+    ];
+    // on an empty system every request but submit is refused
+    for (const a of kinds.slice(1)) {
+      const st = simulate([a]).at(-1)!;
+      expect(st.narration.key, a.kind).toMatch(/^no\./);
+      expect(st.marks, a.kind).toEqual([`${a.kind}-no`]);
+      const line = code.code.split('\n')[code.marks[`${a.kind}-no`]![0]! - 1]!;
+      expect(line, a.kind).toContain('return;');
+    }
+    // the job-pool cap is an interface limit: it lights the comment that says so
+    const full = simulate(Array.from({ length: 9 }, () => ({ kind: 'submit' }) as Action)).at(-1)!;
+    expect(full.narration.key).toBe('no.jobsFull');
+    expect(full.marks).toEqual(['submit-no']);
+  });
+});

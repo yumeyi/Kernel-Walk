@@ -254,6 +254,10 @@ export function simulate(raw: MapInput): Trace<MapState, StringKey> {
 
   push({}, 'step.start', { pages: FILE_PAGES }, []);
 
+  // Each write to a file page gets a version number of its own, wherever the copy lives (page
+  // cache or a private copy): two different contents never share a number (Fix16 L-U16-V-01).
+  const lastVersion = Array.from({ length: FILE_PAGES }, () => 1);
+  const bump = (page: number) => ++lastVersion[page]!;
   /** Loads file page `page` into the cache (one disk read). Returns the new frame. */
   const loadPage = (page: number, pid: Pid, stage: Stage, marks: string[]): number => {
     const f = freeFrame();
@@ -384,7 +388,7 @@ export function simulate(raw: MapInput): Trace<MapState, StringKey> {
         f = loadPage(page, pid, 'loaded', [write ? 'load-write' : 'load-read']);
       }
       if (write) {
-        const v = s.frames[f]!.version + 1;
+        const v = bump(page);
         push(
           {
             stage: 'copy',
@@ -426,7 +430,7 @@ export function simulate(raw: MapInput): Trace<MapState, StringKey> {
       const fr = s.frames[e.frame!]!;
       if (write) {
         // Hardware sets the dirty bit; the version bump stands for the new data.
-        const v = fr.version + 1;
+        const v = bump(page);
         push(
           { stage: 'ok', frames: setFrame(e.frame!, { version: v }), seen: v },
           'step.okW',
@@ -447,7 +451,6 @@ export function simulate(raw: MapInput): Trace<MapState, StringKey> {
     if (e.present) {
       // Present but read-only and the access is a write: write-protect fault.
       const f = e.frame!;
-      const fr = s.frames[f]!;
       if (mode === 'shared') {
         push(
           { stage: 'wp-fault', stats: stat({ minorFaults: 1 }) },
@@ -455,7 +458,7 @@ export function simulate(raw: MapInput): Trace<MapState, StringKey> {
           { pid, p: page, f },
           ['trap', 'wp'],
         );
-        const v = fr.version + 1;
+        const v = bump(page);
         push(
           {
             stage: 'mapped',
@@ -475,7 +478,7 @@ export function simulate(raw: MapInput): Trace<MapState, StringKey> {
           ['trap', 'wp'],
         );
         const nf = freeFrame();
-        const v = fr.version + 1;
+        const v = bump(page);
         push(
           {
             stage: 'cow-copy',
@@ -523,7 +526,7 @@ export function simulate(raw: MapInput): Trace<MapState, StringKey> {
         ['install-ro', 'restart-fault'],
       );
     } else if (mode === 'shared') {
-      const v = fr.version + 1;
+      const v = bump(page);
       push(
         {
           stage: 'mapped',
@@ -537,7 +540,7 @@ export function simulate(raw: MapInput): Trace<MapState, StringKey> {
       );
     } else {
       const nf = freeFrame();
-      const v = fr.version + 1;
+      const v = bump(page);
       push(
         {
           stage: 'cow-copy',

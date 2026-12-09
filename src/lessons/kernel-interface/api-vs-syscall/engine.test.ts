@@ -68,3 +68,17 @@ describe('API vs system call', () => {
     expect(line).toMatch(/terminal.*file/);
   });
 });
+
+describe('api-vs-syscall Fix16 L-U02-04', () => {
+  it('the first printf calls say where the heap would come from; malloc-first does not claim to be first in apidemo.c', () => {
+    expect(funcById('malloc-first').call).toContain('before any stdio use');
+    expect(funcById('malloc-first').call).not.toContain('first allocation in the program');
+    for (const id of ['printf-tty', 'printf-file'] as const) {
+      // the heap is assumed: no brk under printf
+      expect(funcById(id).syscalls.some((l) => l.startsWith('brk('))).toBe(false);
+      expect(strings.en[`fn.${id}.libc`]).toContain('the two brk calls of “First malloc”');
+      expect(strings['zh-TW'][`fn.${id}.libc`]).toContain('「第一次 malloc」的兩次 brk');
+    }
+    expect(code.code).toContain('/* small: from the heap arena (printf already set it up) */');
+  });
+});

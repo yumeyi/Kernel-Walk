@@ -69,6 +69,14 @@ describe('threading issues', () => {
       });
     }
   });
+  it('Fix16 L-U05-07: “main creates T1 and T2” highlights both pthread_create lines', () => {
+    const c = codeFor('signal');
+    const lines = c.code.split('\n');
+    expect(c.marks.create!.map((n) => lines[n - 1]!.trim().slice(0, 18))).toEqual([
+      'pthread_create(&t1',
+      'pthread_create(&t2',
+    ]);
+  });
   it('the signal and tls summaries highlight no code', () => {
     for (const id of ['signal', 'tls'] as const) expect(simulate(id).at(-1)!.marks, id).toEqual([]);
   });

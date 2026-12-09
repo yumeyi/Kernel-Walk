@@ -83,6 +83,43 @@ describe('NumberSlider', () => {
     }
   });
 
+  // Fix16 M-U19-02: a lesson that keeps 0.1 steps below 10 and whole numbers above.
+  it('moves a log slider with a quantize rule on every arrow step, and rounds typed values', async () => {
+    const quantize = (v: number) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+    const seen: number[] = [];
+    function Parent() {
+      const [v, setV] = useState(4);
+      return (
+        <NumberSlider
+          label="Chunk"
+          value={v}
+          min={0.5}
+          max={1024}
+          log
+          quantize={quantize}
+          onChange={(x) => {
+            seen.push(x);
+            setV(x);
+          }}
+        />
+      );
+    }
+    render(<Parent />);
+    const slider = screen.getByRole('slider', { name: 'Chunk' }) as HTMLInputElement;
+    let value = 4;
+    for (let i = 0; i < 5; i++) {
+      fireEvent.change(slider, { target: { value: String(Number(slider.value) + 1) } });
+      const next = seen.at(-1)!;
+      expect(next).toBeGreaterThan(value);
+      expect(next).toBe(quantize(next));
+      value = next;
+    }
+    const box = screen.getByRole('textbox', { name: 'Chunk' });
+    await userEvent.clear(box);
+    await userEvent.type(box, '2.34{Enter}');
+    expect(seen.at(-1)).toBe(2.3);
+  });
+
   it('handles log scale safely even with a zero lower bound', () => {
     render(<NumberSlider label="Rate" value={10} min={0} max={100} log onChange={() => {}} />);
     const slider = screen.getByRole('slider', { name: 'Rate' });

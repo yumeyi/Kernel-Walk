@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { unusedMarks } from '@/lessons/_testMarks';
-import { CODE, loopCode } from './code';
+import conventionsEn from './conventions.en.mdx?raw';
+import conventionsZh from './conventions.zh-TW.mdx?raw';
+import { CODE, FILE, loopCode } from './code';
 import { INIT, LIMITS, SCENARIOS, countZombies, loopProcessCount, simulate } from './engine';
 import { PRESETS } from './presets';
 import { layoutTree } from './layout';
@@ -108,5 +110,49 @@ describe('Fix8: the fork loop ends before wait() and exit', () => {
       expect(c.code.split('\n')[c.marks.end![0]! - 1]).toContain('wait(NULL)');
     }
     expect(simulate('execwait').at(-1)!.narration.key).toBe('step.end');
+  });
+});
+
+describe('process-lifecycle Fix16', () => {
+  it('L-U03-05 (D4 b): programs are named as the Code tab compiles them; execwait keeps "shell"', () => {
+    const name = (sc: (typeof SCENARIOS)[number]) =>
+      simulate(sc, 2)[0]!.state.procs.find((p) => p.pid === 100)!.prog;
+    expect(name('loop')).toBe('forkloop');
+    expect(name('zombie')).toBe('zombie');
+    expect(name('orphan')).toBe('orphan');
+    expect(name('execwait')).toBe('shell');
+    // code.ts compiles each file to its own name (`-o forkloop forkloop.c`)
+    for (const sc of ['loop', 'zombie', 'orphan'] as const)
+      expect(`${name(sc)}.c`, sc).toBe(FILE[sc]);
+    expect(FILE.execwait).toBe('minishell.c');
+    for (const sc of SCENARIOS)
+      for (const st of simulate(sc, 2))
+        expect(
+          st.state.procs.some((p) => p.prog === 'a.out'),
+          sc,
+        ).toBe(false);
+  });
+  it('L-U03-06: when only init is left, the summary does not ask to look at PIDs and parents', () => {
+    const last = simulate('orphan', 2).at(-1)!;
+    expect(last.state.procs).toHaveLength(1);
+    expect(last.narration.key).toBe('step.end.none');
+    for (const sc of SCENARIOS)
+      for (let n = 0; n <= 4; n++) {
+        const l = simulate(sc, n).at(-1)!;
+        if (l.narration.key === 'step.end') expect(l.state.procs.length, sc).toBeGreaterThan(1);
+      }
+  });
+  it('L-U03-V-01: 100 is reaped by the shell that started it, as the conventions say', () => {
+    const t = simulate('orphan', 2);
+    const st = t.find((s) => s.narration.key === 'op.exitInitOrphans')!;
+    expect(st.narration.params).toMatchObject({ p: 100 });
+    expect(strings.en['op.exitInitOrphans']).toContain('the shell that started it (not drawn)');
+    expect(strings.en['op.exitInitOrphans']).not.toContain('reaped by init');
+    expect(strings['zh-TW']['op.exitInitOrphans']).toContain('由啟動它的 shell（圖中未畫出）回收');
+    expect(conventionsEn).toContain('really its parent is the shell that ran it');
+    expect(conventionsZh).toContain('實際上它的父行程是執行它的 shell');
+    // the adopted orphan 101 is reaped by init
+    const adopted = t.find((s) => s.narration.key === 'op.exitInit');
+    expect(adopted?.narration.params).toMatchObject({ p: 101 });
   });
 });

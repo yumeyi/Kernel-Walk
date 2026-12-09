@@ -1,21 +1,14 @@
+import contentEn from './content.en.mdx?raw';
+import contentZh from './content.zh-TW.mdx?raw';
 import { describe, expect, it } from 'vitest';
 import { unusedMarks } from '@/lessons/_testMarks';
 import { CODE } from './code';
-import {
-  PHASES,
-  SCENARIOS,
-  SIGNALS,
-  addPending,
-  outcome,
-  simulate,
-  type ScenarioId,
-} from './engine';
+import { PHASES, SCENARIOS, SIGNALS, addPending, simulate, type ScenarioId } from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 
 describe('signals', () => {
   it('default action: SIGINT with no handler terminates the process', () => {
-    expect(outcome('SIGINT', {}, [])).toBe('terminate');
     expect(simulate('default').at(-1)!.state.alive).toBe(false);
   });
   it('a handler lets the process survive and run the handler exactly once; SIGINT is blocked while it runs', () => {
@@ -30,11 +23,8 @@ describe('signals', () => {
     });
     expect(t.find((s) => s.narration.key === 'hand.running')!.state.doing).toBe('pause');
     expect(t.find((s) => s.state.inHandler)!.state.mask).toContain('SIGINT');
-    expect(outcome('SIGINT', { SIGINT: 'handler' }, [])).toBe('handler');
-    expect(outcome('SIGINT', { SIGINT: 'ignore' }, [])).toBe('ignored');
   });
   it('a blocked signal stays pending; standard signals are not queued; unblocking delivers it once', () => {
-    expect(outcome('SIGUSR1', { SIGUSR1: 'handler' }, ['SIGUSR1'])).toBe('pending');
     expect(addPending(addPending([], 'SIGUSR1'), 'SIGUSR1')).toEqual(['SIGUSR1']);
     const t = simulate('blocked');
     expect(t.some((s) => s.state.pending.includes('SIGUSR1'))).toBe(true);
@@ -44,18 +34,18 @@ describe('signals', () => {
     expect(t.at(-1)!.state.mask).toEqual([]);
   });
   it('SIGKILL can be neither caught, blocked nor ignored', () => {
-    expect(outcome('SIGKILL', { SIGKILL: 'handler' }, ['SIGKILL'])).toBe('terminate');
-    expect(outcome('SIGKILL', { SIGKILL: 'ignore' }, [])).toBe('terminate');
     expect(SIGNALS.find((s) => s.name === 'SIGKILL')!.catchable).toBe(false);
     expect(simulate('kill').at(-1)!.state.alive).toBe(false);
   });
   it('default actions match the table: SIGSEGV dumps core, SIGCHLD is ignored, SIGTERM terminates', () => {
-    expect(outcome('SIGSEGV', {}, [])).toBe('core');
-    expect(outcome('SIGCHLD', {}, [])).toBe('ignoreDefault');
-    expect(outcome('SIGTERM', {}, [])).toBe('terminate');
-    expect(outcome('SIGSTOP', { SIGSTOP: 'handler' }, ['SIGSTOP'])).toBe('stop');
-    expect(outcome('SIGTSTP', {}, [])).toBe('stop');
-    expect(outcome('SIGCONT', {}, [])).toBe('continue');
+    const action = (n: string) => SIGNALS.find((s) => s.name === n)!.action;
+    expect(action('SIGSEGV')).toBe('core');
+    expect(action('SIGCHLD')).toBe('ignore');
+    expect(action('SIGTERM')).toBe('terminate');
+    expect(action('SIGSTOP')).toBe('stop');
+    expect(SIGNALS.find((s) => s.name === 'SIGSTOP')!.catchable).toBe(false);
+    expect(action('SIGTSTP')).toBe('stop');
+    expect(action('SIGCONT')).toBe('continue');
     expect(SIGNALS.find((s) => s.name === 'SIGINT')!.num).toBe(2);
     expect(SIGNALS.find((s) => s.name === 'SIGKILL')!.num).toBe(9);
     expect(SIGNALS.find((s) => s.name === 'SIGSEGV')!.num).toBe(11);
@@ -106,5 +96,26 @@ describe('signals', () => {
         SCENARIOS.filter((sc) => sc !== 'default').map((sc) => simulate(sc)),
       ),
     ).toEqual([]);
+  });
+});
+
+describe('signals Fix16', () => {
+  it('L-U03-01: the terminal shows ^C at the key press, before delivery', () => {
+    for (const sc of ['default', 'handler'] as const) {
+      const t = simulate(sc);
+      const press = t.findIndex((s) => s.marks?.includes('ctrl-c'));
+      expect(t[press - 1]!.state.output, sc).not.toContain('^C');
+      for (const st of t.slice(press)) expect(st.state.output[0], sc).toBe('^C');
+    }
+    expect(simulate('handler').find((s) => s.narration.key === 'hand.run')!.state.output).toEqual([
+      '^C',
+      'got SIGINT, cleaning up',
+    ]);
+  });
+  it('M-U03-01: the tip says the two scenarios run two different programs', () => {
+    expect(contentEn).not.toContain('only difference');
+    expect(contentZh).not.toContain('唯一的差別');
+    expect(contentEn).toContain('the second (`sigdemo.c`) installs one with `sigaction()`');
+    expect(contentZh).toContain('第二個程式（`sigdemo.c`）用 `sigaction()` 安裝了處理常式');
   });
 });

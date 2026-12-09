@@ -69,8 +69,8 @@ export function Stage({ state, t }: { state: State; t: T }) {
                       className={`h-3 w-3 rounded-sm border border-border ${
                         f?.a === i && f.b === j
                           ? 'bg-accent'
-                          : (f && i < f.a) ||
-                              (done && (i < done.a || (i === done.a && done.b === j)))
+                          : // only the node read at each level passed (Fix16 L-U22-05)
+                            state.path[i] === j && (!f || i < f.a)
                             ? 'bg-accent/30'
                             : 'bg-surface-2'
                       }`}

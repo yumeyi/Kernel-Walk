@@ -1,6 +1,6 @@
 import { procFill, procInk } from '@/components/procColor';
 import { progOpText } from '@/engine/semProgram';
-import { ROUNDS, scenario, threadStatus, type ScenarioId, type State } from './engine';
+import { ROUNDS, scenario, threadStatus, varText, type ScenarioId, type State } from './engine';
 import type { StringKey } from './strings';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
@@ -27,7 +27,7 @@ export function Stage({
           {Object.entries(state.vars).map(([k, v]) => (
             <li key={k} className="flex items-baseline gap-2">
               <span className="font-mono text-sm text-muted">{k}</span>
-              <span className="font-mono text-xl font-bold">{v}</span>
+              <span className="font-mono text-xl font-bold">{varText(id, k, v)}</span>
             </li>
           ))}
         </ul>

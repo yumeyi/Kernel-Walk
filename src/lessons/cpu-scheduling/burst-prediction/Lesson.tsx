@@ -156,7 +156,7 @@ export default function BurstPredictionLesson() {
           value={nf(r.mae, 2)}
           hint={t('out.rmse', { v: nf(r.rmse, 2) })}
         />
-        <Metric label={t('out.weight')} value={nf(r.alpha, 2)} hint={halfLifeHint} />
+        <Metric label={t('out.weight')} value={nf(r.alpha, 4)} hint={halfLifeHint} />
         <Metric label={t('out.tau0Rem')} value={`${nf(tau0Weight * 100, 1)}%`} />
       </MetricGrid>
 

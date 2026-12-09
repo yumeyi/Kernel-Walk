@@ -173,11 +173,14 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       higher.length ? out : [],
     );
     push(
-      alive.length
+      // one OK is a separate sentence: `.one` would follow n (the process count), not the OKs
+      alive.length > 1
         ? 'bully.election'
-        : higher.length === 1
-          ? 'bully.noanswerOne'
-          : 'bully.noanswer',
+        : alive.length === 1
+          ? 'bully.electionOne'
+          : higher.length === 1
+            ? 'bully.noanswerOne'
+            : 'bully.noanswer',
       {
         p,
         to: higher.length ? higher.map((q) => `P${q}`) : '–',

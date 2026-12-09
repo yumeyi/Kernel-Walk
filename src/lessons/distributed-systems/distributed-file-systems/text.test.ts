@@ -4,6 +4,7 @@ import content_zh from './content.zh-TW.mdx?raw';
 import { simulate } from './engine';
 import { PRESETS } from './presets';
 import quiz from './quiz';
+import { strings } from './strings';
 
 describe('distributed-file-systems lesson text', () => {
   it('Fix5: CephFS keeps POSIX semantics; GFS and HDFS relax them', () => {
@@ -38,5 +39,13 @@ describe('distributed-file-systems lesson text', () => {
     expect(content_en).toContain('callbacks are lost; clients must revalidate their caches');
     expect(content_zh).not.toContain('必須重建 callback 狀態');
     expect(content_zh).toContain('callback 遺失；用戶端必須重新驗證快取');
+  });
+});
+
+// Fix16 L-U27-V-02: only one client's callback is ever broken; the zh sentence names it, no 它們
+describe('AFS callback break in zh', () => {
+  it('names the client instead of 它們', () => {
+    expect(strings['zh-TW']['step.afsCloseBreak']).not.toMatch(/它們/);
+    expect(strings['zh-TW']['step.afsCloseBreak']).toContain('{who} 快取的副本');
   });
 });

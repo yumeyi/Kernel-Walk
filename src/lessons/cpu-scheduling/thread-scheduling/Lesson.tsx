@@ -25,7 +25,10 @@ export default function ThreadSchedulingLesson() {
   const { t: tg, tl, locale, withColon } = useI18n();
   const t = useLessonStrings(strings);
   const [mode, setMode] = useLessonParam<ScopeMode>('mode', 'pcs', MODES);
-  const [lwpCount, setLwpCount] = useState<1 | 2>(2);
+  // the LWP count is in the URL, so a question's link opens with its own count (M-U08-01)
+  const [lwpRaw, setLwpRaw] = useLessonParam<'1' | '2'>('lwp', '2', ['1', '2']);
+  const lwpCount = Number(lwpRaw) as 1 | 2;
+  const setLwpCount = (n: 1 | 2) => setLwpRaw(n === 1 ? '1' : '2');
   const [selected, setSelected] = useSelectionParam(REGION_IDS, 'pcs-sched');
   const [extraMark, setExtraMark] = useState<string | null>(null);
 

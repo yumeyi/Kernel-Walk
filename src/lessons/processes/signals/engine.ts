@@ -79,13 +79,19 @@ const base = (scenario: ScenarioId): State => ({
 const SCRIPTS: Record<ScenarioId, Scripted[]> = {
   default: [
     { key: 'def.running', mark: 'loop', phase: 'running', patch: {} },
-    { key: 'def.press', mark: 'ctrl-c', phase: 'generate', patch: { pending: ['SIGINT'] } },
+    // the tty driver echoes ^C as soon as the key arrives, before the signal is delivered
+    {
+      key: 'def.press',
+      mark: 'ctrl-c',
+      phase: 'generate',
+      patch: { pending: ['SIGINT'], output: ['^C'] },
+    },
     { key: 'def.deliver', mark: 'deliver', phase: 'deliver', patch: { pending: [] } },
     {
       key: 'def.terminate',
       mark: 'terminate',
       phase: 'done',
-      patch: { alive: false, doing: 'ended', output: ['^C'] },
+      patch: { alive: false, doing: 'ended' },
     },
   ],
   handler: [
@@ -102,7 +108,12 @@ const SCRIPTS: Record<ScenarioId, Scripted[]> = {
       phase: 'running',
       patch: { dispo: { SIGINT: 'handler', SIGUSR1: 'handler' }, doing: 'pause' },
     },
-    { key: 'hand.press', mark: 'ctrl-c', phase: 'generate', patch: { pending: ['SIGINT'] } },
+    {
+      key: 'hand.press',
+      mark: 'ctrl-c',
+      phase: 'generate',
+      patch: { pending: ['SIGINT'], output: ['^C'] },
+    },
     {
       key: 'hand.deliver',
       mark: 'deliver',
@@ -113,8 +124,8 @@ const SCRIPTS: Record<ScenarioId, Scripted[]> = {
       key: 'hand.run',
       mark: 'handler',
       phase: 'deliver',
-      // the terminal echoes ^C, then the handler writes its message
-      patch: (s) => ({ handled: s.handled + 1, output: ['^C', 'got SIGINT, cleaning up'] }),
+      // below the ^C the terminal echoed at the key press, the handler writes its message
+      patch: (s) => ({ handled: s.handled + 1, output: [...s.output, 'got SIGINT, cleaning up'] }),
     },
     {
       key: 'hand.return',
@@ -204,19 +215,4 @@ export function simulate(scenario: ScenarioId): Trace<State, StringKey> {
 /** Standard (non-real-time) signals are not queued: several identical pending signals collapse into one. */
 export function addPending(pending: Sig[], sig: Sig): Sig[] {
   return pending.includes(sig) ? pending : [...pending, sig];
-}
-
-/** What happens when `sig` is delivered, given the process’s disposition table and mask. */
-export function outcome(
-  sig: Sig,
-  dispo: Partial<Record<Sig, Disposition>>,
-  mask: Sig[],
-):
-  'pending' | 'handler' | 'ignored' | 'terminate' | 'core' | 'stop' | 'continue' | 'ignoreDefault' {
-  const info = SIGNALS.find((x) => x.name === sig)!;
-  if (info.catchable && mask.includes(sig)) return 'pending'; // SIGKILL and SIGSTOP can never be blocked
-  const d = dispo[sig] ?? 'default';
-  if (info.catchable && d === 'handler') return 'handler';
-  if (info.catchable && d === 'ignore') return 'ignored';
-  return info.action === 'ignore' ? 'ignoreDefault' : info.action;
 }

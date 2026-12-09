@@ -64,4 +64,11 @@ describe('access-methods lesson text', () => {
     expect(idxCode.code).toContain('* (off_t)BLOCK) > 0 ? 0 : -1;');
     expect(idxCode.code).not.toContain('* (off_t)BLOCK) == BLOCK ? 0 : -1;');
   });
+
+  it('Fix16 L-U20-03: the tip slides k on the Inputs tab, where the slider is', () => {
+    expect(content_en).toContain('On the **Inputs** tab, slide *k*');
+    expect(content_en).not.toContain('open the **Cost comparison** tab and slide');
+    expect(content_zh).toContain('在「輸入」頁籤把 *k* 從 1 拉到最後一筆');
+    expect(content_zh).not.toContain('開啟「成本比較」頁籤，把 *k*');
+  });
 });

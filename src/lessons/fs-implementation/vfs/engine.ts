@@ -51,7 +51,7 @@ export function simulate(scenario: ScenarioId): Trace<State, StringKey> {
   };
   push('step.init', ['init'], {});
   push('step.syscall', ['sysread'], { phase: 'syscall', fn: 'read', layer: 'app' });
-  push('step.fdget', ['fdget'], { phase: 'vfs', object: 'file', fn: 'ksys_read', layer: 'vfs' });
+  push('step.fdget', ['fdget'], { phase: 'vfs', object: 'file', fn: 'sys_read', layer: 'vfs' });
   // vfs_read() checks the file object (f_mode, buffer, range); permissions were checked at open()
   push('step.checks', ['vfsread'], { object: 'file', fn: 'vfs_read' });
   // the other VFS objects, introduced in passing: read() itself does not use them

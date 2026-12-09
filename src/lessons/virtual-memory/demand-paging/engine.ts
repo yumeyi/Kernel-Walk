@@ -227,14 +227,15 @@ export function simulateConfig(cfg: Config): Trace<DemandState, StringKey> {
         { phase: 'read', pcb: 'blocked', diskReads: s.diskReads + 1 },
         'step.readStart',
         { p, f: target, block: diskBlock(p) },
-        ['read'],
+        // the read starts here; the interrupt that ends it is the next step (Fix16 L-U16-02)
+        ['read-start'],
       );
       clock += 1;
       push(
         { pcb: 'ready', frames: setFrame(target, { page: p, dirty: false, loadedAt: clock }) },
         'step.readDone',
         { p, f: target },
-        ['read'],
+        ['read-done'],
       );
       push(
         { phase: 'update', pages: setPage(p, { valid: true, frame: target }) },

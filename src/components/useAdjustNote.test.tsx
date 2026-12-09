@@ -41,6 +41,20 @@ describe('useAdjustNote', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  // Fix16 L-U16-05: the Apply button's mousedown blurs the field first, which applies (and
+  // normalizes) the text; the click then applies that normalized text again and hid the note.
+  it('keeps the note when the normalized text is applied again', () => {
+    mount('1, 1048575');
+    act(() => api.check(false, '1 2000000', '1 1048575'));
+    act(() => api.check(false, '1, 1048575', '1, 1048575'));
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    act(() => api.check(true, '5', '5'));
+    act(() => api.check(false, '5', '5'));
+    // a different value is a new edit
+    act(() => api.check(false, '7', '7'));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('reports dropped items', () => {
     mount('5');
     act(() => api.check(true, '5', '5'));

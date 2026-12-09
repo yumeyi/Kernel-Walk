@@ -1,3 +1,4 @@
+import { copyCacheMisses } from '../counting';
 import { KERNEL_FRAMES, vm } from './memory';
 import { EDITOR, NOBODY, fds } from './pcb';
 import { viaBus } from '../components';
@@ -389,7 +390,7 @@ export const readFile: Scenario<ReadFileVariant> = {
       ns: 500,
       procs: { p1: { fds: fds('/dev/pts/0', '3 → notes.txt (pos 4096)') } },
       // 4 KiB in 64-byte lines: 64 misses reading the page-cache page and 64 allocating buf's lines
-      counts: { copyBytes: 4_096, cacheMiss: 128 },
+      counts: { copyBytes: 4_096, cacheMiss: copyCacheMisses(4_096) },
       lessons: ['storage-hierarchy', 'fs-open-read-path'],
       message: {
         path: ['ram.pc', 'bus', 'cpu0', 'bus', 'ram.buf'],

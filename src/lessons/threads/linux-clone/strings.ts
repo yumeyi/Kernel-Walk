@@ -31,6 +31,7 @@ export const strings = defineStrings({
     'diagram.copyBadge': 'COPY',
     'diagram.cowBadge': 'COW',
     'diagram.einvalBadge': 'EINVAL',
+    'diagram.notCreated': 'not created · EINVAL',
     'diagram.tgidShared': 'Same TGID {tgid} (process)',
     'diagram.tgidNew': 'New TGID {tgid}',
     'detail.hint':
@@ -108,6 +109,7 @@ export const strings = defineStrings({
     'diagram.copyBadge': '複製',
     'diagram.cowBadge': '寫入時複製',
     'diagram.einvalBadge': 'EINVAL',
+    'diagram.notCreated': '未建立 · EINVAL',
     'diagram.tgidShared': '相同 TGID {tgid}（同行程）',
     'diagram.tgidNew': '新 TGID {tgid}',
     'detail.hint': '點選圖中的核心結構（或按 Tab 再按 Enter）查看說明，或觀察下方實際執行行為。',

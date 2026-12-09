@@ -1,7 +1,14 @@
 import { procFill, procInk } from '@/components/procColor';
 import { progOpText } from '@/engine/semProgram';
 import { useI18n } from '@/i18n/I18nProvider';
-import { READERS, scenario, threadStatus, type ScenarioId, type State } from './engine';
+import {
+  countsOvertakes,
+  READERS,
+  scenario,
+  threadStatus,
+  type ScenarioId,
+  type State,
+} from './engine';
 import type { StringKey } from './strings';
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
@@ -75,8 +82,7 @@ export function Stage({
           {t('banner.deadlock')}
         </p>
       )}
-      {/* the unsafe version has no gate, so its writer never waits and nothing can overtake it */}
-      {id !== 'unsafe' && (
+      {countsOvertakes(id) && (
         <p className="m-0 text-xs text-muted">
           {t('stat.overtakes', { n: state.counters.overtakes ?? 0 })}
         </p>

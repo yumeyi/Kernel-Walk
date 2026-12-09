@@ -114,6 +114,27 @@ export function simulate(actions: readonly Action[], id: ScenarioId): Trace<Stat
   );
 }
 
+/**
+ * Lines (0-based op indices) that `thread` has executed in its current round, up to step `index` of
+ * `trace`: when its pc moves, the old pc ran; a new round starts over. A jump over lines leaves them
+ * out, so the card strikes through only what ran (M-U11-05). Kept out of `MonState` on purpose: a
+ * path history there would multiply the states `exploreMonitor` counts.
+ */
+export function ranThisRound(
+  trace: readonly { state: State }[],
+  index: number,
+  thread: number,
+): Set<number> {
+  const ran = new Set<number>();
+  for (let j = 1; j <= Math.min(index, trace.length - 1); j++) {
+    const prev = trace[j - 1]!.state.threads[thread]!;
+    const cur = trace[j]!.state.threads[thread]!;
+    if (cur.iter !== prev.iter) ran.clear();
+    else if (cur.pc !== prev.pc) ran.add(prev.pc);
+  }
+  return ran;
+}
+
 const EXPLORE = new Map<ScenarioId, MonExploration>();
 export function explore(id: ScenarioId): MonExploration {
   let c = EXPLORE.get(id);

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS, METHODS, allocate, minFramesFor, normalize, type AllocInput } from './engine';
+import {
+  LIMITS,
+  METHODS,
+  allocate,
+  minFramesFor,
+  normalize,
+  rowNote,
+  type AllocInput,
+} from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 
@@ -196,5 +204,20 @@ describe('minFramesFor', () => {
     expect(r.rows.slice(1).every((row) => row.donated === 0)).toBe(true);
     const note = strings.en['formula.note'];
     expect(note.indexOf('capped')).toBeLessThan(note.indexOf('lifted'));
+  });
+
+  it('Fix16 L-U15-03: a process smaller than the minimum is raised to its pages, not to the minimum', () => {
+    const input: AllocInput = {
+      frames: 100,
+      method: 'proportional',
+      minFrames: 10,
+      procs: [
+        { pages: 3, priority: 1 },
+        { pages: 500, priority: 1 },
+      ],
+    };
+    const r = allocate(input);
+    expect(r.rows[0]!.frames).toBe(3);
+    expect(rowNote(r, 0, 10)).toEqual({ key: 'note.raisedPages', params: { n: 3, min: 10 } });
   });
 });

@@ -40,7 +40,7 @@ export const strings = defineStrings({
     'verdict.explain.single':
       'Every resource on a cycle has one instance, and with single instances a cycle is both necessary and sufficient for deadlock.',
     'verdict.explain.multi':
-      'Every cycle passes through a resource with several instances, and then a cycle is necessary but not sufficient: it depends on whether processes outside the cycle can release instances.',
+      'Every cycle passes through a resource with several instances, and then a cycle is necessary but not sufficient: it depends on whether an instance on the cycle is free, or is held by a process that can finish and release it.',
     'cycles.title': 'Cycles found',
     'cycles.none': 'none',
     'in.counts': 'Instances per resource type',
@@ -57,6 +57,7 @@ export const strings = defineStrings({
     'panel.model': 'Graph',
     'order.title': 'Order in which processes finished',
     'order.none': 'nobody yet',
+    'order.noneFinal': 'nobody',
   },
   'zh-TW': {
     'start.noCycle':
@@ -94,7 +95,7 @@ export const strings = defineStrings({
     'verdict.explain.single':
       '環上的每種資源都只有一個實例；只有單一實例時，環對死結而言既是必要條件，也是充分條件。',
     'verdict.explain.multi':
-      '每個環都經過有多個實例的資源，這時環是必要但不充分的條件：取決於環外的行程能不能釋放實例。',
+      '每個環都經過有多個實例的資源，這時環是必要但不充分的條件：要看環上的資源是否還有空閒實例，或持有實例的行程能否完成並釋放。',
     'cycles.title': '找到的環',
     'cycles.none': '無',
     'in.counts': '各資源的實例數',
@@ -106,10 +107,11 @@ export const strings = defineStrings({
     'in.wants': '請求 {r}',
     'in.holdCell': '{p} 持有 {r}',
     'in.wantCell': '{p} 請求 {r}',
-    'in.hint': '超過實例數的配置會被捨棄；要求數不能超過該行程還能取得的實例數。',
+    'in.hint': '超過實例數的配置會被捨棄；請求數不能超過該行程還能取得的實例數。',
     'panel.model': '圖',
     'order.title': '行程完成的順序',
     'order.none': '尚無',
+    'order.noneFinal': '沒有任何行程',
   },
 });
 

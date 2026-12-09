@@ -351,3 +351,49 @@ describe('errors-mode metrics count up step by step (S-io-systems-10)', () => {
     expect(retry.state.ecSoFar).toMatchObject({ attempts: 2, retries: 1 });
   });
 });
+
+// Fix16 M-U19-01: the slots follow the events narrated so far, not the clock. At an instant shared
+// by several events, the proc step showed COPY B1 before "device finishes B1", then READY again.
+describe('buffer slots never run ahead of the narration', () => {
+  it('no READY/COPY before the read step, no FILLING before the previous read, no COPY → READY', () => {
+    const bad: string[] = [];
+    for (const blocks of [2, 3, 5])
+      for (let deviceTime = 1; deviceTime <= 8; deviceTime++)
+        for (let copyTime = 1; copyTime <= 4; copyTime++)
+          for (let processTime = 1; processTime <= 8; processTime++)
+            for (const mode of ['single', 'double'] as const) {
+              const input = { ...DEFAULT_INPUT, blocks, deviceTime, copyTime, processTime };
+              const read = new Set<number>();
+              const prev: Record<string, string> = {};
+              for (const s of simulate(input, mode)) {
+                if (s.narration.key === 'step.buf.read') read.add(Number(s.narration.params?.b));
+                for (const [name, slot] of [
+                  ['A', s.state.bufA],
+                  ['B', s.state.bufB],
+                ] as const) {
+                  const b = slot.block;
+                  const id = `${mode} ${blocks}/${deviceTime}/${copyTime}/${processTime} ${name}`;
+                  if (b === null) continue;
+                  if ((slot.kind === 'ready' || slot.kind === 'copying') && !read.has(b))
+                    bad.push(`${id}: ${slot.kind} B${b} before its read`);
+                  if (slot.kind === 'filling' && b > 0 && !read.has(b - 1))
+                    bad.push(`${id}: filling B${b} before B${b - 1} is read`);
+                  if (slot.kind === 'ready' && prev[name] === `copying ${b}`)
+                    bad.push(`${id}: B${b} copying → ready`);
+                  prev[name] = `${slot.kind} ${b}`;
+                }
+              }
+            }
+    expect(bad.slice(0, 5)).toEqual([]);
+  });
+
+  it('double-wins: the proc step before B1 is read shows B1 still filling', () => {
+    const preset = PRESETS.find((p) => p.id === 'double-wins')!;
+    const trace = simulate(preset.input, 'double');
+    const i = trace.findIndex(
+      (s) => s.narration.key === 'step.buf.read' && s.narration.params?.b === 1,
+    );
+    expect(trace[i - 1]!.state.bufB).toEqual({ kind: 'filling', block: 1 });
+    expect(trace[i]!.state.bufB).toEqual({ kind: 'ready', block: 1 });
+  });
+});

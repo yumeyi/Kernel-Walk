@@ -150,7 +150,7 @@ export const vmVsContainer: Scenario<VmVariant> = {
       frames: ctr
         ? [
             KERNEL_FRAMES,
-            { pfn: '0x1c200', use: 'frame.pt', params: { p: 'nginx (ctr)' }, tone: 'accent' },
+            { pfn: '0x1c200', use: 'frame.pt', params: { p: 'nginx (container)' }, tone: 'accent' },
           ]
         : [
             KERNEL_FRAMES,

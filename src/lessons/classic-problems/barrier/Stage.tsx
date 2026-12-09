@@ -24,12 +24,15 @@ const chips = (names: readonly string[], ids: readonly number[]) =>
 export function Stage({
   id,
   state,
+  ran,
   t,
   onStep,
   full,
 }: {
   id: ScenarioId;
   state: State;
+  /** Per thread, the lines it has executed this round (`ranThisRound`). */
+  ran: readonly ReadonlySet<number>[];
   t: T;
   onStep: (thread: number) => void;
   full: boolean;
@@ -112,7 +115,11 @@ export function Stage({
               </p>
               <p className="m-0 text-xs text-muted">
                 {t('thread.round', { n: Math.min(me.iter + 1, ROUNDS), max: ROUNDS })}
-                {me.locals.my !== undefined && <> · {t('thread.my', { n: me.locals.my })}</>}
+                {/* `int my = gen;` lives in the loop body: no value until it runs this round */}
+                {me.locals.my !== undefined &&
+                  ops.some((op, i) => op.kind === 'copy' && ran[th]!.has(i)) && (
+                    <> · {t('thread.my', { n: me.locals.my })}</>
+                  )}
               </p>
               <ol className="m-0 flex list-none flex-col gap-1 p-0 font-mono text-[10.5px] leading-4">
                 {ops.map((op, i) => {
@@ -126,7 +133,7 @@ export function Stage({
                           ? status === 'blocked'
                             ? 'border-warn bg-warn/10 font-semibold'
                             : 'border-accent bg-accent/10 font-semibold'
-                          : i < me.pc
+                          : ran[th]!.has(i)
                             ? 'border-transparent text-muted line-through'
                             : 'border-border'
                       }`}

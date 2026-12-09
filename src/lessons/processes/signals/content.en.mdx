@@ -19,7 +19,7 @@ The kernel records each signal in the target’s **PCB** (process control block)
 `SIGKILL` and `SIGSTOP` are special: they **cannot be caught, blocked or ignored**, so an administrator can stop almost any process (`init`, process ID 1, is protected, and a process in uninterruptible sleep may act on it only when it wakes, unless the kernel put it in a killable sleep).
 
 <Note kind="tip" title="Try this">
-Run **Default action** and **Custom handler** back to back: the only difference is one `sigaction()` call. Then try **Blocked and pending** and count how many times the handler runs.
+Run **Default action** and **Custom handler** back to back: the first program installs no handler, so Ctrl-C ends it at once; the second (`sigdemo.c`) installs one with `sigaction()` and decides for itself what to do. Then try **Blocked and pending** and count how many times the handler runs.
 </Note>
 
 ## Masks and pending signals

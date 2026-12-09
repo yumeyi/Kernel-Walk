@@ -60,9 +60,9 @@ const quiz: QuizQuestion[] = [
     ],
     answer: 2,
     explanation: {
-      en: 'The ISR propagates `-EIO` in the request descriptor and wakes P1; `sys_read()` checks `req.err != 0`, skips `page_cache_insert()` and `copy_to_user()`, and returns `-1` (`errno = EIO`).',
+      en: 'The ISR propagates `-EIO` in the request descriptor and wakes P1; `sys_read()` checks `req.err != 0`, skips `page_cache_insert()` and `copy_to_user()`, and returns `-EIO`, which the user sees as `-1` (`errno = EIO`).',
       'zh-TW':
-        'ISR 在請求描述子標記 `-EIO` 並喚醒 P1；`sys_read()` 檢查 `req.err != 0` 後跳過快取登錄與使用者複製，直接往上回傳 `-1`（`errno = EIO`）。',
+        'ISR 在請求描述子標記 `-EIO` 並喚醒 P1；`sys_read()` 檢查 `req.err != 0` 後跳過快取登錄與使用者複製，直接往上回傳 `-EIO`；使用者看到的是 `-1`（`errno = EIO`）。',
     },
   },
   {

@@ -14,6 +14,7 @@ import { Stage } from './Stage';
 import { strings, type StringKey } from './strings';
 
 const PRESET_IDS = PRESETS.map((p) => p.id);
+const sameInput = (a: DetInput, b: DetInput) => JSON.stringify(a) === JSON.stringify(b);
 
 export default function DeadlockDetectionLesson() {
   const { t: tg, tl } = useI18n();
@@ -22,7 +23,18 @@ export default function DeadlockDetectionLesson() {
   const initial = PRESETS.find((p) => p.id === urlPreset) ?? PRESETS[0]!;
   const [presetId, setPresetId] = useState(urlPreset);
   const [input, setInput] = useState<DetInput>(() => structuredClone(initial.input));
-  const [recovery, setRecovery] = useState<Recovery>(initial.recovery);
+  // The recovery is a setting the presets also pick (M-U12-01). A hand-picked one is written as
+  // ?recovery= next to ?preset= (whose data stays on screen); typed inputs are not in the URL.
+  const [urlRecovery, setUrlRecovery] = useLessonParam<'' | Recovery>('recovery', '', [
+    '',
+    ...RECOVERY,
+  ]);
+  const [recovery, setRecovery] = useState<Recovery>(urlRecovery || initial.recovery);
+  const dataOf = PRESETS.find((p) => p.id === presetId);
+  // The preset whose data and recovery are on screen (several share the same data).
+  const litPreset = dataOf
+    ? PRESETS.find((p) => sameInput(p.input, dataOf.input) && p.recovery === recovery)
+    : undefined;
   const norm = useMemo(() => normalize(input), [input]);
   const trace = useMemo(() => simulate(norm, recovery), [norm, recovery]);
   const player = usePlayer(trace.length, trace);
@@ -52,6 +64,19 @@ export default function DeadlockDetectionLesson() {
   const edited = () => {
     setPresetId('');
     setUrlPreset(null);
+    setUrlRecovery(null);
+  };
+  const chooseRecovery = (r: Recovery) => {
+    setRecovery(r);
+    const same = dataOf
+      ? PRESETS.find((p) => sameInput(p.input, dataOf.input) && p.recovery === r)
+      : undefined;
+    if (same) {
+      // the same data with this recovery is a preset: show it as that preset
+      setPresetId(same.id);
+      setUrlPreset(same.id);
+      setUrlRecovery(null);
+    } else setUrlRecovery(r);
   };
 
   return (
@@ -61,10 +86,7 @@ export default function DeadlockDetectionLesson() {
           <ScenarioTabs
             label={t('rec.label')}
             value={recovery}
-            onChange={(r) => {
-              edited();
-              setRecovery(r as Recovery);
-            }}
+            onChange={(r) => chooseRecovery(r as Recovery)}
             scenarios={RECOVERY.map((r) => ({ id: r, label: t(`mode.${r}` as StringKey) }))}
           />
           <Stage state={step.state} t={t} />
@@ -85,7 +107,7 @@ export default function DeadlockDetectionLesson() {
             <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
                 {PRESETS.map((p) => {
-                  const on = presetId === p.id;
+                  const on = litPreset?.id === p.id;
                   return (
                     <button
                       key={p.id}
@@ -95,6 +117,7 @@ export default function DeadlockDetectionLesson() {
                       onClick={() => {
                         setPresetId(p.id);
                         setUrlPreset(p.id);
+                        setUrlRecovery(null);
                         setInput(structuredClone(p.input));
                         setRecovery(p.recovery);
                       }}

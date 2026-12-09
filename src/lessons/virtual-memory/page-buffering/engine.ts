@@ -301,7 +301,7 @@ export function simulate(raw: BufferInput): Trace<BufferState, StringKey> {
             ['alloc-victim'],
           );
           f = v;
-        } else {
+        } else if (!extra) {
           const old = s.frames[f]!;
           push(
             {
@@ -315,6 +315,13 @@ export function simulate(raw: BufferInput): Trace<BufferState, StringKey> {
             ['alloc-free'],
           );
         }
+        // Read-ahead takes its frame within its own step (Fix16 M-U15-02): no separate allocation
+        // step that would light the fault handler's take_free_frame(). A free-list frame it takes
+        // loses the page it still held; if that page was itself read ahead and never used, it
+        // was a wasted prefetch.
+        const before = s.frames[f]!;
+        const takenFromFree = extra && before.state === 'free';
+        const wastedOld = takenFromFree && before.untouchedPrefetch ? 1 : 0;
         protect.add(page);
         const cost = extra ? COST.extra : COST.read;
         push(
@@ -330,9 +337,16 @@ export function simulate(raw: BufferInput): Trace<BufferState, StringKey> {
             }),
             reads: s.reads + 1,
             wait: s.wait + cost,
+            prefetchWasted: s.prefetchWasted + wastedOld,
           },
-          extra ? 'step.prefetch' : 'step.read',
-          { p: page, f },
+          !extra
+            ? 'step.read'
+            : !takenFromFree
+              ? 'step.prefetch'
+              : wastedOld
+                ? 'step.prefetchOldWasted'
+                : 'step.prefetchOld',
+          { p: page, f, v: takenFromFree ? (before as { page: number }).page : -1 },
           [extra ? 'prefetch' : 'read'],
         );
         return f;
@@ -346,7 +360,11 @@ export function simulate(raw: BufferInput): Trace<BufferState, StringKey> {
           const q = p + j;
           if (find(q, 'resident') >= 0) continue;
           if (find(q, 'free') >= 0) continue;
-          if (place(q, true, t - 0.5 - 0.01 * j, false) < 0) break;
+          if (place(q, true, t - 0.5 - 0.01 * j, false) < 0) {
+            // say why read-ahead stops short of its depth (Fix16 S-U15-V-01)
+            push({ kind: 'prefetch', frame: null }, 'step.prefetchStop', { q }, ['prefetch']);
+            break;
+          }
         }
       }
     }

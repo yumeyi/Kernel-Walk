@@ -25,7 +25,9 @@ export const strings = defineStrings({
     'n.extendInPlace.one':
       'File {name} grows by 1 block right behind its last block: nothing moves.',
     'n.extendMove':
-      'The blocks behind {name} are taken, so the whole file (length {copied}) is copied to a new run at block {start} and grown by {n}.',
+      'There are not {n} free blocks right behind {name}, so the whole file (length {copied}) is copied to a new run at block {start} and grown by {n}.',
+    'n.extendMove.one':
+      'There is no free block right behind {name}, so the whole file (length {copied}) is copied to a new run at block {start} and grown by 1.',
     'n.extend':
       'File {name} grows by {n} blocks taken from free space; pieces on disk now: {fragments}.',
     'n.extend.one':
@@ -119,7 +121,7 @@ export const strings = defineStrings({
     'n.delete': '檔案 {name} 被刪除：它的 {size} 個區塊變成空閒。',
     'n.extendInPlace': '檔案 {name} 在最後一個區塊的正後方擴充 {n} 個區塊：不必搬動任何資料。',
     'n.extendMove':
-      '{name} 後面的區塊已被占用，所以整個檔案（{copied} 個區塊）被複製到從區塊 {start} 開始的新區域，再擴充 {n} 個。',
+      '{name} 正後方沒有 {n} 個空閒區塊，所以整個檔案（{copied} 個區塊）被複製到從區塊 {start} 開始的新區域，再擴充 {n} 個。',
     'n.extend': '檔案 {name} 從空閒空間取得 {n} 個區塊擴充；現在由 {fragments} 段組成。',
     'n.failFull': '檔案 {name} 需要 {size} 個區塊，但只剩 {free} 個空閒，狀態沒有改變。',
     'n.failFullIndexed':

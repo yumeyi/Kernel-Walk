@@ -207,8 +207,7 @@ export function simulate(raw: Input): Trace<State, StringKey> {
     const prev = states[k - 1]!;
     const finishedNow = s.finish.findIndex((f, j) => f === s.t && prev.finish[j] === null);
     let key: StringKey;
-    if (k === states.length - 1) key = s.truncated ? 'tick.truncated' : 'tick.end';
-    else if (
+    if (
       finishedNow >= 0 &&
       prev.running !== null &&
       s.running !== null &&
@@ -242,25 +241,21 @@ export function simulate(raw: Input): Trace<State, StringKey> {
         : 'tick.requeue';
     else key = 'tick.run';
     const markKind =
-      key === 'tick.end' || key === 'tick.truncated'
-        ? 'end'
-        : key === 'tick.finish' || key === 'tick.requeueFinish'
-          ? 'finish'
-          : key === 'tick.finishSwitch' ||
-              key === 'tick.switch' ||
-              key === 'tick.switchQuantum' ||
-              key === 'tick.switchDone' ||
-              key === 'tick.requeue' ||
-              key === 'tick.requeueAhead'
-            ? 'switch'
-            : key === 'tick.idle' || key === 'tick.idleBatch'
-              ? 'idle'
-              : 'run';
-    const isEnd = key === 'tick.end' || key === 'tick.truncated';
+      key === 'tick.finish' || key === 'tick.requeueFinish'
+        ? 'finish'
+        : key === 'tick.finishSwitch' ||
+            key === 'tick.switch' ||
+            key === 'tick.switchQuantum' ||
+            key === 'tick.switchDone' ||
+            key === 'tick.requeue' ||
+            key === 'tick.requeueAhead'
+          ? 'switch'
+          : key === 'tick.idle' || key === 'tick.idleBatch'
+            ? 'idle'
+            : 'run';
     // why the previous job left the CPU at the start of this tick (the slice ran out, or it started I/O)
-    const sliceRanOut = !isEnd && prev.running !== null && prev.preempted === prev.running;
+    const sliceRanOut = prev.running !== null && prev.preempted === prev.running;
     const startedIo =
-      !isEnd &&
       prev.running !== null &&
       s.running !== prev.running &&
       prev.preempted !== prev.running &&
@@ -294,5 +289,17 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       ],
     });
   });
+  // The last tick is narrated like any other (Fix16 L-U01-01: a switch or a completion in it was
+  // swallowed by the summary); the summary is a separate step on the same state.
+  const last = states.at(-1)!;
+  if (states.length > 1)
+    steps.push({
+      state: last,
+      narration: {
+        key: last.truncated ? 'tick.truncated' : 'tick.end',
+        params: { t: last.t, util: Math.round((last.busy * 100) / last.t) },
+      },
+      marks: [`${input.mode}-end`],
+    });
   return steps;
 }

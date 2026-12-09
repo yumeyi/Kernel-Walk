@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderLesson } from '@/lessons/_testRender';
 import LinuxClone from './Lesson';
@@ -48,6 +48,26 @@ describe('linux-clone custom flags in the URL (S-threads-01)', () => {
     });
     expect(again.router.state.location.search).not.toContain('flags=');
     expect(again.router.state.location.search).toContain('preset=');
+  });
+
+  it('Fix16 L-U05-08: ?flags= that contradicts ?preset= leaves only what is shown in the URL', async () => {
+    const a = renderLesson(LinuxClone, { search: '?preset=pthread&flags=none' });
+    await waitFor(() => expect(a.router.state.location.search).not.toContain('flags='));
+    expect(a.router.state.location.search).not.toContain('pthread');
+    cleanup();
+    const b = renderLesson(LinuxClone, { search: '?preset=pthread&flags=fs' });
+    await waitFor(() => expect(b.router.state.location.search).toBe('?flags=fs'));
+  });
+
+  it('Fix16 L-U05-08: a rejected combination creates no child task, header and label alike', () => {
+    for (const search of ['?preset=invalid-thread', '?flags=sighand']) {
+      const { container } = renderLesson(LinuxClone, { search });
+      const tgid = container.querySelector('[data-hotspot="tgid"]')!;
+      expect(tgid.textContent, search).toContain('not created · EINVAL');
+      expect(tgid.textContent, search).not.toContain('TID 101');
+      expect(tgid.getAttribute('aria-label'), search).toContain('not created · EINVAL');
+      cleanup();
+    }
   });
 
   it('an unknown ?flags= value is dropped', () => {

@@ -233,6 +233,24 @@ export function simulate(mode: Mode, seedRaw: number): Trace<LiveState, StringKe
   return steps;
 }
 
+/**
+ * Why a run stopped at the tick limit (L-U12-06): still colliding, or already clear — one thread has
+ * finished, or one holds both locks — so nothing blocks the rest and it would finish soon.
+ */
+export type Truncation =
+  | { kind: 'colliding' }
+  | { kind: 'oneDone'; done: string; left: string }
+  | { kind: 'holdsBoth'; who: string };
+
+export function truncation(state: LiveState): Truncation {
+  const name = (i: number) => `T${i + 1}`;
+  const doneIdx = state.finished.findIndex((f) => f !== null);
+  if (doneIdx >= 0) return { kind: 'oneDone', done: name(doneIdx), left: name(1 - doneIdx) };
+  const holder = state.threads.findIndex((th) => th.heldFirst && th.heldSecond);
+  if (holder >= 0) return { kind: 'holdsBoth', who: name(holder) };
+  return { kind: 'colliding' };
+}
+
 export interface LiveMetrics {
   failures: number;
   finished: readonly [number | null, number | null];

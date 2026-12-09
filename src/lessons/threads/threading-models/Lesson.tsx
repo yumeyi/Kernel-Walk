@@ -12,6 +12,7 @@ import { Workbench } from '@/components/Workbench';
 import { code } from './code';
 import {
   compareModels,
+  extraNarration,
   formatBursts,
   LIMITS,
   metrics,
@@ -162,7 +163,7 @@ export default function ThreadingModelsLesson() {
           <p className="m-0 text-sm text-muted">{t(`model.${input.model}.desc` as StringKey)}</p>
           <ModelStage state={step.state} bursts={burstCounts} t={t} />
           <MetricGrid>
-            <Metric label={t('m.time')} value={`${m.time} ${t('m.unit')}`} />
+            <Metric label={t('m.time')} value={t('m.ticks', { n: m.time })} />
             <Metric label={t('m.util')} value={`${m.utilPct}%`} />
             <Metric label={t('m.stall')} value={m.stall} hint={t('m.stallHint')} />
             <Metric label={t('m.peak')} value={m.peak} />
@@ -171,12 +172,10 @@ export default function ThreadingModelsLesson() {
         </div>
       }
       controls={<Player player={player} />}
-      narration={
-        t(step.narration.key, step.narration.params) +
-        (step.narration.params?.alsoDone
-          ? `${locale === 'zh-TW' ? '' : ' '}${t(Number(step.narration.params.alsoDoneN) > 1 ? 'tick.alsoDoneMany' : 'tick.alsoDone', { ids: step.narration.params.alsoDone })}`
-          : '')
-      }
+      narration={[
+        t(step.narration.key, step.narration.params),
+        ...extraNarration(step.narration.params).map((x) => t(x.key, x.params)),
+      ].join(locale === 'zh-TW' ? '' : ' ')}
       panels={[
         {
           id: 'code',

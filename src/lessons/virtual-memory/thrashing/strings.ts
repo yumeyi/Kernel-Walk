@@ -22,6 +22,8 @@ export const strings = defineStrings({
       'Page {page}: hit. The fault rate over the last window is {rate}% > {upper}%: the process gets one more frame ({frames} now).',
     'pff.growFault':
       'Page {page}: page fault. The fault rate over the last window is {rate}% > {upper}%, so the process first gets one more frame ({frames} now) and page {page} is loaded into it: no page is replaced.',
+    'pff.growFaultSpare':
+      'Page {page}: page fault. The fault rate over the last window is {rate}% > {upper}%, so the process gets one more frame ({frames} now). It still had free frames, so page {page} goes into one of them: these are start-up faults, not a shortage.',
     'pff.shrinkHit':
       'Page {page}: hit. The fault rate over the last window is {rate}% < {lower}% and page {released} was not used in it: page {released} leaves memory and its frame is taken back ({frames} now).',
     'pff.shrinkHitFree':
@@ -48,9 +50,9 @@ export const strings = defineStrings({
     'curve.model':
       'An illustrative model, not a measurement: utilization = 1 − b^n while the working sets fit; once they do not, the blocked fraction b rises toward 1.',
     'curve.peakInfo':
-      'Utilization peaks at n = {n} ({u}%). Adding more processes beyond n = {fit} (where n × working set exceeds memory) lowers it.',
+      'Utilization peaks at n = {n} ({u}%). Beyond n = {fit} (where n × working set exceeds memory) it no longer rises and eventually falls.',
     'curve.peakInfoNone':
-      'Even one process’s working set is larger than memory, so every n thrashes; the highest utilization, {u}% at n = {n}, is still low.',
+      'Even one process’s working set is larger than memory, so every n is short of frames. Utilization is highest at n = {n} ({u}%) and only falls as processes are added.',
     'curve.peakInfoPast':
       'Utilization peaks at n = {n} ({u}%), just past n = {fit}, the last count whose working sets all fit: in this model a small shortage still costs less than an extra process gains. Beyond the peak it falls.',
     'curve.peakInfoAllFit':
@@ -111,6 +113,8 @@ export const strings = defineStrings({
       'page {page}：命中。最近一個視窗的錯誤率是 {rate}% > {upper}%：行程多得到一個 frame（現在 {frames} 個）。',
     'pff.growFault':
       'page {page}：page fault。最近一個視窗的錯誤率是 {rate}% > {upper}%，所以行程先多得到一個 frame（現在 {frames} 個），page {page} 就載入這個 frame：不必置換任何 page。',
+    'pff.growFaultSpare':
+      'page {page}：page fault。最近一個視窗的錯誤率是 {rate}% > {upper}%，所以行程多得到一個 frame（現在 {frames} 個）。它本來就還有空的 frame，page {page} 載入其中一個：這些是啟動時的 page fault，不是 frame 不夠。',
     'pff.shrinkHit':
       'page {page}：命中。最近一個視窗的錯誤率是 {rate}% < {lower}%，而且 page {released} 在視窗內沒有被用到：page {released} 離開記憶體，它的 frame 被收回（現在 {frames} 個）。',
     'pff.shrinkHitFree':
@@ -137,9 +141,9 @@ export const strings = defineStrings({
     'curve.model':
       '這是說明用的模型，不是實測：工作集放得下時使用率 = 1 − b^n；放不下之後，等待比例 b 會趨近 1。',
     'curve.peakInfo':
-      '使用率在 n = {n} 時達到峰值（{u}%）。超過 n = {fit}（n × 工作集大於記憶體）之後再增加行程，使用率只會下降。',
+      '使用率在 n = {n} 時達到峰值（{u}%）。超過 n = {fit}（n × 工作集大於記憶體）之後，使用率不再上升，最終會下降。',
     'curve.peakInfoNone':
-      '連一個行程的工作集都比記憶體大，所以每個 n 都會發生 thrashing；最高的使用率（n = {n} 時 {u}%）仍然很低。',
+      '連一個行程的工作集都比記憶體大，所以每個 n 都缺 frame。使用率在 n = {n} 時最高（{u}%），每多一個行程都只會下降。',
     'curve.peakInfoPast':
       '使用率在 n = {n} 時達到峰值（{u}%），比 n = {fit}（工作集全部放得下的最大行程數）多一點：在這個模型中，稍微不夠的記憶體所造成的損失，仍小於多一個行程帶來的好處。過了峰值之後使用率就會下降。',
     'curve.peakInfoAllFit':

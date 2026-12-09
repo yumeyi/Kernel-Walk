@@ -19,7 +19,7 @@ export const strings = defineStrings({
     'n.signalHoare': '{who} hands the monitor to {m}.',
     'n.signalNone': '{who} signals, but nobody is waiting.',
     'n.broadcast':
-      '{who} broadcasts: all {n} sleeping threads ({m}) become ready and must re-acquire the mutex.',
+      '{who} broadcasts: the {n} sleeping threads ({m}) all become ready and must re-acquire the mutex.',
     'n.broadcast.one':
       '{who} broadcasts: the one sleeping thread ({m}) becomes ready and must re-acquire the mutex.',
     'n.set': '{who}: {v} = {value}.',

@@ -5,7 +5,7 @@ import type { ActionLog } from './useActionLog';
  * Says so when an action taken at an earlier step (or an undo in the middle) dropped the later
  * steps, and offers to bring them back. With `limit`, it also says why the action buttons are
  * disabled once the log is full, and, after an example or counterexample was loaded with
- * `load(…, { replay: true })`, how many steps it has, with a button to jump to the end.
+ * `load(…, { replay: true })`, how many actions it has, with a button to jump to the end.
  * Pass it to `Workbench`'s `notice` slot.
  */
 export function ActionLogNotice({ log, limit }: { log: ActionLog; limit?: number }) {

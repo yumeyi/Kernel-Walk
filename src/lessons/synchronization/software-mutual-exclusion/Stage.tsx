@@ -6,6 +6,7 @@ import {
   procStatus,
   SHARED_VARS,
   varLabel,
+  varText,
   type ProcId,
   type State,
 } from './engine';
@@ -37,7 +38,7 @@ export function Stage({
             {SHARED_VARS[state.algo].map((k) => (
               <div key={k} className="contents">
                 <dt className="text-muted">{varLabel(k)}</dt>
-                <dd className="m-0 text-right font-semibold">{state.vars[k]}</dd>
+                <dd className="m-0 text-right font-semibold">{varText(k, state.vars[k]!)}</dd>
               </div>
             ))}
           </dl>

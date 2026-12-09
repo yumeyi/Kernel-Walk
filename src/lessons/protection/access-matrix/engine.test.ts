@@ -47,6 +47,8 @@ describe('access matrix', () => {
       { kind: 'copy', right: 'read', obj: 'F3', to: 'D3' },
     ]);
     expect(again.denied).toBe(1);
+    // Fix16 L-U24-01: the refused copy marks the copier's cell (the one lacking read*), not the receiver's
+    expect(again.last).toEqual({ dom: 'D2', col: 'F3', ok: false });
     expect(last([{ kind: 'copy', right: 'write', obj: 'F3', to: 'D2' }]).denied).toBe(1);
   });
 

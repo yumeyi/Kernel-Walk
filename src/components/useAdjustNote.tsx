@@ -25,9 +25,12 @@ export function useAdjustNote(current: string) {
    * `parsed` / `normalized`: what was understood and what the simulator keeps, formatted alike.
    */
   const check = (dropped: boolean, parsed: string, normalized: string) =>
-    setApplied({
-      norm: canon(normalized),
-      adjusted: dropped || canon(parsed) !== canon(normalized),
+    setApplied((prev) => {
+      const norm = canon(normalized);
+      const adjusted = dropped || canon(parsed) !== norm;
+      // Applying the already normalized text again (the Apply button right after the field's own
+      // blur applied it) is no new edit: keep the note (L-U16-05).
+      return !adjusted && prev?.adjusted && prev.norm === norm ? prev : { norm, adjusted };
     });
   const show = applied !== null && applied.adjusted && applied.norm === canon(current);
   const note = show ? (

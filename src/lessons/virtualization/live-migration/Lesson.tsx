@@ -7,7 +7,7 @@ import { useLessonParam } from '@/components/useLessonParam';
 import { usePlayer } from '@/components/usePlayer';
 import { Workbench } from '@/components/Workbench';
 import { code } from './code';
-import { LIMITS, normalize, simulate, type Input } from './engine';
+import { LIMITS, normalize, simulate, stopcopyMs, type Input } from './engine';
 import { PRESETS } from './presets';
 import { Stage } from './Stage';
 import { strings } from './strings';
@@ -59,7 +59,7 @@ export default function LiveMigrationLesson() {
           state={step.state}
           t={t}
           memoryMB={n.memoryMB}
-          stopcopySeconds={n.memoryMB / n.bandwidthMBps}
+          stopcopySeconds={stopcopyMs(n) / 1000}
         />
       }
       controls={<Player player={player} />}

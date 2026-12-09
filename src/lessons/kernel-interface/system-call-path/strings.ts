@@ -29,15 +29,16 @@ export const strings = defineStrings({
     'ok.ret':
       'The handler returns 3 — the number of bytes written — which the entry code leaves in rax.',
     'step.sysret':
-      'The `sysret` instruction restores the user RIP from rcx and the flags from r11 and switches back to ring 3. rax holds the result; every other register keeps its value, except rcx and r11, which the ABI counts as clobbered.',
-    'ok.wrapper': 'Back in the wrapper, rax = 3 is not negative, so it is returned unchanged.',
+      'The kernel executes `sysret`. The CPU is still in ring 0 while it runs; it restores the user RIP from rcx and the flags from r11 and switches back to ring 3. rax holds the result; every other register keeps its value, except rcx and r11, which the ABI counts as clobbered.',
+    'ok.wrapper':
+      'Back in user mode, in the wrapper: rax = 3 is not negative, so it is returned unchanged.',
     'ok.done':
       'printf() finishes and returns to the application. The mode bit flipped twice; the crossing itself costs a few hundred nanoseconds, and the terminal write adds more.',
     'err.handler': 'sys_write looks up descriptor 99 and finds nothing open: it cannot proceed.',
     'err.ret':
       'Linux returns errors as negative numbers: the handler returns -EBADF = -9 in rax. Nothing was written.',
     'err.wrapper':
-      'The libc wrapper sees a value in the range -4095…-1, stores 9 (EBADF) in the thread-local variable errno and returns -1 to its caller. That is how the C API reports system-call failure.',
+      'Back in user mode, the libc wrapper sees a value in the range -4095…-1, stores 9 (EBADF) in the thread-local variable errno and returns -1 to its caller. That is how the C API reports system-call failure.',
     'err.done':
       'The program sees -1 and can inspect errno (or perror). The kernel never trusted the user’s argument: it validated everything.',
     'scenario.label': 'Scenario',
@@ -95,14 +96,14 @@ export const strings = defineStrings({
       'sys_write 查找描述子 1，找到一個開啟的終端機。它先檢查使用者指標，把那 3 個位元組從使用者記憶體複製過來（copy_from_user），再請終端機驅動程式寫出。',
     'ok.ret': '處理常式回傳 3（寫出的位元組數），進入程式碼把它留在 rax。',
     'step.sysret':
-      '`sysret` 指令從 rcx 恢復使用者的 RIP、從 r11 恢復旗標，並切回 ring 3。rax 存放結果；其他暫存器都保留原值，只有 rcx 與 r11 在呼叫約定（ABI）中算是會被覆寫。',
-    'ok.wrapper': '回到 wrapper，rax = 3 不是負數，所以原樣回傳。',
+      '核心執行 `sysret`。執行這條指令時 CPU 仍在 ring 0；它從 rcx 恢復使用者的 RIP、從 r11 恢復旗標，並切回 ring 3。rax 存放結果；其他暫存器都保留原值，只有 rcx 與 r11 在呼叫約定（ABI）中算是會被覆寫。',
+    'ok.wrapper': '回到使用者模式，在 wrapper 中：rax = 3 不是負數，所以原樣回傳。',
     'ok.done':
       'printf() 完成並返回應用程式。模式位元翻轉了兩次；穿越本身大約花數百奈秒，寫到終端機還要再多花一些時間。',
     'err.handler': 'sys_write 查找描述子 99，發現沒有任何開啟的檔案：它無法繼續。',
     'err.ret': 'Linux 以負數回報錯誤：處理常式在 rax 回傳 -EBADF = -9。什麼也沒有寫出。',
     'err.wrapper':
-      'libc 的 wrapper 看到落在 -4095…-1 範圍的值，把 9（EBADF）存進執行緒區域變數 errno，並對呼叫者回傳 -1。C API 就是這樣回報系統呼叫失敗的。',
+      '回到使用者模式，libc 的 wrapper 看到落在 -4095…-1 範圍的值，把 9（EBADF）存進執行緒區域變數 errno，並對呼叫者回傳 -1。C API 就是這樣回報系統呼叫失敗的。',
     'err.done':
       '程式看到 -1，可以檢查 errno（或呼叫 perror）。核心從不信任使用者的參數：每一項都經過驗證。',
     'scenario.label': '情境',

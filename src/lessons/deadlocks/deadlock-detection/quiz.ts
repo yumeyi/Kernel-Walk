@@ -47,7 +47,7 @@ const quiz: QuizQuestion[] = [
     explanation: {
       en: 'P3 has an empty request, so it finishes and releases (1, 1, 2). Work is then (1, 1, 2): P0, P1 and P2 each need two A and P4 needs two B, so they wait for each other’s resources.',
       'zh-TW':
-        'P3 的要求是空的，所以它能完成並釋放 (1, 1, 2)。此時 Work 是 (1, 1, 2)：P0、P1、P2 各需要兩個 A，P4 需要兩個 B，所以它們互相等待彼此持有的資源。',
+        'P3 的請求是空的，所以它能完成並釋放 (1, 1, 2)。此時 Work 是 (1, 1, 2)：P0、P1、P2 各需要兩個 A，P4 需要兩個 B，所以它們互相等待彼此持有的資源。',
     },
   },
   {

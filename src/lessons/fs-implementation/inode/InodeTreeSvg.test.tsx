@@ -1,5 +1,5 @@
 import { cleanup, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { fanout, locate, type Input } from './engine';
 import { InodeTreeSvg } from './InodeTreeSvg';
@@ -40,5 +40,44 @@ describe('inode pointer tree', () => {
     expect(contentEn).toContain('Seventh Edition UNIX (1979)');
     expect(contentEn).not.toContain('the original UNIX file system had the same structure');
     expect(contentZh).toContain('第七版 UNIX（1979）');
+  });
+});
+
+describe('inode pointer tree on a phone (Fix16 L-U23-01)', () => {
+  it('the data block box holds an 11-digit block number', () => {
+    const original = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      // triple indirect, 64 KiB blocks, 8-byte pointers, offset 10^15: block #15,258,789,062
+      const input: Input = { blockSize: 65536, pointerSize: 8, direct: 12, offset: 1e15 };
+      const loc = locate(input);
+      expect(loc.level).toBe('triple');
+      const { container } = render(
+        <I18nProvider locale="en">
+          <InodeTreeSvg input={input} fanout={fanout(input)} loc={loc} t={t} />
+        </I18nProvider>,
+      );
+      expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 340 190');
+      const boxes = [...container.querySelectorAll('rect')].filter(
+        (r) => r.getAttribute('y') === '110',
+      );
+      expect(boxes).toHaveLength(4);
+      const leaf = boxes.at(-1)!;
+      const label = '#15,258,789,062';
+      expect(container.textContent).toContain(label);
+      // about 0.56 em per digit or comma at 10.5 px, plus a margin on each side
+      expect(Number(leaf.getAttribute('width'))).toBeGreaterThanOrEqual(
+        label.length * 10.5 * 0.56 + 4,
+      );
+      const right = Number(leaf.getAttribute('x')) + Number(leaf.getAttribute('width'));
+      expect(right).toBeLessThanOrEqual(340);
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

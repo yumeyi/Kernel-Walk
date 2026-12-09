@@ -96,3 +96,20 @@ describe('kernel modules', () => {
     expect(strings['zh-TW']['step.use']).toContain('處理常式執行兩次');
   });
 });
+
+describe('kernel-modules Fix16', () => {
+  it('L-U02-V-01: the refused rmmod lights the use-count check; a successful one does not', () => {
+    const t = simulate('busy');
+    const marks = (k: string) => t.filter((s) => s.narration.key === k).map((s) => s.marks);
+    expect(marks('step.rmBusy')).toEqual([['rmmod', 'busy']]);
+    for (const sc of SCENARIOS)
+      for (const st of simulate(sc))
+        if (st.narration.key !== 'step.rmBusy') expect(st.marks).not.toContain('busy');
+    expect(code.marks.busy).toHaveLength(1);
+  });
+  it('L-U02-05: the shell line is valid shell, with the note as a shell comment', () => {
+    const cmds = simulate('busy').map((s) => s.state.shell?.cmd ?? '');
+    expect(cmds).toContain('exec 3< /dev/hello   # fd 3 stays open');
+    expect(cmds.some((c) => c.includes('(stays open)'))).toBe(false);
+  });
+});

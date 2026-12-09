@@ -247,18 +247,24 @@ export function simulate(rawInput: MpInput): Trace<MpState, StringKey> {
     }
 
     // 3. Load balancing (per-core soft affinity, or HMP idle-Big work stealing).
+    // An idle core with an empty queue could take work from the other core only if that core has
+    // a waiting process it will not start itself this tick: an idle core keeps the head of its own
+    // queue (otherwise both idle cores would swap one task back and forth). One rule for pull, and
+    // for when hard affinity is what keeps the core idle (M-U07-04).
+    const stealable = (idleCore: 0 | 1) => {
+      const busyCore = (1 - idleCore) as 0 | 1;
+      return (
+        running[idleCore] === null &&
+        coreQs[idleCore].length === 0 &&
+        coreQs[busyCore].length > (running[busyCore] === null ? 1 : 0)
+      );
+    };
     if (mode === 'per-core') {
       if (affinity === 'soft') {
         if (balance === 'pull') {
           for (const idleCore of [0, 1] as const) {
             const busyCore = (1 - idleCore) as 0 | 1;
-            // only steal what the other core cannot start itself this tick: an idle core keeps the
-            // head of its own queue (otherwise both idle cores would swap one task back and forth)
-            if (
-              running[idleCore] === null &&
-              coreQs[idleCore].length === 0 &&
-              coreQs[busyCore].length > (running[busyCore] === null ? 1 : 0)
-            ) {
+            if (stealable(idleCore)) {
               const stolen = coreQs[busyCore].pop()!;
               coreQs[idleCore].push(stolen);
               movedDesc = procs[stolen]!.id;
@@ -286,10 +292,7 @@ export function simulate(rawInput: MpInput): Trace<MpState, StringKey> {
             }
           }
         }
-      } else if (
-        (running[0] === null && coreQs[0].length === 0 && coreQs[1].length > 0) ||
-        (running[1] === null && coreQs[1].length === 0 && coreQs[0].length > 0)
-      ) {
+      } else if (stealable(0) || stealable(1)) {
         marks.push('percore-hard');
       }
     } else if (mode === 'hmp' && hmpAware) {

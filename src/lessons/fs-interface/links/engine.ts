@@ -209,20 +209,33 @@ function apply(s: State, a: Action): R {
         marks: ['read', r.outcome === 'ok' ? 'read-ok' : 'read-fail'],
       };
     }
-    case 'mv':
+    case 'mv': {
+      const entries = s.entries.map((e) => (e.name === a.src ? { ...e, name: fresh! } : e));
+      const after = { ...s, entries };
+      const others = s.entries.filter((e) => e.kind === 'sym' && e.name !== a.src);
+      // Count as rm does (Fix16 L-U21-02): only links that worked before and do not now.
+      const broken = others.filter(
+        (e) => follow(s, e.name).outcome === 'ok' && follow(after, e.name).outcome !== 'ok',
+      ).length;
+      // links that stored the old name but led nowhere already: nothing changes for them
+      const stored = others.some((e) => e.kind === 'sym' && e.target === a.src);
+      // A dangling link renamed onto the name its path ends at now leads back to itself.
+      const loops = follow(after, fresh!).outcome === 'loop' && follow(s, a.src).outcome !== 'loop';
       return {
-        state: {
-          ...base,
-          entries: s.entries.map((e) => (e.name === a.src ? { ...e, name: fresh! } : e)),
-          touched: [fresh!],
-        },
-        // only symbolic links that stored the old name are left dangling
-        key: s.entries.some((e) => e.kind === 'sym' && e.target === a.src)
+        state: { ...base, entries, touched: [fresh!] },
+        key: broken
           ? 'step.mv'
-          : 'step.mvNoLinks',
-        params: { src: a.src, name: fresh! },
+          : stored
+            ? loops
+              ? 'step.mvStaleLoop'
+              : 'step.mvStale'
+            : loops
+              ? 'step.mvLoop'
+              : 'step.mvNoLinks',
+        params: broken ? { src: a.src, name: fresh!, n: broken } : { src: a.src, name: fresh! },
         marks: ['rename'],
       };
+    }
     case 'rm': {
       const entries = s.entries.filter((e) => e !== src);
       // Symbolic links name a path, not an inode: removing *any* name (even one whose inode lives

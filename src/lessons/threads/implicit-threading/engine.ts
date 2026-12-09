@@ -212,6 +212,29 @@ export function buildTasks(raw: Input): Task[] {
   return tasks;
 }
 
+/**
+ * Which ready task each idle worker takes at this moment, as [worker, task] pairs: a task bound to
+ * the worker first (its own thread, its static chunk), else the first task any worker may run. One
+ * rule for the dispatch and for the queue shown (a task an idle worker takes now is not waiting).
+ */
+export function assign(
+  queue: readonly number[],
+  workers: readonly (number | null)[],
+  tasks: readonly Task[],
+): [number, number][] {
+  let q = [...queue];
+  const out: [number, number][] = [];
+  for (let w = 0; w < workers.length; w++) {
+    if (workers[w] !== null) continue;
+    const pick =
+      q.find((id) => tasks[id]!.owner === w) ?? q.find((id) => tasks[id]!.owner === null);
+    if (pick === undefined) continue;
+    q = q.filter((id) => id !== pick);
+    out.push([w, pick]);
+  }
+  return out;
+}
+
 /** Task labels, passed as an array param so `t` joins them with the locale's list separator. */
 const list = (tasks: Task[], ids: number[]) => ids.map((id) => tasks[id]!.label);
 
@@ -255,17 +278,24 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       .map((t) => t.id);
     for (const id of queue) tv[id] = { ...tv[id]!, status: 'ready' };
   };
-  const snap = (finished: boolean, truncated: boolean): State => ({
-    time,
-    tasks: tv.map((t) => ({ ...t })),
-    workers: [...workers],
-    queue: [...queue],
-    busy,
-    overhead,
-    maxQueue,
-    finished,
-    truncated,
-  });
+  const snap = (finished: boolean, truncated: boolean): State => {
+    // The queue shown is what waits at this moment: tasks an idle worker takes now are not in it.
+    const taken = new Set(assign(queue, workers, tasks).map(([, id]) => id));
+    const shown = queue.filter((id) => !taken.has(id));
+    // “Longest queue” is the longest queue shown on any step
+    maxQueue = Math.max(maxQueue, shown.length);
+    return {
+      time,
+      tasks: tv.map((t) => ({ ...t })),
+      workers: [...workers],
+      queue: shown,
+      busy,
+      overhead,
+      maxQueue,
+      finished,
+      truncated,
+    };
+  };
 
   const steps: Step<State, StringKey>[] = [];
   refreshQueue();
@@ -286,18 +316,14 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       )
       .map((t) => t.id);
     const started: number[] = [];
-    for (let w = 0; w < W; w++) {
-      if (workers[w] !== null) continue;
-      const pick =
-        queue.find((id) => tasks[id]!.owner === w) ?? queue.find((id) => tasks[id]!.owner === null);
-      if (pick === undefined) continue;
+    for (const [w, pick] of assign(queue, workers, tasks)) {
       queue = queue.filter((id) => id !== pick);
       workers[w] = pick;
       tv[pick] = { ...tv[pick]!, status: 'running', worker: w, start: time };
       started.push(pick);
     }
-    maxQueue = Math.max(maxQueue, queue.length);
     const waiting = queue.length;
+    const waitingIds = [...queue];
 
     const t0 = time;
     const finished: number[] = [];
@@ -318,6 +344,11 @@ export function simulate(raw: Input): Trace<State, StringKey> {
     }
     // The queue shown after the tick is what is waiting at the new time.
     refreshQueue();
+    // Tasks counted as waiting at t0 that a worker freed in this tick takes next: the queue shown
+    // no longer lists them (snap), so the narration says why.
+    const claimed = assign(queue, workers, tasks)
+      .map(([, id]) => id)
+      .filter((id) => waitingIds.includes(id));
 
     const requests = input.mode === 'pool' || input.mode === 'perRequest';
     const running = workers.filter((x) => x !== null).length;
@@ -325,6 +356,8 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       t: number;
       ids: string[];
       done?: string[];
+      next?: string[];
+      tNext?: number;
       n?: number;
       q: number;
       free: number;
@@ -357,7 +390,9 @@ export function simulate(raw: Input): Trace<State, StringKey> {
           : combine
             ? 'tick.startJoin'
             : input.mode === 'forkJoin'
-              ? 'tick.startLeaf'
+              ? started.length > 1
+                ? 'tick.startLeaf'
+                : 'tick.startLeafOne'
               : started.length > 1
                 ? 'tick.start'
                 : 'tick.startOne';
@@ -368,6 +403,10 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       // Tasks that finished in the same tick (freeing the worker, or a 1-tick task that started
       // and finished at once) are named too; the lesson adds them after the start sentence.
       if (finished.length) p.done = list(tasks, finished);
+      if (claimed.length) {
+        p.next = list(tasks, claimed);
+        p.tNext = time;
+      }
       // the returns of fork-join tasks that finished in this tick are lit too
       if (input.mode === 'forkJoin') marks = [...marks, ...finishMarks(finished)];
     } else if (finished.length) {
@@ -397,10 +436,22 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       key = waiting === 1 ? 'tick.waitOne' : 'tick.wait';
       marks = [requests ? 'submit' : 'run'];
     } else if (running > 0) {
-      key = 'tick.run';
+      // a thread per request is not a worker of a pool
+      const perRequest = input.mode === 'perRequest';
+      key = perRequest
+        ? running > 1
+          ? 'tick.runThreads'
+          : 'tick.runThreadsOne'
+        : running > 1
+          ? 'tick.run'
+          : 'tick.runOne';
       marks = ['run'];
+      p.ids = list(
+        tasks,
+        workers.filter((x): x is number => x !== null),
+      );
     } else {
-      key = 'tick.idle';
+      key = input.mode === 'perRequest' ? 'tick.idleThreads' : 'tick.idle';
       marks = [requests ? 'submit' : 'run'];
     }
     steps.push({ state: snap(false, false), narration: { key, params: p }, marks });
@@ -438,6 +489,8 @@ export function metrics(s: State, raw: Input) {
     maxQueue: s.maxQueue,
     overhead: s.overhead,
     threads: W,
+    /** Threads created so far (thread per request: one per request that has started). */
+    created: started.length,
     /** Sequential work (no fork, no combine) ÷ elapsed time; only meaningful once the run has finished. */
     speedup: s.time > 0 && s.finished ? work / s.time : 0,
   };

@@ -47,6 +47,13 @@ export function varLabel(key: string): string {
   const m = /^([a-z]+)(\d)$/.exec(key);
   return m ? `${m[1]}[${m[2]}]` : key;
 }
+/**
+ * A variable's value as the code writes it: `flag` is declared `bool`, so it reads false/true;
+ * `turn`, `number` and `choosing` are `int` (L-U09-V-01). One formula for the stage and narration.
+ */
+export function varText(key: string, v: number): string {
+  return key.startsWith('flag') ? String(v !== 0) : String(v);
+}
 
 const CS: Instr = { section: 'cs', text: () => '/* critical section */' };
 const REM: Instr = { section: 'rem', text: () => '/* remainder section */' };
@@ -307,7 +314,7 @@ export function stepProc(state: State, p: ProcId): Transition {
   let tmp = me.tmp;
   let narration: Transition['narration'];
   // the write made by this step, if any: still named when the step also enters the critical section
-  let wrote: { name: string; v: number } | null = null;
+  let wrote: { name: string; v: string } | null = null;
   let entered = state.entered;
   if (ins.section === 'cs') {
     narration = { key: 'n.leaveCs', params: { n } };
@@ -322,7 +329,7 @@ export function stepProc(state: State, p: ProcId): Transition {
     if (eff.set) {
       vars = { ...vars, ...eff.set };
       const [k, v] = Object.entries(eff.set)[0]!;
-      wrote = { name: varLabel(k), v };
+      wrote = { name: varLabel(k), v: varText(k, v) };
       narration = { key: 'n.set', params: { n, ...wrote } };
     } else {
       tmp = eff.tmp ?? tmp;

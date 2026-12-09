@@ -120,6 +120,12 @@ export const strings = defineStrings({
       'Data is not ready: kernel puts the thread to sleep on the wait queue for {deviceWait} ms while the device completes.',
     'step.blk.copy':
       'Data arrives; kernel synchronously copies from kernel buffer to user buffer ({copyTime} ms) and read() returns.',
+    'step.blk.copyDone':
+      'Data arrives; kernel synchronously copies from kernel buffer to user buffer ({copyTime} ms) and read() returns. No other work is left. Total: {totalTime} ms.',
+    'step.blk.copyBuffered':
+      'Data is already buffered; kernel synchronously copies from kernel buffer to user buffer ({copyTime} ms) and read() returns.',
+    'step.blk.copyBufferedDone':
+      'Data is already buffered; kernel synchronously copies from kernel buffer to user buffer ({copyTime} ms) and read() returns. No other work is left. Total: {totalTime} ms.',
     'step.blk.work':
       'Only after read() returns can the application run its {appWork} ms of other work. Total: {totalTime} ms.',
 
@@ -127,16 +133,24 @@ export const strings = defineStrings({
       'Non-blocking read() #{callNum} traps ({syscallCost} ms), sees no data yet, and returns -1 (errno = EAGAIN) immediately.',
     'step.nb.work':
       'Application runs {workSlice} ms of other work during the {pollInterval} ms interval before trying again ({workDone}/{appWork} ms done).',
+    'step.nb.workIdle':
+      'Application runs {workSlice} ms of other work, then waits the remaining {idle} ms of the {pollInterval} ms interval before trying again ({workDone}/{appWork} ms done).',
     'step.nb.idle':
       'No other app work remains; the thread burns {pollInterval} ms waiting before the next non-blocking poll.',
     'step.nb.ready':
       'Non-blocking read() #{callNum} finds data ready ({syscallCost} ms trap), copies synchronously for {copyTime} ms, and returns bytes.',
+    'step.nb.readyDone':
+      'Non-blocking read() #{callNum} finds data ready ({syscallCost} ms trap), copies synchronously for {copyTime} ms, and returns bytes. No other work is left. Total: {totalTime} ms ({eagain} EAGAINs).',
+    'step.nb.readyDoneOne':
+      'Non-blocking read() #{callNum} finds data ready ({syscallCost} ms trap), copies synchronously for {copyTime} ms, and returns bytes. No other work is left. Total: {totalTime} ms ({eagain} EAGAIN).',
     'step.nb.finish':
       'Application finishes the remaining {remWork} ms of work. Total: {totalTime} ms ({eagain} EAGAINs).',
     'step.nb.regular':
       'O_NONBLOCK has no effect on a regular file: read() #1 traps ({syscallCost} ms), misses the page cache, and the thread sleeps {deviceWait} ms exactly as in blocking mode. No EAGAIN.',
     'step.nb.regularCopy':
       'The disk read completes; the kernel copies the data ({copyTime} ms) and read() returns bytes.',
+    'step.nb.regularCopyDone':
+      'The disk read completes; the kernel copies the data ({copyTime} ms) and read() returns bytes. No other work is left. Total: {totalTime} ms, the same as blocking I/O.',
     'step.nb.regularFinish':
       'Application runs its {appWork} ms of other work only now. Total: {totalTime} ms, the same as blocking I/O.',
     'step.nb.finishOne':
@@ -145,11 +159,15 @@ export const strings = defineStrings({
     'step.aio.submit':
       'aio_read() submits the request to the kernel ({syscallCost} ms) and returns immediately without waiting.',
     'step.aio.work':
-      'Application completes its {appWork} ms of work while the kernel handles the device wait; now waits for I/O completion.',
+      'Application completes its {appWork} ms of work while the kernel handles the I/O; now waits for I/O completion.',
     'step.aio.bgDone':
       'Kernel/DMA asynchronously finishes the device wait and copies into the user buffer while the app is still working.',
+    'step.aio.bgCopied':
+      'Kernel/DMA copies the already-buffered data into the user buffer while the app is still working.',
     'step.aio.bgDoneTogether':
-      'Kernel/DMA finishes the device wait and the copy into the user buffer just as the app finishes its own work: nothing was waited for.',
+      'Kernel/DMA finishes the device wait and the copy into the user buffer just as the app finishes its own work: nothing was waited for. Total: {totalTime} ms (0 ms blocked).',
+    'step.aio.bgDoneTogetherBuffered':
+      'Kernel/DMA copies the already-buffered data into the user buffer just as the app finishes its own work: nothing was waited for. Total: {totalTime} ms (0 ms blocked).',
     'step.aio.reap':
       'Async I/O is complete in the user buffer; aio_suspend() returns at once and aio_return() collects the result. Total: {totalTime} ms (0 ms blocked).',
     'step.aio.suspend':
@@ -226,9 +244,9 @@ export const strings = defineStrings({
 
     'ctrl.label': '執行緒與系統呼叫狀態',
     'ctrl.thread': '執行緒',
-    'ctrl.thread.running': 'RUNNING',
-    'ctrl.thread.blocked': 'BLOCKED',
-    'ctrl.thread.done': 'DONE',
+    'ctrl.thread.running': '執行中',
+    'ctrl.thread.blocked': '阻塞',
+    'ctrl.thread.done': '完成',
     'ctrl.ret': '上次回傳',
     'ctrl.ret.none': '—',
     'ctrl.ret.eagain': '-1 (EAGAIN)',
@@ -282,6 +300,12 @@ export const strings = defineStrings({
       '資料尚未就緒：核心將執行緒置入等待佇列睡眠 {deviceWait} ms，直到裝置傳輸完成。',
     'step.blk.copy':
       '資料抵達；核心同步將資料從核心緩衝區複製到使用者緩衝區（{copyTime} ms），read() 隨即返回。',
+    'step.blk.copyDone':
+      '資料抵達；核心同步將資料從核心緩衝區複製到使用者緩衝區（{copyTime} ms），read() 隨即返回。沒有其他工作。總耗時 {totalTime} ms。',
+    'step.blk.copyBuffered':
+      '資料已在緩衝區中；核心同步將資料從核心緩衝區複製到使用者緩衝區（{copyTime} ms），read() 隨即返回。',
+    'step.blk.copyBufferedDone':
+      '資料已在緩衝區中；核心同步將資料從核心緩衝區複製到使用者緩衝區（{copyTime} ms），read() 隨即返回。沒有其他工作。總耗時 {totalTime} ms。',
     'step.blk.work':
       '只有在 read() 返回之後，應用程式才能執行剩餘的 {appWork} ms 工作。總耗時 {totalTime} ms。',
 
@@ -289,14 +313,22 @@ export const strings = defineStrings({
       '第 {callNum} 次非阻塞 read() 進入核心（{syscallCost} ms），發現資料尚未就緒，立即回傳 -1（errno = EAGAIN）。',
     'step.nb.work':
       '應用程式在 {pollInterval} ms 間隔內先執行 {workSlice} ms 其他工作，再重新檢查（已完成 {workDone}/{appWork} ms）。',
+    'step.nb.workIdle':
+      '應用程式在 {pollInterval} ms 間隔內先執行 {workSlice} ms 其他工作，再空等剩下的 {idle} ms，然後重新檢查（已完成 {workDone}/{appWork} ms）。',
     'step.nb.idle': '沒有其他工作可做；執行緒在下次非阻塞輪詢前空等 {pollInterval} ms。',
     'step.nb.ready':
       '第 {callNum} 次非阻塞 read() 發現資料已就緒（{syscallCost} ms），同步複製 {copyTime} ms 後回傳位元組數。',
+    'step.nb.readyDone':
+      '第 {callNum} 次非阻塞 read() 發現資料已就緒（{syscallCost} ms），同步複製 {copyTime} ms 後回傳位元組數。沒有其他工作。總耗時 {totalTime} ms（共 {eagain} 次 EAGAIN）。',
+    'step.nb.readyDoneOne':
+      '第 {callNum} 次非阻塞 read() 發現資料已就緒（{syscallCost} ms），同步複製 {copyTime} ms 後回傳位元組數。沒有其他工作。總耗時 {totalTime} ms（共 {eagain} 次 EAGAIN）。',
     'step.nb.finish':
       '應用程式完成剩餘 {remWork} ms 工作。總耗時 {totalTime} ms（共 {eagain} 次 EAGAIN）。',
     'step.nb.regular':
       'O_NONBLOCK 對一般檔案沒有作用：第 1 次 read() 陷入核心（{syscallCost} ms），page cache 未命中，執行緒和阻塞模式一樣睡眠 {deviceWait} ms，不會回傳 EAGAIN。',
     'step.nb.regularCopy': '磁碟讀取完成，核心複製資料（{copyTime} ms），read() 回傳位元組數。',
+    'step.nb.regularCopyDone':
+      '磁碟讀取完成，核心複製資料（{copyTime} ms），read() 回傳位元組數。沒有其他工作。總耗時 {totalTime} ms，與阻塞式 I/O 相同。',
     'step.nb.regularFinish':
       '應用程式到這時才執行 {appWork} ms 的其他工作。總耗時 {totalTime} ms，與阻塞式 I/O 相同。',
     'step.nb.finishOne':
@@ -305,11 +337,15 @@ export const strings = defineStrings({
     'step.aio.submit':
       'aio_read() 將請求送入核心佇列（{syscallCost} ms），不等待裝置即刻返回使用者空間。',
     'step.aio.work':
-      '應用程式在核心等待裝置期間完成全部 {appWork} ms 工作，接著等待非同步 I/O 完成通知。',
+      '應用程式在核心處理 I/O 期間完成全部 {appWork} ms 工作，接著等待非同步 I/O 完成通知。',
     'step.aio.bgDone':
       '在應用程式仍執行其他工作時，核心與 DMA 已於背景完成裝置等待與使用者緩衝區複製。',
+    'step.aio.bgCopied':
+      '在應用程式仍執行其他工作時，核心與 DMA 已在背景把緩衝區裡現成的資料複製到使用者緩衝區。',
     'step.aio.bgDoneTogether':
-      '核心與 DMA 完成裝置等待與使用者緩衝區複製的同時，應用程式也剛好做完自己的工作：沒有任何等待。',
+      '核心與 DMA 完成裝置等待與使用者緩衝區複製的同時，應用程式也剛好做完自己的工作：沒有任何等待。總耗時 {totalTime} ms（阻塞 0 ms）。',
+    'step.aio.bgDoneTogetherBuffered':
+      '核心與 DMA 把緩衝區裡現成的資料複製到使用者緩衝區的同時，應用程式也剛好做完自己的工作：沒有任何等待。總耗時 {totalTime} ms（阻塞 0 ms）。',
     'step.aio.reap':
       '非同步 I/O 已把資料送達使用者緩衝區，aio_suspend() 立即返回，再由 aio_return() 取得結果。總耗時 {totalTime} ms（阻塞 0 ms）。',
     'step.aio.suspend':

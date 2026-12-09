@@ -50,8 +50,9 @@ void timer_interrupt(struct pt_regs *regs) {
 }
 
 void system_call(struct pt_regs *regs) {
-    long nr = regs->eax;               /* 3 = read on 32-bit x86 */  //@syscall
-    regs->eax = sys_call_table[nr](regs->ebx, regs->ecx, regs->edx); //@syscall
+    long nr = regs->eax;               /* 3 = read on 32-bit x86 */  //@syscall-nr
+    long ret = sys_call_table[nr](regs->ebx, regs->ecx, regs->edx);  //@syscall-call
+    regs->eax = ret;                   /* the result, in saved eax */   //@syscall-ret
 }
 
 void divide_error(struct pt_regs *regs) {

@@ -39,7 +39,8 @@ export function Diagram({ evaluation, selected, onSelect, t, lang }: Props) {
     if (id === 'sighand' && einvalReasons.includes('thread-needs-sighand')) return true;
     return false;
   };
-  const tgidInvalid = einvalReasons.includes('thread-needs-sighand');
+  // any rejected combination: clone() fails, so no child task is created (L-U05-08)
+  const tgidInvalid = !valid;
 
   const rowColor = (id: 'mm' | 'fs' | 'files' | 'sighand', shared: boolean) => {
     if (isRowInvalid(id)) return 'rgb(var(--err))';
@@ -116,9 +117,11 @@ export function Diagram({ evaluation, selected, onSelect, t, lang }: Props) {
       <Hotspot
         id="tgid"
         label={`${STRUCT_META.tgid.title[lang]} — ${
-          flags.thread
-            ? t('diagram.tgidShared', { tgid: childIds.tgid })
-            : t('diagram.tgidNew', { tgid: childIds.tgid })
+          tgidInvalid
+            ? t('diagram.notCreated')
+            : flags.thread
+              ? t('diagram.tgidShared', { tgid: childIds.tgid })
+              : t('diagram.tgidNew', { tgid: childIds.tgid })
         }`}
         selected={selected === 'tgid'}
         dimmed={selected !== null && selected !== 'tgid'}
@@ -160,7 +163,7 @@ export function Diagram({ evaluation, selected, onSelect, t, lang }: Props) {
           className="font-mono"
           fill={tgidInvalid ? 'rgb(var(--err))' : 'rgb(var(--muted))'}
         >
-          {t('diagram.ids', childIds)} {tgidInvalid ? `· ${t('diagram.einvalBadge')}` : ''}
+          {tgidInvalid ? t('diagram.notCreated') : t('diagram.ids', childIds)}
         </text>
       </Hotspot>
 

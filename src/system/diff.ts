@@ -1,6 +1,8 @@
 import { PROC_IDS, type CompId } from './components';
 import {
+  COUNTERS,
   cr3Of,
+  type CounterId,
   type CacheLine,
   type Cell,
   type PteView,
@@ -37,11 +39,15 @@ export type ChangeField =
   | 'pte'
   | 'nvmeSq'
   | 'nvmeCq'
-  | 'content';
+  | 'content'
+  | 'counter';
 
 export interface Change {
-  comp: CompId;
+  /** `counters`: the system-wide counts (Time & counts tab), not a component on the stage. */
+  comp: CompId | 'counters';
   field: ChangeField;
+  /** For `field: 'counter'`: which count changed. */
+  counter?: CounterId;
   /** `null`: did not exist before / no longer shown. */
   from: Shown | null;
   to: Shown | null;
@@ -216,6 +222,19 @@ export function diffStates(before: SystemState, after: SystemState): Change[] {
     if (!same(from, to)) out.push({ comp: id, field: 'content', from, to });
   }
   if (out.length === 0) {
+    // a step that changes nothing visible but a count (a TLB miss, a timer interrupt) lists the
+    // count, so the panel never says "no visible state changed" while a counter moves
+    for (const k of COUNTERS) {
+      if (before.counters[k] !== after.counters[k]) {
+        out.push({
+          comp: 'counters',
+          field: 'counter',
+          counter: k,
+          from: { raw: String(before.counters[k]) },
+          to: { raw: String(after.counters[k]) },
+        });
+      }
+    }
     after.regs.forEach((aReg, i) => {
       const bReg = before.regs[i];
       if (bReg && regChanged(bReg.rip, aReg.rip)) {

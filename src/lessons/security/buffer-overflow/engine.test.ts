@@ -92,3 +92,24 @@ describe('buffer overflow walkthrough', () => {
     expect(convZh).not.toMatch(/—；/);
   });
 });
+
+// Fix16 L-U25-05: the leave step says the caller's data is damaged only when that row was overwritten
+describe('the epilogue sentence follows the caller row', () => {
+  it('hijack keeps the caller row and says so; crash overwrites it', () => {
+    for (const sc of SCENARIOS) {
+      const leave = simulate(sc).find((s) => s.narration.key.startsWith('step.leave'))!;
+      const caller = word(leave.state, 'caller');
+      const rbp = word(leave.state, 'rbp');
+      const want = !rbp.corrupt
+        ? 'step.leave'
+        : caller.corrupt
+          ? 'step.leaveBad'
+          : 'step.leaveBadRbp';
+      expect(leave.narration.key, sc).toBe(want);
+    }
+    const hijack = simulate('hijack').find((s) => s.narration.key.startsWith('step.leave'))!;
+    expect(hijack.narration.key).toBe('step.leaveBadRbp');
+    const crash = simulate('crash').find((s) => s.narration.key.startsWith('step.leave'))!;
+    expect(crash.narration.key).toBe('step.leaveBad');
+  });
+});

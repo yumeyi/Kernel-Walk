@@ -33,7 +33,7 @@ export const strings = defineStrings({
     'seed.label': 'Random seed (0–9999)',
     'tl.label': 'Timeline of the two threads: one row per thread, one column per tick.',
     'tl.thread': 'Thread',
-    'phase.start': 'take first lock',
+    'phase.start': 'take / wait for first lock',
     'phase.try': 'try second lock',
     'phase.release': 'give way',
     'phase.backoff': 'back off',
@@ -53,7 +53,9 @@ export const strings = defineStrings({
     'banner.truncated':
       'Stopped after {n} ticks before both threads had finished. They kept colliding; this is not a proven livelock, because random back-off can still break out later.',
     'banner.truncatedOne':
-      'Stopped after {n} ticks: {done} finished, but {left} had not yet. This is not a proven livelock, because random back-off can still let it finish later.',
+      'Stopped after {n} ticks: {done} finished and {left} was still running. Nothing blocks it any more, so it would finish within a few ticks; this run is not a livelock.',
+    'banner.truncatedHolds':
+      'Stopped after {n} ticks while {who} holds both locks. Nothing blocks it any more, so both threads would finish within a few ticks; this run is not a livelock.',
     'panel.model': 'Settings',
   },
   'zh-TW': {
@@ -87,7 +89,7 @@ export const strings = defineStrings({
     'seed.label': '隨機種子（0–9999）',
     'tl.label': '兩個執行緒的時間線：每個執行緒一列，每個 tick 一欄。',
     'tl.thread': '執行緒',
-    'phase.start': '取第一把鎖',
+    'phase.start': '取得／等待第一把鎖',
     'phase.try': '嘗試第二把鎖',
     'phase.release': '讓路',
     'phase.backoff': '退避',
@@ -107,7 +109,9 @@ export const strings = defineStrings({
     'banner.truncated':
       '執行 {n} 個 tick 後停止，兩個執行緒還沒有都完成。它們一直在碰撞；這不是被證明的活結，因為隨機退避之後仍可能脫離。',
     'banner.truncatedOne':
-      '執行 {n} 個 tick 後停止：{done} 已完成，{left} 還沒有完成。這不是被證明的活結，因為隨機退避之後它仍可能完成。',
+      '執行 {n} 個 tick 後停止：{done} 已完成，{left} 還在執行。已經沒有東西擋住它，再過幾個 tick 就會完成；這次執行不是活結。',
+    'banner.truncatedHolds':
+      '執行 {n} 個 tick 後停止，此時 {who} 握有兩把鎖。已經沒有東西擋住它，兩個執行緒再過幾個 tick 就都會完成；這次執行不是活結。',
     'panel.model': '設定',
   },
 });

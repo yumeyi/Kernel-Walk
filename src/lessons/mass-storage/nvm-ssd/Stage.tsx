@@ -65,9 +65,13 @@ export function Stage({ state, t }: { state: SsdState; t: T }) {
           ))}
         </ul>
         <p className="mb-0 mt-1 flex flex-wrap gap-x-3 text-[0.7rem] text-muted">
-          <span>▢ {t('legend.free')}</span>
-          <span className="text-ok">■ {t('legend.valid')}</span>
-          <span className="text-warn">■ {t('legend.invalid')}</span>
+          {/* swatches drawn with the cells' own classes, not a solid glyph (Fix16 C11) */}
+          {(['free', 'valid', 'invalid'] as const).map((k) => (
+            <span key={k} className="inline-flex items-center gap-1">
+              <span aria-hidden className={`inline-block h-2.5 w-3 rounded-sm border ${KIND[k]}`} />
+              {t(`legend.${k}`)}
+            </span>
+          ))}
           <span>{t('legend.victim')}</span>
           <span>{t('legend.focus')}</span>
         </p>

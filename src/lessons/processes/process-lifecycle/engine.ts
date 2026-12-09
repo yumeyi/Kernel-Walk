@@ -1,5 +1,6 @@
 import type { Step, Trace } from '@/engine/trace';
 import type { Params } from '@/i18n/locales';
+import { FILE } from './code';
 import type { StringKey } from './strings';
 
 export const SCENARIOS = ['loop', 'execwait', 'zombie', 'orphan'] as const;
@@ -87,7 +88,8 @@ const SCRIPTS: Record<Exclude<ScenarioId, 'loop'>, Op[]> = {
 
 export function simulate(scenario: ScenarioId, loopN = 2): Trace<State, StringKey> {
   const n = bin(loopN);
-  const prog = scenario === 'execwait' ? 'shell' : scenario === 'loop' ? 'a.out' : 'a.out';
+  // the name the Code tab compiles it to (-o forkloop, …); minishell.c is the shell itself
+  const prog = scenario === 'execwait' ? 'shell' : FILE[scenario].replace(/\.c$/, '');
   let s: State = {
     procs: [
       { pid: INIT, ppid: 0, prog: 'init', state: 'running', status: null },
@@ -215,7 +217,11 @@ export function simulate(scenario: ScenarioId, loopN = 2): Trace<State, StringKe
   }
   // The loop scenario stops before the wait() loop and exit, so every process is still alive.
   push(
-    scenario === 'loop' ? 'step.endLoop' : 'step.end',
+    scenario === 'loop'
+      ? 'step.endLoop'
+      : s.procs.length === 1
+        ? 'step.end.none' // only init is left (orphan): nothing to point at
+        : 'step.end',
     'end',
     { last: null },
     {

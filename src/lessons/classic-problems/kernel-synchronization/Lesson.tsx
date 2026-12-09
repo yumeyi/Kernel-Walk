@@ -16,7 +16,9 @@ export default function KernelSynchronizationLesson() {
   const { t: tg, tl } = useI18n();
   const t = useLessonStrings(strings);
   const [mech, setMech] = useLessonParam<MechId>('mech', 'spinlock', MECHS);
-  const [selected, setSelected] = useSelectionParam();
+  // Only a stage of the mechanism on screen is a selection: a stale or other-mechanism ?sel= selects
+  // nothing (no box dimmed) and leaves the URL (L-U11-08).
+  const [selected, setSelected] = useSelectionParam((raw) => PARTS[mech].some((p) => p.id === raw));
   const [context, setContext] = useState<ContextId | null>(null);
   const parts = PARTS[mech];
   const part = parts.find((p) => p.id === selected) ?? null;

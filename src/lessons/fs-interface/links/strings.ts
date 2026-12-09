@@ -8,9 +8,9 @@ export const strings = defineStrings({
     'step.createRevive':
       'create: new file {name} with a new inode #{ino}. The inode’s link count is 1. Every symbolic link that led to the name {name} (directly or through other links) and was dangling now works again: a symbolic link names a path, so whatever file appears at that path is what it reaches.',
     'step.ln':
-      'ln {src} {name}: a new directory entry {name} pointing at the SAME inode #{ino}. Link count is now {n}; both names are equal — neither is the “original”.',
+      'ln {src} {name}: a new directory entry {name} pointing at the SAME inode #{ino}. Link count is now {n}; every name is equal — none is the “original”.',
     'step.lnRevive':
-      'ln {src} {name}: a new directory entry {name} pointing at the SAME inode #{ino}. Link count is now {n}; both names are equal — neither is the “original”. Every symbolic link that led to the name {name} (directly or through other links) and was dangling now works again: a symbolic link names a path, so whatever file appears at that path is what it reaches.',
+      'ln {src} {name}: a new directory entry {name} pointing at the SAME inode #{ino}. Link count is now {n}; every name is equal — none is the “original”. Every symbolic link that led to the name {name} (directly or through other links) and was dangling now works again: a symbolic link names a path, so whatever file appears at that path is what it reaches.',
     'step.lnSym':
       'This demo hard-links regular files only. {src} is a symbolic link; ln -s makes another symbolic link. (On Linux, ln without -L would hard-link the symbolic link itself: a second name for the link, not for its target.)',
     'step.lns':
@@ -39,9 +39,19 @@ export const strings = defineStrings({
     'step.catLoop':
       'cat {src} fails with ELOOP: symbolic links lead back to each other, so the kernel gives up after a fixed number of hops.',
     'step.mv':
-      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched. Symbolic links that stored the old name now dangle; hard links are unaffected.',
+      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched. {n} symbolic links that led to the name {src} (directly or through other links) now dangle; hard links are unaffected.',
+    'step.mv.one':
+      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched. 1 symbolic link that led to the name {src} (directly or through other links) now dangles; hard links are unaffected.',
     'step.mvRevive':
-      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched. Symbolic links that stored the old name now dangle; hard links are unaffected. Every symbolic link that led to the name {name} (directly or through other links) and was dangling now works again: a symbolic link names a path, so whatever file appears at that path is what it reaches.',
+      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched. {n} symbolic links that led to the name {src} (directly or through other links) now dangle; hard links are unaffected. Every symbolic link that led to the name {name} (directly or through other links) and was dangling now works again: a symbolic link names a path, so whatever file appears at that path is what it reaches.',
+    'step.mvRevive.one':
+      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched. 1 symbolic link that led to the name {src} (directly or through other links) now dangles; hard links are unaffected. Every symbolic link that led to the name {name} (directly or through other links) and was dangling now works again: a symbolic link names a path, so whatever file appears at that path is what it reaches.',
+    'step.mvStale':
+      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched. The symbolic links that stored the old name led nowhere already, so nothing changes for them; hard links are unaffected.',
+    'step.mvStaleLoop':
+      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched. The symbolic links that stored the old name led nowhere already, so nothing changes for them; hard links are unaffected. But the renamed link’s path now leads back to itself, so following it fails with ELOOP.',
+    'step.mvLoop':
+      'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched, and no symbolic link pointed at the old name. But the renamed link’s path now leads back to itself, so following it fails with ELOOP.',
     'step.mvNoLinks':
       'mv {src} {name}: only the directory entry’s name changes; the inode and its link count are untouched, and no symbolic link pointed at the old name.',
     'step.mvNoLinksRevive':
@@ -121,9 +131,9 @@ export const strings = defineStrings({
     'step.createRevive':
       'create：新檔案 {name}，使用新的 inode #{ino}，連結數為 1。所有（直接或經由其他連結）通往名稱 {name}、原本懸空的符號連結，現在又能用了：符號連結記的是路徑，之後在那個路徑出現的任何檔案，都是它會到達的檔案。',
     'step.ln':
-      'ln {src} {name}：新的目錄項目 {name}，指向「同一個」inode #{ino}。連結數現在是 {n}；兩個名稱地位相同，沒有誰是「原本的」。',
+      'ln {src} {name}：新的目錄項目 {name}，指向「同一個」inode #{ino}。連結數現在是 {n}；每個名稱的地位都相同，沒有誰是「原本的」。',
     'step.lnRevive':
-      'ln {src} {name}：新的目錄項目 {name}，指向「同一個」inode #{ino}。連結數現在是 {n}；兩個名稱地位相同，沒有誰是「原本的」。所有（直接或經由其他連結）通往名稱 {name}、原本懸空的符號連結，現在又能用了：符號連結記的是路徑，之後在那個路徑出現的任何檔案，都是它會到達的檔案。',
+      'ln {src} {name}：新的目錄項目 {name}，指向「同一個」inode #{ino}。連結數現在是 {n}；每個名稱的地位都相同，沒有誰是「原本的」。所有（直接或經由其他連結）通往名稱 {name}、原本懸空的符號連結，現在又能用了：符號連結記的是路徑，之後在那個路徑出現的任何檔案，都是它會到達的檔案。',
     'step.lnSym':
       '這個示範只對一般檔案建立硬連結。{src} 是符號連結；ln -s 會建立另一個符號連結。（在 Linux 上，不加 -L 的 ln 會替符號連結本身建立硬連結：是連結的第二個名稱，而不是目標的。）',
     'step.lns':
@@ -150,23 +160,29 @@ export const strings = defineStrings({
       'cat {src} 以 ENOENT 失敗：沿著符號連結走到「{missing}」，而它不存在，這就是懸空連結。',
     'step.catLoop': 'cat {src} 以 ELOOP 失敗：符號連結互相指回對方，核心在固定次數之後放棄。',
     'step.mv':
-      'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變。存著舊名稱的符號連結現在懸空；硬連結不受影響。',
+      'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變。原本（直接或經由其他連結）通往名稱 {src} 的 {n} 個符號連結現在懸空；硬連結不受影響。',
     'step.mvRevive':
-      'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變。存著舊名稱的符號連結現在懸空；硬連結不受影響。所有（直接或經由其他連結）通往名稱 {name}、原本懸空的符號連結，現在又能用了：符號連結記的是路徑，之後在那個路徑出現的任何檔案，都是它會到達的檔案。',
+      'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變。原本（直接或經由其他連結）通往名稱 {src} 的 {n} 個符號連結現在懸空；硬連結不受影響。所有（直接或經由其他連結）通往名稱 {name}、原本懸空的符號連結，現在又能用了：符號連結記的是路徑，之後在那個路徑出現的任何檔案，都是它會到達的檔案。',
+    'step.mvStale':
+      'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變。存著舊名稱的符號連結原本就到不了任何檔案，沒有變化；硬連結不受影響。',
+    'step.mvStaleLoop':
+      'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變。存著舊名稱的符號連結原本就到不了任何檔案，沒有變化；硬連結不受影響。但改名後的連結，路徑會繞回自己，所以追蹤時以 ELOOP 失敗。',
+    'step.mvLoop':
+      'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變，也沒有符號連結指向舊名稱。但改名後的連結，路徑會繞回自己，所以追蹤時以 ELOOP 失敗。',
     'step.mvNoLinks':
       'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變，也沒有符號連結指向舊名稱。',
     'step.mvNoLinksRevive':
       'mv {src} {name}：只有目錄項目的名稱改變；inode 與它的連結數都不變，也沒有符號連結指向舊名稱。所有（直接或經由其他連結）通往名稱 {name}、原本懸空的符號連結，現在又能用了：符號連結記的是路徑，之後在那個路徑出現的任何檔案，都是它會到達的檔案。',
     'step.rmSym': 'rm {src}：刪除的是符號連結本身，它的目標「{target}」不受影響。',
     'step.rmSymDangling':
-      'rm {src}：刪除的是符號連結本身。另有 {n} 個符號連結（直接或經由其他連結）通往名稱 {src}，所以它們現在懸空了。',
+      'rm {src}：刪除的是符號連結本身。另有 {n} 個符號連結（直接或經由其他連結）通往名稱 {src}，因此懸空。',
     'step.rmKeptDangling':
-      'rm {src}：移除一個名稱；inode 的連結數仍是 {links}，所以資料保留。但有 {n} 個符號連結（直接或經由其他連結）通往名稱 {src}，即使檔案還在，它們也懸空了。',
+      'rm {src}：移除一個名稱；inode 的連結數仍是 {links}，所以資料保留。但有 {n} 個符號連結（直接或經由其他連結）通往名稱 {src}，即使檔案還在，仍會懸空。',
     'step.rmKept': 'rm {src}：移除一個名稱；inode 還有 {n} 個連結，所以資料保留。',
     'step.rmFreed':
       'rm {src}：這是 inode #{ino} 的最後一個連結，所以 inode 與它的資料區塊被釋放（假設沒有行程仍開著它）。',
     'step.rmFreedDangling':
-      'rm {src}：inode #{ino} 的最後一個連結消失，資料被釋放。現在有 {n} 個符號連結指向找不到東西的名稱：它們懸空了，而系統不會自動移除它們。',
+      'rm {src}：inode #{ino} 的最後一個連結消失，資料被釋放。現在有 {n} 個符號連結指向找不到東西的名稱而懸空，系統不會自動移除懸空的連結。',
     'step.nosrc': '沒有名為 {src} 的項目。',
     'step.full': '目錄已沒有可用的名稱（a–h）：請先刪除一些東西。',
     'dir.title': '目錄',

@@ -32,3 +32,21 @@ describe('thrashing view', () => {
     expect(scrub()!.value).toBe('0');
   });
 });
+
+// Fix16 host check (M-U04-01 class): choosing the default view by hand while a preset of another
+// view is in the URL must not come back as that preset's view after a reload
+describe('thrashing view survives a reload', () => {
+  it('ws-phases → Curve tab → remount with that URL stays on the curve', () => {
+    const { router } = renderLesson(Lesson, { search: '?preset=ws-phases' });
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: strings.en['mode.curve'] }));
+    });
+    const search = router.state.location.search;
+    cleanup();
+    renderLesson(Lesson, { search });
+    expect(screen.getByRole('button', { name: strings.en['mode.curve'] })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+});

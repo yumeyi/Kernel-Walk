@@ -17,7 +17,8 @@ export interface Regs {
 export const REG_KEYS: (keyof Regs)[] = ['pc', 'sp', 'rax', 'cr3'];
 
 export interface State {
-  phase: Phase;
+  /** null on the opening step: the program is just running, not yet a stage of the switch. */
+  phase: Phase | null;
   kernel: boolean;
   /** Values currently in the CPU. */
   cpu: Regs;
@@ -41,7 +42,7 @@ const SAME_PROCESS_T2: Regs = { pc: '0x401f00', sp: '0x7ffd9000', rax: '99', cr3
 export function simulate(scenario: ScenarioId): Trace<State, StringKey> {
   const second: Regs = scenario === 'thread' ? SAME_PROCESS_T2 : P2;
   let s: State = {
-    phase: 'trap',
+    phase: null,
     kernel: false,
     cpu: { ...P1 },
     pcb: [null, { ...second }],
@@ -119,3 +120,6 @@ export const directCostUs = (scenario: ScenarioId) => {
   const t = simulate(scenario).at(-1)!.state.overheadUs;
   return Math.round(t * 10) / 10;
 };
+
+/** The direct cost as shown everywhere (cost tab, table, stage): one decimal, so 1.0 not 1. */
+export const directCostText = (scenario: ScenarioId) => directCostUs(scenario).toFixed(1);

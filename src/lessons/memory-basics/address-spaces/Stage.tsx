@@ -10,6 +10,9 @@ const pct = (v: number) => `${(v / MEM) * 100}%`;
 export function Stage({ state, t }: { state: MmuState; t: T }) {
   const end = state.base + state.limit;
   const close = (Math.min(end, MEM) - state.base) / MEM < 0.08;
+  // a tiny region near Q: one "base–end" label ending left of the fixed MEM label, so neither
+  // pushes into it (Fix16 L-U13-03)
+  const joined = close && end > MEM - 120;
   const trap = state.stage === 'trap';
   const cell = (label: string, value: string, tone = '') => (
     <div className={`min-w-0 flex-1 rounded border border-border px-2 py-1.5 ${tone}`}>
@@ -53,7 +56,7 @@ export function Stage({ state, t }: { state: MmuState; t: T }) {
             {t('mem.os')}
           </div>
           <div
-            className="absolute inset-y-0 flex items-center justify-center text-xs font-semibold transition-[left,width] duration-300"
+            className="absolute inset-y-0 flex items-center justify-center overflow-hidden text-xs font-semibold transition-[left,width] duration-300"
             style={{
               left: pct(state.base),
               width: pct(state.limit),
@@ -61,7 +64,8 @@ export function Stage({ state, t }: { state: MmuState; t: T }) {
               color: procInk(0),
             }}
           >
-            {t('mem.p')}
+            {/* too narrow for its letter: leave it out rather than draw it over OS or Q */}
+            {state.limit >= 30 && t('mem.p')}
           </div>
           <div
             className="absolute inset-y-0 flex items-center justify-center text-xs font-semibold"
@@ -97,19 +101,30 @@ export function Stage({ state, t }: { state: MmuState; t: T }) {
         )}
         <div className="relative mt-0.5 h-4 font-mono text-[0.65rem] text-muted">
           <span className="absolute left-0">0</span>
-          {/* a tiny region: push the two labels apart so they do not overlap */}
-          <span
-            className={`absolute ${close ? '-translate-x-full pr-1' : '-translate-x-1/2'}`}
-            style={{ left: pct(state.base) }}
-          >
-            {state.base}
-          </span>
-          <span
-            className={`absolute ${close ? 'pl-1' : '-translate-x-1/2'}`}
-            style={{ left: pct(Math.min(end, MEM)) }}
-          >
-            {end}
-          </span>
+          {joined ? (
+            <span
+              className="absolute -translate-x-full whitespace-nowrap"
+              style={{ left: pct(Math.min(end, MEM - 100)) }}
+            >
+              {`${state.base}–${end}`}
+            </span>
+          ) : (
+            <>
+              {/* a tiny region: push the two labels apart so they do not overlap */}
+              <span
+                className={`absolute ${close ? '-translate-x-full pr-1' : '-translate-x-1/2'}`}
+                style={{ left: pct(state.base) }}
+              >
+                {state.base}
+              </span>
+              <span
+                className={`absolute ${close ? 'pl-1' : '-translate-x-1/2'}`}
+                style={{ left: pct(Math.min(end, MEM)) }}
+              >
+                {end}
+              </span>
+            </>
+          )}
           <span className="absolute right-0">{MEM}</span>
         </div>
       </div>

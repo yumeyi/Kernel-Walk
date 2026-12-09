@@ -47,6 +47,7 @@ export const NOTES_ZH: Readonly<Record<string, string>> = {
   'vector → handler (IDT)': '向量 → 處理常式（IDT）',
   'page cache (source)': 'page cache（來源）',
   'buf (destination)': 'buf（目的地）',
+  'skb data (source)': 'skb 資料（來源）',
   'src: page, direct map of PFN 0x3a5f1': 'src：該 page 在直接映射區的位址，PFN 0x3a5f1',
   'sysret: return 4096': 'sysret：回傳 4096',
   'returns 4096': '回傳 4096',
@@ -105,7 +106,7 @@ export const NOTES_ZH: Readonly<Record<string, string>> = {
   'DMA write 1514 B': 'DMA 寫入 1514 B',
   'skb found in RX': '接收佇列裡已有 skb',
   // VM vs container
-  'nginx (ctr)': 'nginx（容器）',
+  'nginx (container)': 'nginx（容器內）',
   'QEMU (host)': 'QEMU（主機）',
   'EPT of the VM': 'VM 的 EPT',
   'guest RAM': '客體 RAM',
@@ -291,7 +292,13 @@ export function localizeNote(text: string, locale: Locale): string {
  */
 export function tidyFullWidth(text: string, locale: Locale): string {
   if (locale === 'en') return text;
-  return text.replace(/ +(?=[（「])/g, '').replace(/(?<=[）」]) +/g, '');
+  return (
+    text
+      .replace(/ +(?=[（「])/g, '')
+      .replace(/(?<=[）」]) +/g, '')
+      // a template's space after a Chinese name (`{p} 的位址空間` with p = 編輯器)
+      .replace(/(?<=[一-鿿]) +(?=[一-鿿])/g, '')
+  );
 }
 
 /**

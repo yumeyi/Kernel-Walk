@@ -44,3 +44,26 @@ describe('banker stage during a request', () => {
     expect(show(scan).querySelectorAll('td.delta')).toHaveLength(0);
   });
 });
+
+// Fix16 L-U12-04: the verdict step still said "Safe sequence so far: none yet".
+describe('banker finish order at the verdict', () => {
+  const last = (id: string) => {
+    const trace = simulate(PRESETS.find((p) => p.id === id)!.input);
+    return render(
+      <I18nProvider locale="en">
+        <Stage state={trace.at(-1)!.state} prev={trace.at(-2)!.state} t={t} />
+      </I18nProvider>,
+    ).container.textContent;
+  };
+  it('an unsafe state has no safe sequence', () => {
+    const text = last('unsafe-state');
+    expect(text).not.toContain('so far');
+    expect(text).not.toContain('none yet');
+    expect(text).toContain(strings.en['order.titleStuck']);
+  });
+  it('a safe state shows its safe sequence', () => {
+    const text = last('safe');
+    expect(text).toContain(strings.en['order.titleFinal']);
+    expect(text).not.toContain('so far');
+  });
+});

@@ -1,3 +1,3 @@
-- Capped at 60 actions on a single-producer, single-consumer circular buffer of *B* = 3 to 10 slots (default 5), producing sequential item numbers from `1`.
-- In the “in / out only” design, one slot is kept unused so capacity is *B* − 1; in the “with a shared counter” design, all *B* slots are usable (`cap = B`).
-- Each user action models one completed produce or consume step (interleaved `count` races are covered in later synchronization chapters).
+- Capped at 60 actions on a single-producer, single-consumer circular buffer of *B* = 3 to 10 slots (default 5), producing sequential item numbers from `1` and consuming them in first-in, first-out order.
+- In the “in / out only” design, one slot is kept unused to tell full from empty, so capacity is *B* − 1; in the “with a shared counter” design, the shared counter tells full from empty and all *B* slots are usable (`cap = B`).
+- Each user action models one completed produce or consume step, applied at once (interleaved `count` races and spin-waiting are not simulated; races are covered in later synchronization chapters).

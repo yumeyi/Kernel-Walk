@@ -28,9 +28,11 @@ void schedule(void) {                   /* every tick */
 }
 
 void on_tick(void) {
-    for (task *w : ready_queue)         /* AGING */
-        if (++w->waited % AGING_PERIOD == 0)
+    for (task *w : ready_queue) {
+        ++w->waited;
+        if (AGING && w->waited % AGING_PERIOD == 0)
             w->prio++;                  /* a long wait raises priority */ //@age
+    }
 }`,
 };
 

@@ -28,7 +28,7 @@ export const strings = defineStrings({
     'dyn.load':
       'The kernel maps prog1 into process P1, and also the dynamic linker that the executable names. The GOT slot for printf initially points back to its own PLT stub, so the address is not known yet.',
     'dyn.ldso':
-      'The dynamic linker (ld.so) runs first. It finds libc.so and maps it into P1. Its code pages are shared: the same physical frames serve every process that uses libc.so. Because the library is position-independent code, it needs no changes to its code pages, which is exactly why they can stay shared; code that needed load-time patching would end up as a private copy in each process.',
+      'The dynamic linker (ld.so) runs first. It finds libc.so and maps it into P1. Its code pages are shared: the same physical frames serve every process that uses libc.so. Because the library is position-independent code, it needs no changes to its code pages, which is exactly why they can stay shared; code that needed load-time patching would end up as a private copy in each process. Then it processes relocations; with lazy binding the printf slot still points back to its stub.',
     'dyn.firstCall':
       'main calls printf. The call goes to the PLT stub, which jumps through the GOT slot. That slot still points back into the stub, which pushes an index and enters the resolver.',
     'dyn.resolve':
@@ -119,7 +119,7 @@ export const strings = defineStrings({
     'dyn.load':
       '核心把 prog1 映射進行程 P1，也映射執行檔指定的動態連結器。printf 的 GOT 欄位一開始指回它自己的 PLT stub，所以位址還不知道。',
     'dyn.ldso':
-      '動態連結器（ld.so）先執行。它找到 libc.so 並映射進 P1。它的程式碼 page 是共享的：所有使用 libc.so 的行程都用同一批 frame。由於函式庫是與位置無關的程式碼（position-independent code, PIC），它的程式碼 page 不必被修改，這正是它們能保持共享的原因；若需要在載入時修補程式碼，每個行程就會各拿到一份私有副本。',
+      '動態連結器（ld.so）先執行。它找到 libc.so 並映射進 P1。它的程式碼 page 是共享的：所有使用 libc.so 的行程都用同一批 frame。由於函式庫是與位置無關的程式碼（position-independent code, PIC），它的程式碼 page 不必被修改，這正是它們能保持共享的原因；若需要在載入時修補程式碼，每個行程就會各拿到一份私有副本。接著處理重定位；在延遲綁定下，printf 的 GOT 欄位仍指回它的 stub。',
     'dyn.firstCall':
       'main 呼叫 printf。呼叫跳到 PLT stub，stub 再透過 GOT 欄位跳轉。該欄位仍指回 stub，於是 stub 推入一個索引並進入解析器（resolver）。',
     'dyn.resolve':

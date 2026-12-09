@@ -406,6 +406,7 @@ function BufferingView({ state, t, onSelectMode }: StageProps) {
         className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs"
       >
         <span className="font-semibold text-muted">{withColon(t('slot.label'))}</span>
+        {activeMode === 'unbuffered' && <span className="text-muted">{t('slot.none')}</span>}
         {activeMode !== 'unbuffered' && (
           <span className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5">
             <span className="font-mono text-muted">{t('slot.a')}</span>
@@ -1030,7 +1031,10 @@ function ErrorCacheView({ state, t }: StageProps) {
   const isOk = lastStatus === 'ok' || isHit;
   // a cache lookup is the cache's result; the device only reports while it is being read
   const lookup = state.phase === 'lookup' && (lastStatus === 'hit' || lastStatus === 'miss');
-  const devActive = state.phase === 'read' || state.phase === 'retry' || isEio;
+  // The device box shows the device's own result (Fix16 L-U19-04): OK or a sense error on a read
+  // step. RETRY is the retry policy's decision and -1 (EIO) what read() returns to the app; those
+  // stay in the request log and their own boxes.
+  const devResult = state.phase !== 'read' ? null : lastStatus === 'ok' ? 'ok' : 'sense';
 
   const boxW = 134;
   const boxH = 74;
@@ -1260,17 +1264,19 @@ function ErrorCacheView({ state, t }: StageProps) {
             fontSize={10.5}
             fontWeight={700}
             fill={
-              isErr
+              devResult === 'sense'
                 ? 'rgb(var(--err))'
-                : isRetry
-                  ? 'rgb(var(--warn))'
-                  : isOk
-                    ? 'rgb(var(--ok))'
-                    : 'rgb(var(--muted))'
+                : devResult === 'ok'
+                  ? 'rgb(var(--ok))'
+                  : 'rgb(var(--muted))'
             }
             className="font-mono"
           >
-            {devActive ? t(`ec.status.${lastStatus}` as StringKey) : '—'}
+            {devResult === 'ok'
+              ? t('ec.status.ok')
+              : devResult === 'sense'
+                ? t('ec.devSense')
+                : '—'}
           </text>
         </svg>
       </ScrollArea>

@@ -8,13 +8,12 @@ import { NumberSlider } from '@/components/NumberSlider';
 import { ScrollArea } from '@/components/ScrollArea';
 import { useLessonParam } from '@/components/useLessonParam';
 import { Workbench } from '@/components/Workbench';
-import { costs, curves, normalize, RANGES, TIMESLICE_US, type LockInput } from './engine';
+import { costs, curves, fmt, normalize, RANGES, TIMESLICE_US, type LockInput } from './engine';
 import { PRESETS } from './presets';
 import { strings, type StringKey } from './strings';
 
 const PRESET_IDS = PRESETS.map((p) => p.id);
 const TICKS = [0.1, 1, 10, 100, 1000, 10000];
-const fmt = (v: number) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2));
 
 export default function MutexSpinlockLesson() {
   const { t: tg, tl } = useI18n();
@@ -41,7 +40,12 @@ export default function MutexSpinlockLesson() {
         <Metric label={t('out.block')} value={`${fmt(r.block)} µs`} />
         <Metric label={t('out.hybrid')} value={`${fmt(r.hybrid)} µs`} />
         <Metric label={t('out.best')} value={t(`best.${r.best}` as StringKey)} />
-        <Metric label={t('out.breakEven')} value={`${fmt(r.threshold)} µs`} />
+        {/* with the holder preempted spinning always costs more: 2c is only the hybrid's threshold */}
+        <Metric
+          label={t(r.hasBreakEven ? 'out.breakEven' : 'out.threshold')}
+          value={`${fmt(r.threshold)} µs`}
+          hint={r.hasBreakEven ? undefined : t('out.noBreakEven')}
+        />
         <Metric label={t('out.ratio')} value={`× ${ratio.toFixed(2)}`} />
       </MetricGrid>
       <FormulaView
@@ -57,10 +61,9 @@ export default function MutexSpinlockLesson() {
           { lhs: t('series.block'), rhs: `2 × ${fmt(norm.switchUs)} = ${fmt(r.block)} µs` },
           {
             lhs: t('series.hybrid'),
-            rhs:
-              r.effectiveWait <= r.threshold
-                ? `${fmt(r.effectiveWait)} µs  (≤ 2c = ${fmt(r.threshold)})`
-                : `${fmt(r.threshold)} + ${fmt(r.block)} = ${fmt(r.hybrid)} µs`,
+            rhs: r.freeInTime
+              ? `${fmt(r.effectiveWait)} µs  (≤ 2c = ${fmt(r.threshold)})`
+              : `${fmt(r.threshold)} + ${fmt(r.block)} = ${fmt(r.hybrid)} µs`,
             result: true,
           },
           { op: '', rhs: t('formula.hybrid') },

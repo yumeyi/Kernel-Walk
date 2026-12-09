@@ -20,7 +20,7 @@ If both are blocking and the link has **zero capacity** (see below), you have a 
 
 ## 3. Buffering: capacity of the link
 
-- **Zero capacity**: no buffer; the sender must wait for the receiver (a rendezvous).
+- **Zero capacity**: no buffer; the sender must wait for the receiver (a rendezvous if the receiver blocks too).
 - **Bounded capacity**: up to *n* messages are queued. The sender waits only when the queue is full.
 - **Unbounded capacity**: the sender never waits — but memory use has no limit, so most real systems bound it (Erlang mailboxes are a notable unbounded exception).
 

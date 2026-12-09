@@ -19,6 +19,7 @@ import {
   type Input,
 } from './engine';
 import { PRESETS } from './presets';
+import { strings } from './strings';
 
 const classic: Input = { blockSize: 4096, pointerSize: 4, direct: 12, offset: 0 };
 
@@ -133,5 +134,22 @@ describe('index-block overhead (S-fs-implementation-11)', () => {
     expect(pct(0)).toBe('0%');
     expect(pct(0.0001)).toBe('< 0.001%');
     expect(pct(100)).toBe('100%');
+  });
+});
+
+describe('Fix16 inode findings', () => {
+  it('L-U23-02: a narrow-pointer file whose index blocks do not fit is flagged', () => {
+    const base = { blockSize: 512, pointerSize: 2, direct: 10 } as const;
+    expect(overhead({ ...base, offset: 33_490_944 })!.fits).toBe(false);
+    expect(overhead({ ...base, offset: 33_423_359 })!.fits).toBe(true);
+    // wide pointers: every reachable file fits
+    expect(overhead({ blockSize: 4096, pointerSize: 4, direct: 12, offset: 1e9 })!.fits).toBe(true);
+  });
+
+  it('L-U23-02/03: the stage says the maximum is an upper bound; the en formula line is short', () => {
+    expect(strings.en['m.maxLimited']).toContain('an upper bound');
+    expect(strings['zh-TW']['m.maxLimited']).toContain('上限');
+    expect(strings.en['f.limit'].length).toBeLessThanOrEqual(78);
+    expect(strings.en['f.limit']).toContain('an upper bound');
   });
 });

@@ -10,7 +10,8 @@ extern struct buf *cache_lookup(long block);          /* hash lookup */
 extern struct buf *cache_alloc(long block);           /* may evict the LRU buffer */
 extern void disk_read(struct buf *b);
 extern void disk_write(struct buf *b);
-extern void start_async_read(long block);
+/* may evict the LRU buffer, but never one of blocks from..to (this read-ahead window) */
+extern void start_async_read(long block, long from, long to);
 extern void cache_drop(struct buf *b);
 extern int cache_size;                                 /* blocks */
 
@@ -37,7 +38,7 @@ struct buf *read_block(struct file *f, long block, int ra_window, bool free_behi
         for (int k = 1; k <= ra_window && k < cache_size; k++) {
             if (block + k > f->last_block) break;      /* never past end of file */
             if (!cache_lookup(block + k))
-                start_async_read(block + k);           //@readahead
+                start_async_read(block + k, block, block + ra_window);  //@readahead
         }
     return b;
 }

@@ -29,7 +29,8 @@ export function Stage({ state, t, input }: { state: State; t: T; input: string }
   return (
     <div className="flex flex-col gap-2">
       <p className="m-0 text-xs text-muted">
-        {t('input.label', { n: state.input.length })}: {input}
+        {withColon(t('input.label', { n: state.input.length }))}
+        {input}
       </p>
       <div role="group" aria-label={t('stack.label')} className="flex flex-col gap-1.5">
         <p className="m-0 text-[11px] text-muted">{t('stack.higher')}</p>

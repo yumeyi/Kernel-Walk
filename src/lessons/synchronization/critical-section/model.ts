@@ -145,7 +145,7 @@ export const ATTEMPTS: Record<AttemptId, Attempt> = {
   },
   'flag-first': {
     id: 'flag-first',
-    name: { en: 'Raise flag, then wait', 'zh-TW': '先舉旗再等待' },
+    name: { en: 'Flag, then wait', 'zh-TW': '先舉旗再等待' },
     idea: { en: 'announce first, then check the other', 'zh-TW': '先宣告，再檢查對方' },
     why: {
       en: 'If both raise their flags before either checks, each waits for the other forever.',

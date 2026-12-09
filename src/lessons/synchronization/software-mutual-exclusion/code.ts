@@ -53,7 +53,7 @@ void process(int i) {                   /* j = 1 - i */
     }
 }`,
   bakery: `
-bool choosing[2] = {false, false};      /* shared */
+int  choosing[2] = {0, 0};              /* shared */
 int  number[2]   = {0, 0};              /* shared: 0 = not interested */
 
 void process(int i) {                   /* j = 1 - i */

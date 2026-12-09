@@ -26,7 +26,7 @@ export const strings = defineStrings({
       'The child reads again. The pipe is empty, but a write end is still open, so read() BLOCKS: more data might come.',
     'basic.closeParentWrite': 'The parent closes its write end. Now no write end exists anywhere.',
     'basic.eof':
-      'The blocked read() returns 0: end of file. The rule: read returns 0 only when the pipe is empty AND every write end is closed.',
+      'The blocked read() returns 0: end of file. The rule: read returns 0 only when the pipe is empty AND every write end is closed. The parent is already waiting for the child in wait().',
     'leak.forgot':
       'The parent closes its read end. But the child — the reader — does NOT close the write end it inherited. The pipe now has a writer that will never write: the reader itself.',
     'leak.write': 'The parent writes “hello” into the pipe.',
@@ -51,7 +51,7 @@ export const strings = defineStrings({
     'fifo.mkfifo':
       'mkfifo creates a special file in the file system. It carries no data on disk; it is a name through which processes reach a kernel pipe.',
     'fifo.openW':
-      'The writer opens the FIFO for writing. open() blocks until another process opens it for reading (a rendezvous).',
+      'The parent forks the writer, which opens the FIFO for writing. open() blocks until another process opens it for reading (a rendezvous).',
     'fifo.openR':
       'The reader (here the parent; an unrelated process could do the same) opens the FIFO. Both opens complete and the writer continues.',
     'fifo.write': 'The writer writes “hi there”.',
@@ -129,6 +129,7 @@ export const strings = defineStrings({
     'pipe.wait': 'a read now would block',
     'pipe.data': 'a read now returns the buffered bytes',
     'pipe.unopened': 'waiting for both ends to be opened',
+    'pipe.freed': 'every end is closed: the kernel has freed the pipe',
     'pipe.bytes': '{used} of {cap} bytes used',
     'pipe.noReader': 'no read end is open: a write raises SIGPIPE or fails with EPIPE',
     'pipe.full': 'full: a blocking write() would wait; a non-blocking one fails with EAGAIN',
@@ -171,7 +172,7 @@ export const strings = defineStrings({
       '子行程再讀一次。pipe 是空的，但仍有寫入端開著，所以 read() 會「阻塞」：還可能有更多資料送來。',
     'basic.closeParentWrite': '父行程關閉它的寫入端。現在任何地方都沒有寫入端了。',
     'basic.eof':
-      '被阻塞的 read() 回傳 0：檔案結尾。規則是：只有在 pipe 是空的、而且每個寫入端都已關閉時，read 才會回傳 0。',
+      '被阻塞的 read() 回傳 0：檔案結尾。規則是：只有在 pipe 是空的、而且每個寫入端都已關閉時，read 才會回傳 0。父行程這時已經在 wait() 中等待子行程。',
     'leak.forgot':
       '父行程關閉它的讀取端。但子行程，也就是讀取者，「沒有」關閉它繼承來的寫入端。現在 pipe 裡有一個永遠不會寫入的寫入者：就是讀取者自己。',
     'leak.write': '父行程把「hello」寫進 pipe。',
@@ -195,7 +196,7 @@ export const strings = defineStrings({
     'fifo.mkfifo':
       'mkfifo 在檔案系統中建立一個特殊檔案。它不在磁碟上存放資料，而是行程用來接到核心 pipe 的一個名稱。',
     'fifo.openW':
-      '寫入者以寫入模式開啟 FIFO。open() 會阻塞，直到另一個行程以讀取模式開啟它（會合）。',
+      '父行程 fork 出寫入者，寫入者以寫入模式開啟 FIFO。open() 會阻塞，直到另一個行程以讀取模式開啟它（會合）。',
     'fifo.openR':
       '讀取者（這裡是父行程；沒有親屬關係的行程也能這麼做）開啟 FIFO。兩個 open 都完成，寫入者繼續。',
     'fifo.write': '寫入者寫入「hi there」。',
@@ -274,6 +275,7 @@ export const strings = defineStrings({
     'pipe.wait': '現在 read 會阻塞',
     'pipe.data': '現在 read 會立刻讀出緩衝區中的資料',
     'pipe.unopened': '等待讀取端與寫入端同時開啟',
+    'pipe.freed': '所有端點都已關閉：核心已釋放這個 pipe',
     'pipe.bytes': '已使用 {used}／{cap} 位元組',
     'pipe.noReader': '沒有開著的讀取端：寫入會引發 SIGPIPE 或以 EPIPE 失敗',
     'pipe.full': '已滿：阻塞式 write() 會等待，非阻塞的則以 EAGAIN 失敗',

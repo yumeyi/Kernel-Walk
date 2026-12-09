@@ -12,12 +12,12 @@ int win_select_next(struct thread *ready_q[32]) {
 }
 
 void win_on_io_complete(struct win_thread *t, int boost) {
-    if (t->base >= 16) return;  /* RT never boosted */
+    if (t->base >= 16) return;  /* RT never boosted */  //@win-rt-skip
     t->curr = max(t->curr, min(15, t->base + boost));   //@win-boost
 }
 
 void win_on_quantum_end(struct win_thread *t) {
-    if (t->base < 16 && t->curr > t->base)
+    if (t->base < 16 && t->curr > t->base)  //@win-decay-check
         t->curr--;              /* decay back to base */ //@win-decay
 }
 

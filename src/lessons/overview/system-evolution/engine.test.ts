@@ -119,7 +119,7 @@ describe('system evolution', () => {
         for (const m of MODES) {
           const tr = simulate({ mode: m, jobs: p.jobs, quantum: q });
           tr.forEach((st, k) => {
-            if (k === 0 || k === tr.length - 1) return;
+            if (k === 0 || st.marks?.[0] === `${m}-end`) return;
             const prev = tr[k - 1]!.state;
             const r = prev.running;
             if (r === null) return;
@@ -149,5 +149,28 @@ describe('system evolution', () => {
     const two = at(2);
     expect(translate(strings.en, two.key, two.params)).toContain('a time slice of 2 units,');
     expect(translate(strings['zh-TW'], two.key, two.params)).toContain('（2 單位）');
+  });
+  it('Fix16 L-U01-01: the last tick is narrated like any other; the summary is a step of its own', () => {
+    for (const p of PRESETS)
+      for (let q = 1; q <= LIMITS.maxQuantum; q++)
+        for (const m of MODES) {
+          const tr = simulate({ mode: m, jobs: p.jobs, quantum: q });
+          const states = run({ mode: m, jobs: p.jobs, quantum: q });
+          const where = `${p.id}/${m}/q${q}`;
+          // one step per state, plus the summary
+          expect(tr.length, where).toBe(states.length + 1);
+          const [tick, end] = tr.slice(-2);
+          expect(end!.narration.key, where).toBe('tick.end');
+          expect(end!.marks, where).toEqual([`${m}-end`]);
+          expect(end!.state, where).toBe(tick!.state);
+          expect(tick!.narration.key, where).toMatch(/^tick\.(?!end|truncated)/);
+          expect(tick!.marks?.[0], where).not.toBe(`${m}-end`);
+        }
+    // mixed, multiprogramming: C runs and finishes in the last unit after B finished at 14
+    const mixed = PRESETS.find((p) => p.id === 'mixed')!;
+    const tr = simulate({ mode: 'multi', jobs: mixed.jobs, quantum: mixed.quantum });
+    const tick = tr.at(-2)!;
+    expect(tick.narration.params).toMatchObject({ s: 14, t: 15 });
+    expect(translate(strings.en, tick.narration.key, tick.narration.params)).toContain('C');
   });
 });

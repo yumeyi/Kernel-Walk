@@ -24,6 +24,12 @@ export const strings = defineStrings({
     'step.read': 'Page {p} is read from disk into frame {f}; the process waits for the read.',
     'step.prefetch':
       'Prepaging: page {p} is read into frame {f} together with the previous one. Same seek, so only the transfer is added.',
+    'step.prefetchOld':
+      'Prepaging: page {p} is read into frame {f}, taken from the free list (it still held page {v}, which can no longer be rescued by a soft fault). Same seek, so only the transfer is added.',
+    'step.prefetchOldWasted':
+      'Prepaging: page {p} is read into frame {f}, taken from the free list. That frame held page {v}, which was itself read ahead and never used: a wasted prefetch. Same seek, so only the transfer is added.',
+    'step.prefetchStop':
+      'No empty or free frame is left, and read-ahead never evicts a page: page {q} is not read ahead.',
     'step.daemonDirty':
       'Page daemon: the pool is below its target, so it takes LRU page {v} (frame {f}). The page is dirty and is written to disk in the background, then the frame goes to the free list, still holding the page.',
     'step.daemonClean':
@@ -95,6 +101,11 @@ export const strings = defineStrings({
     'step.read': 'page {p} 從磁碟讀入 frame {f}；行程要等這次讀取。',
     'step.prefetch':
       'prepaging：page {p} 與前一個 page 一起讀入 frame {f}。seek 只有一次，所以只增加傳輸時間。',
+    'step.prefetchOld':
+      'prepaging：page {p} 讀入從空閒串列拿來的 frame {f}（它原本存放 page {v}，該 page 以後不能再靠 soft page fault 救回）。seek 只有一次，所以只增加傳輸時間。',
+    'step.prefetchOldWasted':
+      'prepaging：page {p} 讀入從空閒串列拿來的 frame {f}。這個 frame 原本存放 page {v}，它本身也是預先讀入卻從未用到：這次預讀白費了。seek 只有一次，所以只增加傳輸時間。',
+    'step.prefetchStop': '已經沒有空的或空閒的 frame，而預讀從不逐出 page：page {q} 不預先讀入。',
     'step.daemonDirty':
       'page 常駐程式：池低於目標，所以它拿走最久未使用的 page {v}（frame {f}）。該 page 被修改過，於背景寫回磁碟，然後 frame 進入空閒串列，仍然保留著該 page。',
     'step.daemonClean':

@@ -1,3 +1,5 @@
+import { createRng } from '@/engine/rng';
+
 /**
  * Shared helpers for tests that drive every lesson's engine generically (placeholders, interactive fuzz).
  * Engines have different signatures, so each preset is tried with a few common call shapes; a shape is
@@ -78,4 +80,67 @@ export function candidates(engine: Mod, preset: Record<string, unknown>): unknow
   for (const c of [preset.mode, ...exportedChoices(engine)])
     if (c !== undefined) out.push([preset.id, c]);
   return out;
+}
+
+/** A step with its code marks, as `lessonTraces` yields it. */
+export type MarkedStep = Step & { marks?: readonly string[]; state?: unknown };
+
+/**
+ * Every trace a guard can get from a lesson's engine without its view: each preset, its actions
+ * reversed, doubled and shuffled, and random mixes of all presets' actions (a refusal or a
+ * one-item list often needs actions of two presets). Engines are called through `candidates`;
+ * shapes that do not give a trace of this lesson's keys are skipped. Lessons without an engine,
+ * presets or strings yield nothing.
+ */
+export function lessonTraces(
+  dir: string,
+): { strings: Strings; traces: () => Generator<MarkedStep[]> } | null {
+  const engine = engines[`${dir}/engine.ts`];
+  const list = presets[`${dir}/presets.ts`]?.PRESETS;
+  const strings = stringMods[`${dir}/strings.ts`]?.strings;
+  if (!engine || !strings || !Array.isArray(list)) return null;
+  const simulate = Object.entries(engine).find(
+    ([k, v]) => /^simulate/.test(k) && typeof v === 'function',
+  )?.[1] as ((...a: unknown[]) => unknown) | undefined;
+  if (!simulate) return null;
+  const rows = list as Record<string, unknown>[];
+  const pool = rows.flatMap((p) => (Array.isArray(p.actions) ? (p.actions as unknown[]) : []));
+  const mixes = [3, 4, 5].map((seed) => {
+    const rng = createRng(seed);
+    return Array.from(
+      { length: Math.min(30, pool.length * 2) },
+      () => pool[rng.int(0, pool.length - 1)],
+    );
+  });
+  const variantsOf = (actions: unknown[]) => {
+    const out = [actions, [...actions].reverse(), [...actions, ...actions]];
+    for (const seed of [1, 2]) {
+      const rng = createRng(seed);
+      const a = [...actions];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = rng.int(0, i);
+        [a[i], a[j]] = [a[j]!, a[i]!];
+      }
+      out.push(a);
+    }
+    return pool.length > 0 ? [...out, ...mixes] : out;
+  };
+  function* traces(): Generator<MarkedStep[]> {
+    for (const preset of rows) {
+      const variants = Array.isArray(preset.actions)
+        ? variantsOf(preset.actions).map((actions) => ({ ...preset, actions }))
+        : [preset];
+      for (const p of variants)
+        for (const args of candidates(engine!, p)) {
+          let trace: unknown;
+          try {
+            trace = simulate!(...args);
+          } catch {
+            continue;
+          }
+          if (isTrace(trace, strings!)) yield trace as MarkedStep[];
+        }
+    }
+  }
+  return { strings, traces };
 }

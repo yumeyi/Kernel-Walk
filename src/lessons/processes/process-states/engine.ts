@@ -78,6 +78,17 @@ export const legalEvents = (s: State, proc: number): EventId[] =>
 
 type Result = { state: State; key: StringKey; params: Record<string, string | number> };
 
+/**
+ * The branch an accepted event takes inside its handler, for events whose handler has more than one
+ * path (Fix16 L-U03-03): the mark of that `if` line in code.ts, or null for a single-path handler.
+ */
+export function branchMark(event: EventId, from: PState): string | null {
+  if (event === 'ioDone') return from === 'blockedSusp' ? 'ioDone-susp' : 'ioDone-waiting';
+  if (event === 'swapOut') return from === 'waiting' ? 'swapOut-waiting' : 'swapOut-ready';
+  if (event === 'swapIn') return from === 'blockedSusp' ? 'swapIn-blocked' : 'swapIn-ready';
+  return null;
+}
+
 function apply(s: State, a: Action): Result {
   const proc = PROCS[a.proc] ? a.proc : 0;
   const name = PROCS[proc]!;
@@ -89,7 +100,9 @@ function apply(s: State, a: Action): Result {
     const states = s.states.map((x, i) => (i === proc ? to : x));
     return {
       state: { states, accepted: s.accepted + 1, refused: s.refused, last: proc },
-      key: `ok.${a.event}` as StringKey,
+      key: (a.event === 'ioDone' && from === 'blockedSusp'
+        ? 'ok.ioDoneSusp'
+        : `ok.${a.event}`) as StringKey,
       params,
     };
   }
@@ -113,10 +126,11 @@ export function simulate(actions: readonly Action[]): Trace<State, StringKey> {
       const r = apply(state, action);
       // a refused event returns at its guard: highlight that line, not the whole handler
       const refused = r.state.refused > state.refused;
+      const branch = branchMark(action.event, r.params.from as PState);
       return {
         state: r.state,
         narration: { key: r.key, params: r.params },
-        marks: [refused ? `${action.event}-no` : action.event],
+        marks: refused ? [`${action.event}-no`] : [action.event, ...(branch ? [branch] : [])],
       };
     },
   );

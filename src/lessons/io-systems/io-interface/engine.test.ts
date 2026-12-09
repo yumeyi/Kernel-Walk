@@ -307,3 +307,55 @@ describe('Fix4 io-interface findings', () => {
       if (s.narration.key === 'step.nb.idle') expect(s.marks).toEqual(['nb-idle']);
   });
 });
+
+describe('Fix16 io-interface narration', () => {
+  const grid: IoInterfaceInput[] = [];
+  for (const deviceWait of [0, 1, 3, 10])
+    for (const appWork of [0, 1, 3, 4, 12, 20])
+      for (const pollInterval of [1, 4, 6])
+        grid.push({ ...DEFAULT_INPUT, deviceWait, appWork, pollInterval });
+  const render = (loc: 'en' | 'zh-TW', key: StringKey, params?: Params) =>
+    formatTemplate(strings[loc][key], params);
+
+  it('L-U18-02: the last step of every mode states the total time', () => {
+    for (const input of grid)
+      for (const mode of MODES)
+        for (const regularFile of [false, true]) {
+          const last = simulate(input, mode, { regularFile }).at(-1)!;
+          expect(render('en', last.narration.key, last.narration.params)).toMatch(/Total:? /);
+          expect(render('zh-TW', last.narration.key, last.narration.params)).toMatch(/總(耗時|計)/);
+        }
+  });
+
+  it('L-U18-03: a slice shorter than the interval works and then idles, and lights both lines', () => {
+    const input = {
+      ...DEFAULT_INPUT,
+      deviceWait: 20,
+      copyTime: 2,
+      syscallCost: 2,
+      pollInterval: 6,
+      appWork: 7,
+    };
+    const partial = simulate(input, 'nonblocking').find(
+      (s) => s.narration.key === 'step.nb.workIdle',
+    )!;
+    expect(partial.marks).toEqual(['nb-work', 'nb-idle']);
+    expect(partial.narration.params).toMatchObject({ workSlice: 1, idle: 5, pollInterval: 6 });
+    // a whole slice of work lights only the work line
+    for (const s of simulate(input, 'nonblocking'))
+      if (s.narration.key === 'step.nb.work') expect(s.marks).toEqual(['nb-work']);
+    // the code no longer says work and waiting exclude each other
+    expect(nonblockingCode.code).not.toMatch(/else wait/);
+  });
+
+  it('L-U18-04: data that is already buffered never "arrives" or waits for the device', () => {
+    for (const input of grid.filter((g) => g.deviceWait === 0))
+      for (const mode of IO_MODELS)
+        for (const s of simulate(input, mode)) {
+          expect(render('en', s.narration.key, s.narration.params)).not.toMatch(
+            /arrives|device wait/,
+          );
+          expect(render('zh-TW', s.narration.key, s.narration.params)).not.toMatch(/抵達|裝置等待/);
+        }
+  });
+});

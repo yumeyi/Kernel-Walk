@@ -102,7 +102,8 @@ export const strings = defineStrings({
       'The timer fires (priority {prio}). {prio} > IPL {ipl}, so it may interrupt the disk handler.',
     'nested.timerEnter':
       'The disk handler’s own context is pushed on top of the user’s. Two contexts are now saved, and the IPL is 3.',
-    'nested.timerRun': 'The timer handler updates the tick count and the time slice, quickly.',
+    'nested.timerRun':
+      'The timer handler updates the tick count and the time slice, quickly, and acknowledges its interrupt.',
     'nested.backToDisk':
       '`iret` returns to the disk handler, exactly where it was interrupted. IPL back to 2; the keyboard is still waiting.',
     'nested.diskDone': 'The disk handler finishes and acknowledges its interrupt.',
@@ -112,7 +113,8 @@ export const strings = defineStrings({
       '`iret` pops the user PC and flags, which turns interrupts back on. Back in user mode, the keyboard is still requesting.',
     'nested.kbdNow':
       'Before the user program executes another instruction, the CPU takes the keyboard interrupt (vector 33).',
-    'nested.kbdRun': 'The keyboard handler reads the key. Nothing was lost, only delayed.',
+    'nested.kbdRun':
+      'The keyboard handler reads the key and acknowledges its interrupt. Nothing was lost, only delayed.',
     'nested.resume':
       'Back to the user program. Higher-priority handlers finished first (timer, disk, then keyboard), and each was short.',
   },
@@ -209,7 +211,7 @@ export const strings = defineStrings({
     'nested.timer': '計時器觸發（優先權 {prio}）。{prio} > IPL {ipl}，因此可以中斷磁碟處理常式。',
     'nested.timerEnter':
       '磁碟處理常式自己的狀態被推到使用者狀態之上。現在儲存了兩層狀態，IPL 為 3。',
-    'nested.timerRun': '計時器處理常式快速更新時脈計數與時間配額。',
+    'nested.timerRun': '計時器處理常式快速更新時脈計數與時間配額，並回報中斷結束。',
     'nested.backToDisk': '`iret` 回到磁碟處理常式被打斷的地方。IPL 回到 2；鍵盤仍是待處理。',
     'nested.diskDone': '磁碟處理常式完成，並回報中斷結束。',
     'nested.unmask':
@@ -217,7 +219,7 @@ export const strings = defineStrings({
     'nested.diskIret':
       '`iret` 彈出使用者的 PC 與旗標，中斷隨之重新開啟。回到使用者模式，鍵盤仍在請求中。',
     'nested.kbdNow': '在使用者程式執行下一道指令之前，CPU 先接受鍵盤中斷（向量 33）。',
-    'nested.kbdRun': '鍵盤處理常式讀取按鍵。沒有遺失，只是延後了。',
+    'nested.kbdRun': '鍵盤處理常式讀取按鍵，並回報中斷結束。沒有遺失，只是延後了。',
     'nested.resume':
       '回到使用者程式。較高優先權的處理常式先完成（計時器、磁碟，然後是鍵盤），而且每個都很短。',
   },

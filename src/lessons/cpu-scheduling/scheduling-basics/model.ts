@@ -148,6 +148,16 @@ export function schedulesAt(id: DecisionId, preemptive: boolean): boolean {
   return preemptive || DECISION_INFO[id].forced;
 }
 
+/**
+ * Code marks of a transition: in a non-preemptive kernel the timer and wake-up handlers stop at
+ * their `if (preemptive && …)`, so the branch that calls schedule() is not lit (L-U08-02).
+ */
+export function decisionMarks(id: DecisionId, preemptive: boolean): string[] {
+  return schedulesAt(id, preemptive) && (id === 'timeout' || id === 'wake')
+    ? [id, `${id}-preempt`]
+    : [id];
+}
+
 /* ---------- Timing metrics on one process's timeline ---------- */
 
 export type MetricId = 'arrival' | 'dispatch' | 'response' | 'waiting' | 'turnaround' | 'burst';
@@ -242,7 +252,10 @@ export const METRIC_INFO: Record<MetricId, MetricInfo> = {
   dispatch: {
     id: 'dispatch',
     name: { en: 'Dispatch latency', 'zh-TW': '派送延遲' },
-    formula: { en: 'latency = 1 + 1 = 2 ms', 'zh-TW': '延遲 = 1 + 1 = 2 ms' },
+    formula: {
+      en: 'latency = 1 ms per dispatch; dispatched twice → 1 + 1 = 2 ms',
+      'zh-TW': '每次派送延遲 1 ms；派送兩次 → 1 + 1 = 2 ms',
+    },
     detail: {
       en: 'The time the dispatcher needs to stop one process and start another: a context switch, a switch to user mode and a jump to the right instruction. The CPU does no useful work meanwhile, so it should be as small as possible. Here it is counted as waiting time of the process being dispatched.',
       'zh-TW':

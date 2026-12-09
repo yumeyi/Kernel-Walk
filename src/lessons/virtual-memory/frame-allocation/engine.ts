@@ -78,6 +78,31 @@ function weight(p: ProcSpec, method: Method): number {
   return method === 'proportional' ? p.pages : method === 'priority' ? p.priority : 1;
 }
 
+/**
+ * The table's note for one row, as a string key and its parameters (one copy of the rule). A
+ * process with fewer pages than the minimum is raised to all of its pages, not to the minimum
+ * (Fix16 L-U15-03).
+ */
+export function rowNote(
+  r: AllocResult,
+  i: number,
+  minFrames: number,
+):
+  | { key: 'note.starved' | 'note.raised'; params?: undefined }
+  | { key: 'note.capped' | 'note.donated'; params: { n: number } }
+  | { key: 'note.raisedPages'; params: { n: number; min: number } }
+  | null {
+  const row = r.rows[i]!;
+  if (r.infeasible && row.frames < row.need) return { key: 'note.starved' };
+  if (row.capped > 0) return { key: 'note.capped', params: { n: row.capped } };
+  if (row.frames > row.raw && row.frames <= row.need)
+    return row.need < minFrames
+      ? { key: 'note.raisedPages', params: { n: row.need, min: minFrames } }
+      : { key: 'note.raised' };
+  if (row.donated > 0) return { key: 'note.donated', params: { n: row.donated } };
+  return null;
+}
+
 export function allocate(rawInput: AllocInput): AllocResult {
   const { frames, procs, method, minFrames } = normalize(rawInput);
   const n = procs.length;

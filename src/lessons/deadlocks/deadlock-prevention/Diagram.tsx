@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useI18n } from '@/i18n/I18nProvider';
 import { LOCKS, type Edge, type LockName } from './model';
 import type { StringKey } from './strings';
 
@@ -15,6 +16,7 @@ const R = 26;
 /** Lock-order graph: an arrow x → y means “some thread takes y while holding x”. */
 export function LockGraph({ edges, cycle, t }: { edges: Edge[]; cycle: LockName[] | null; t: T }) {
   const uid = useId();
+  const { joinList } = useI18n();
   const onCycle = (e: Edge) => {
     if (!cycle) return false;
     const i = cycle.indexOf(e.from);
@@ -23,6 +25,16 @@ export function LockGraph({ edges, cycle, t }: { edges: Edge[]; cycle: LockName[
   /** How many earlier edges share edge i's from → to (they would draw on the same curve). */
   const sameBefore = (i: number) =>
     edges.slice(0, i).filter((o) => o.from === edges[i]!.from && o.to === edges[i]!.to).length;
+  /**
+   * Same-direction edges bow only 10 units apart at their labels, so their labels overlapped
+   * (L-U12-03): the outermost curve carries one label naming every thread of the group.
+   */
+  const labelOf = (i: number): string | null => {
+    const e = edges[i]!;
+    const group = edges.filter((o) => o.from === e.from && o.to === e.to);
+    if (sameBefore(i) !== group.length - 1) return null;
+    return joinList(group.map((o) => `T${o.thread + 1}`));
+  };
   return (
     <svg
       viewBox="0 0 480 250"
@@ -64,6 +76,7 @@ export function LockGraph({ edges, cycle, t }: { edges: Edge[]; cycle: LockName[
         const ex = q.x - ux * (R + 4);
         const ey = q.y - uy * (R + 4);
         const bad = onCycle(e);
+        const label = labelOf(i);
         return (
           <g key={i}>
             <path
@@ -74,17 +87,19 @@ export function LockGraph({ edges, cycle, t }: { edges: Edge[]; cycle: LockName[
               strokeDasharray={bad ? undefined : '6 3'}
               markerEnd={`url(#${uid}-m${e.thread % 4})`}
             />
-            <text
-              x={(sx + 2 * mx + ex) / 4}
-              y={(sy + 2 * my + ey) / 4 - 4}
-              textAnchor="middle"
-              // ≥ 10 px when the 480-unit graph shrinks to a phone's ~350 px (ARCHITECTURE §8)
-              fontSize={14}
-              fontWeight={600}
-              fill="rgb(var(--text))"
-            >
-              T{e.thread + 1}
-            </text>
+            {label !== null && (
+              <text
+                x={(sx + 2 * mx + ex) / 4}
+                y={(sy + 2 * my + ey) / 4 - 4}
+                textAnchor="middle"
+                // ≥ 10 px when the 480-unit graph shrinks to a phone's ~350 px (ARCHITECTURE §8)
+                fontSize={14}
+                fontWeight={600}
+                fill="rgb(var(--text))"
+              >
+                {label}
+              </text>
+            )}
           </g>
         );
       })}

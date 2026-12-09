@@ -1,3 +1,4 @@
+import { copyCacheMisses } from '../counting';
 import { KERNEL_FRAMES, vm } from './memory';
 import { EDITOR, NOBODY } from './pcb';
 import {
@@ -283,7 +284,15 @@ export const networkPacket: Scenario<NetVariant> = {
     ev.push({
       narration: 'np.copy',
       ns: 450,
-      counts: { copyBytes: 1460 },
+      // 1460 B in 64-byte lines: 23 misses reading the skb data and 23 allocating buf's lines
+      // (copyCacheMisses, see counting.ts), as rf.copy counts its 4 KiB copy
+      counts: { copyBytes: 1460, cacheMiss: copyCacheMisses(1460) },
+      cache: {
+        0: [
+          { addr: '0x2a880840 … +1460 B', state: 'E', what: 'skb data (source)' },
+          { addr: '0x1d3b2000 … +1460 B', state: 'M', what: 'buf (destination)' },
+        ],
+      },
       lessons: ['storage-hierarchy', 'io-request-lifecycle'],
       message: {
         path: ['ram.pc', 'bus', 'cpu0', 'bus', 'ram.buf'],

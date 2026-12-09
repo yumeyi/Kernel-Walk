@@ -64,8 +64,10 @@ export default function RpcLesson() {
       <ScenarioTabs
         label={t('sem.label')}
         value={semantics}
+        ignoreActive
         onChange={(s) => {
-          setSemantics(s as Semantics);
+          // a default picked by hand is written too: ?preset= stays and would fill in its own value
+          setSemantics(s as Semantics, { explicit: true });
           log.detach();
         }}
         scenarios={SEMANTICS.map((s) => ({ id: s, label: t(`sem.${s}` as StringKey) }))}

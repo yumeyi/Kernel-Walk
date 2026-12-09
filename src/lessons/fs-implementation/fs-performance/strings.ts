@@ -10,6 +10,8 @@ export const strings = defineStrings({
     'step.miss': 'Read block {block}: miss. The program waits for a disk read (10 units).',
     'step.missEvict':
       'Read block {block}: miss (10 units). The cache was full, so block {victim} (least recently used) was evicted.',
+    'step.missEvictPrefetched':
+      'Read block {block}: miss (10 units). The cache was full, so block {victim} (least recently used) was evicted, though read-ahead had fetched it and it was not read yet: that read-ahead was wasted.',
     'step.missEvictDirty':
       'Read block {block}: miss. The cache is full and its least recently used block {victim} is dirty, so it is first written to disk (10 units), then block {block} is read (10 units).',
     'step.readahead':
@@ -20,10 +22,6 @@ export const strings = defineStrings({
       'Sequential pattern detected after block {block}: read-ahead fetches blocks {list} in the background ({n} disk reads). To make room, the LRU evicts from the cache: {evicted}.',
     'step.readaheadEvict.one':
       'Sequential pattern detected after block {block}: read-ahead fetches block {list} in the background (1 disk read). To make room, the LRU evicts from the cache: {evicted}.',
-    'step.readaheadThrash':
-      'Sequential pattern detected after block {block}: read-ahead fetches blocks {list} in the background ({n} disk reads). To make room, the LRU evicts from the cache: {evicted}, including {unused}: prefetched earlier and not read yet. The window is too big for this cache (read-ahead thrashing), so those blocks will be read again.',
-    'step.readaheadThrash.one':
-      'Sequential pattern detected after block {block}: read-ahead fetches block {list} in the background (1 disk read). To make room, the LRU evicts from the cache: {evicted}, including {unused}: prefetched earlier and not read yet. The window is too big for this cache (read-ahead thrashing), so those blocks will be read again.',
     'step.freebehind':
       'Free-behind: block {block} was already consumed by the sequential scan, so it is dropped now instead of pushing out blocks that will be reused.',
     'step.writeSync':
@@ -74,14 +72,14 @@ export const strings = defineStrings({
     'step.miss': '讀取區塊 {block}：未命中。程式要等待一次磁碟讀取（10 單位）。',
     'step.missEvict':
       '讀取區塊 {block}：未命中（10 單位）。快取已滿，所以逐出了區塊 {victim}（最久沒用過）。',
+    'step.missEvictPrefetched':
+      '讀取區塊 {block}：未命中（10 單位）。快取已滿，所以逐出了區塊 {victim}（最久沒用過），但它是預讀進來、還沒用到的區塊：那次預讀白費了。',
     'step.missEvictDirty':
       '讀取區塊 {block}：未命中。快取已滿，而最久沒用過的區塊 {victim} 是髒的，所以要先把它寫回磁碟（10 單位），再讀入區塊 {block}（10 單位）。',
     'step.readahead':
-      '在區塊 {block} 之後偵測到循序模式：預讀在背景為區塊 {list} 發出 {n} 次磁碟讀取，程式不需要等它們。',
+      '在區塊 {block} 之後偵測到循序模式：預讀在背景為區塊 {list} 發出 {n} 次磁碟讀取，程式不必等待讀取完成。',
     'step.readaheadEvict':
       '在區塊 {block} 之後偵測到循序模式：預讀在背景為區塊 {list} 發出 {n} 次磁碟讀取。為了騰出空間，LRU 逐出了區塊 {evicted}。',
-    'step.readaheadThrash':
-      '在區塊 {block} 之後偵測到循序模式：預讀在背景為區塊 {list} 發出 {n} 次磁碟讀取。為了騰出空間，LRU 逐出了區塊 {evicted}，其中 {unused} 是先前預讀、還沒用到的區塊。預讀視窗對這個快取太大了（readahead thrashing），這些區塊之後還得再讀一次。',
     'step.freebehind':
       '用後即丟：區塊 {block} 已被循序掃描用完，現在就丟掉，以免擠掉之後還會再用的區塊。',
     'step.writeSync': '同步寫入區塊 {block}：資料先寫到磁碟，write() 才返回（10 單位）。',

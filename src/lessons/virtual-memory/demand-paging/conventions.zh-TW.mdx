@@ -1,4 +1,4 @@
 - 記憶體有 4 個 <Term id="frame" first />。行程有 6 個合法的 <Term id="page" first />，編號 0–5；<Term id="page-table" first /> 另有兩項（6 與 7），代表位址空間之外的位址。
 - 犧牲者是最早載入的 page（FIFO）。這只是為了讓示範簡短；真正的策略是 <LessonLink id="page-replacement">page replacement</LessonLink> 的主題。
-- 磁碟區塊編號是 100 + page number。free-frame list、TLB（translation look-aside buffer，轉譯後備緩衝區）與權限位元都省略。
+- 磁碟區塊編號是 100 + page number。free-frame list 不另外畫出：空的 frame 就在 free-frame list 上。TLB（translation look-aside buffer，轉譯後備緩衝區）與權限位元則省略。
 - 寫入時由硬體設定修改位元（dirty bit）；真實系統把修改位元放在 <Term id="page-table-entry" first /> 中，模擬器則顯示在 frame 上。模擬器像教科書一樣先寫回（write-back）犧牲者再使它的項目無效；真實核心會先解除映射（並清除 TLB 項目），避免 page 在寫入期間被修改。

@@ -251,3 +251,20 @@ describe('memory-mapped files', () => {
     expect(p.input.ops.filter((o) => formatOps([o]) === 'read A 0')).toHaveLength(2);
   });
 });
+
+// Fix16 L-U16-V-01: B's private copy and A's page-cache write both read "version 2"
+describe('every write gets its own version', () => {
+  it('a private copy and a later shared write never share a version number', () => {
+    const t = run('map A shared, map B private, B:W:0, A:W:0, B:R:0, A:R:0');
+    const last = t.at(-1)!.state;
+    const versions = last.frames
+      .filter((f) => f.kind !== 'free' && f.page === 0)
+      .map((f) => f.version);
+    expect(versions.length).toBe(2);
+    expect(new Set(versions).size).toBe(2);
+    const seen = t
+      .filter((x) => x.state.op?.kind === 'access' && !x.state.op.write)
+      .map((x) => x.state.seen);
+    expect(seen.at(-1)).not.toBe(seen.at(-2));
+  });
+});

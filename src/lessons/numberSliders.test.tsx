@@ -51,3 +51,50 @@ describe('slider number boxes show the value in use', () => {
     });
   }
 });
+
+/**
+ * Fix16 M-U19-02: one arrow-key step up from a slider's low end changes the value. A log slider
+ * packs several positions into one value there; when the lesson rounds in `onChange` (instead of
+ * passing `integer` or `quantize`), the value rounds back and the arrow keys never move it.
+ */
+const STEP_PENDING: Record<string, string> = {};
+
+describe('an arrow step at a slider’s low end moves the value', () => {
+  const run = async (id: string) => {
+    const Lesson = (await mods[`./${id}/Lesson.tsx`]!()).default;
+    const { container } = renderLesson(Lesson);
+    const stuck: string[] = [];
+    try {
+      const tabs = [null, ...container.querySelectorAll<HTMLElement>('[role="tab"]')];
+      for (const tab of tabs) {
+        if (tab)
+          act(() => {
+            fireEvent.click(tab);
+          });
+        for (const range of container.querySelectorAll<HTMLInputElement>('input[type="range"]')) {
+          if (range.getAttribute('aria-label') === 'Step position') continue;
+          if (!range.parentElement?.querySelector('input[inputmode="decimal"]')) continue;
+          const min = Number(range.min);
+          const step = Number(range.step) || 1;
+          act(() => {
+            fireEvent.change(range, { target: { value: String(min) } });
+          });
+          const before = range.getAttribute('aria-valuetext');
+          act(() => {
+            fireEvent.change(range, { target: { value: String(min + step) } });
+          });
+          if (range.getAttribute('aria-valuetext') === before)
+            stuck.push(`${range.parentElement.querySelector('label')?.textContent}: ${before}`);
+        }
+      }
+    } finally {
+      cleanup();
+    }
+    expect(stuck).toEqual([]);
+  };
+  const ids = Object.keys(mods).map((p) => p.replace(/^\.\//, '').replace(/\/Lesson\.tsx$/, ''));
+  for (const id of ids) {
+    if (id in STEP_PENDING) it.fails(`${id} (pending)`, () => run(id));
+    else it(id, () => run(id));
+  }
+});

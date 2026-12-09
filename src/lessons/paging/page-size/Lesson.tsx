@@ -91,7 +91,12 @@ export default function PageSizeLesson() {
         <Metric label={t('out.waste')} value={bytes(r.lastPageWaste)} />
         <Metric
           label={t(r.pageExceedsProc ? 'out.overheadOne' : 'out.overhead')}
-          value={`${bytes(r.expectedOverhead)} (${nf(r.overheadShare * 100, 1)}%)`}
+          value={
+            // a page far larger than the process: a multiple reads better than 1,638,300%
+            r.overheadShare >= 10
+              ? t('out.shareTimes', { v: bytes(r.expectedOverhead), x: nf(r.overheadShare, 0) })
+              : t('out.share', { v: bytes(r.expectedOverhead), p: nf(r.overheadShare * 100, 1) })
+          }
         />
         <Metric label={t('out.optimal')} value={bytes(r.optimalBytes)} />
       </MetricGrid>
@@ -277,8 +282,9 @@ export default function PageSizeLesson() {
         min={RANGES.procKiB[0]}
         max={RANGES.procKiB[1]}
         log
+        integer
         unit="KB"
-        onChange={(v) => set({ procKiB: Math.round(v) })}
+        onChange={(v) => set({ procKiB: v })}
       />
     </div>
   );

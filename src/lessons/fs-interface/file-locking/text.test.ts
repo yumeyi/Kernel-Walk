@@ -5,6 +5,8 @@ import content_en from './content.en.mdx?raw';
 import meta from './meta';
 import { strings } from './strings';
 import conventions_en from './conventions.en.mdx?raw';
+import conventions_zh from './conventions.zh-TW.mdx?raw';
+import { code } from './code';
 
 describe('file-locking lesson text', () => {
   it('Fix5: conventions describe conversions as the engine does', () => {
@@ -53,5 +55,13 @@ describe('file-locking lesson text', () => {
     expect(content_zh).toContain('會立刻以 `EDEADLK` 失敗');
     expect(quiz[2]!.explanation.en).toContain('EDEADLK');
     expect(quiz[2]!.explanation['zh-TW']).toContain('EDEADLK');
+  });
+
+  it('Fix16 L-U20-02: the Mandatory tab says conversions still follow flock(), not fcntl()', () => {
+    expect(strings.en['step.initMand']).toContain('converts locks as flock() does');
+    expect(strings['zh-TW']['step.initMand']).toContain('鎖的轉換也照 flock() 先放掉舊鎖');
+    expect(conventions_en).toContain('In both modes a conversion drops the old lock');
+    expect(conventions_zh).toContain('兩種模式的鎖型態轉換都和 `flock()` 一樣');
+    expect(code.code).toContain('Conversions still follow flock()');
   });
 });

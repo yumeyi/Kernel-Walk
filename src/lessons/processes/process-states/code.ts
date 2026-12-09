@@ -37,8 +37,8 @@ bool io_wait(struct pcb *p) {                    //@ioWait
     return true;
 }
 bool io_done(struct pcb *p) {                    //@ioDone
-    if (p->state == WAITING) { p->state = READY; enqueue_ready(p); return true; }
-    if (p->state == BLOCKED_SUSPENDED) { p->state = READY_SUSPENDED; return true; }
+    if (p->state == WAITING) { p->state = READY; enqueue_ready(p); return true; }  //@ioDone-waiting
+    if (p->state == BLOCKED_SUSPENDED) { p->state = READY_SUSPENDED; return true; }  //@ioDone-susp
     return false;                                /* the event came for a process that was not waiting */ //@ioDone-no
 }
 bool exit_process(struct pcb *p) {               //@exit
@@ -47,15 +47,15 @@ bool exit_process(struct pcb *p) {               //@exit
     return true;
 }
 bool swap_out(struct pcb *p) {                   //@swapOut
-    if (p->state == READY) { p->state = READY_SUSPENDED; dequeue_ready(p); }
-    else if (p->state == WAITING) p->state = BLOCKED_SUSPENDED;
+    if (p->state == READY) { p->state = READY_SUSPENDED; dequeue_ready(p); }  //@swapOut-ready
+    else if (p->state == WAITING) p->state = BLOCKED_SUSPENDED;  //@swapOut-waiting
     else return false;                           /* this model never swaps out the running process */ //@swapOut-no
     swap_out_memory(p);
     return true;
 }
 bool swap_in(struct pcb *p) {                    //@swapIn
-    if (p->state == READY_SUSPENDED) p->state = READY;
-    else if (p->state == BLOCKED_SUSPENDED) p->state = WAITING;
+    if (p->state == READY_SUSPENDED) p->state = READY;  //@swapIn-ready
+    else if (p->state == BLOCKED_SUSPENDED) p->state = WAITING;  //@swapIn-blocked
     else return false;                           //@swapIn-no
     swap_in_memory(p);
     if (p->state == READY) enqueue_ready(p);     /* back in the ready queue */

@@ -10,7 +10,7 @@ import {
   type ProgState,
   type SemKey,
 } from '@/engine/semProgram';
-import type { Trace } from '@/engine/trace';
+import type { Narration, Trace } from '@/engine/trace';
 
 /*
  * Three threads, each entering a critical section twice, protected by a lock built from an atomic
@@ -98,14 +98,58 @@ export function threadStatus(id: ScenarioId, state: State, thread: number) {
   return runnable(scenario(id), state, thread);
 }
 
-export function simulate(actions: readonly Action[], id: ScenarioId): Trace<State, SemKey> {
+/** tas and swap declare `bool lock`: the stage and the narration write false/true there, as the code does. */
+export const BOOL_LOCK: ReadonlySet<ScenarioId> = new Set(['tas', 'swap']);
+
+/** How the shared variable `name` reads on screen in scenario `id` (one formula for stage and narration). */
+export function varText(id: ScenarioId, name: string, v: number): string {
+  return BOOL_LOCK.has(id) && name === 'lock' ? String(v !== 0) : String(v);
+}
+
+export type Key =
+  SemKey | 'n.storeEnterCs' | 'n.storeViolation' | 'n.lockAcquireBool' | 'n.lockSpinBool';
+
+/*
+ * The shared program engine narrates every store as a plain assignment and the lock instructions in
+ * 0/1. Here a store that takes the thread into the critical section (the broken lock's `lock = 1`)
+ * says so, and so does the one that breaks mutual exclusion (L-U09-03); a bool lock reads
+ * false/true (L-U09-04). Decided on the states, not on the step number.
+ */
+function narrate(
+  id: ScenarioId,
+  prev: State,
+  next: State,
+  thread: number,
+  n: Narration<SemKey>,
+): Narration<Key> {
+  const p = n.params ?? {};
+  if (n.key === 'n.store') {
+    const v = varText(id, String(p.var), Number(p.v));
+    const entered = next.inside[thread] === 'cs' && prev.inside[thread] !== 'cs';
+    if (next.violated && !prev.violated && entered) {
+      const others = scenario(id).names.filter((_, i) => i !== thread && next.inside[i] === 'cs');
+      return { key: 'n.storeViolation', params: { ...p, v, other: others } };
+    }
+    if (entered) return { key: 'n.storeEnterCs', params: { ...p, v } };
+    return { key: 'n.store', params: { ...p, v } };
+  }
+  if (BOOL_LOCK.has(id) && n.key === 'n.lockAcquire') return { ...n, key: 'n.lockAcquireBool' };
+  if (BOOL_LOCK.has(id) && n.key === 'n.lockSpin') return { ...n, key: 'n.lockSpinBool' };
+  return n;
+}
+
+export function simulate(actions: readonly Action[], id: ScenarioId): Trace<State, Key> {
   const scn = scenario(id);
-  return buildActionTrace<State, Action, SemKey>(
+  return buildActionTrace<State, Action, Key>(
     { state: initialProgState(scn), narration: { key: 'n.init' }, marks: [] },
     actions.slice(0, LIMITS.maxActions),
     (state, a) => {
       const t = stepProgram(scn, state, a.thread);
-      return { state: t.state, narration: t.narration, marks: t.marks };
+      return {
+        state: t.state,
+        narration: narrate(id, state, t.state, a.thread, t.narration),
+        marks: t.marks,
+      };
     },
   );
 }

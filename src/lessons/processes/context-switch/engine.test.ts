@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { code } from './code';
-import { COST_US, PHASES, SCENARIOS, directCostUs, simulate } from './engine';
+import { COST_US, PHASES, SCENARIOS, directCostText, directCostUs, simulate } from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 
@@ -52,7 +52,7 @@ describe('context switch', () => {
     const keys = new Set(Object.keys(strings.en));
     for (const p of PRESETS) {
       const t = simulate(p.id);
-      const idx = t.map((s) => PHASES.indexOf(s.state.phase));
+      const idx = t.map((s) => (s.state.phase ? PHASES.indexOf(s.state.phase) : -1));
       const rest = idx.slice(1);
       expect([...rest].sort((x, y) => x - y)).toEqual(rest);
       for (const step of t) {
@@ -60,5 +60,36 @@ describe('context switch', () => {
         for (const m of step.marks ?? []) expect(code.marks[m], `${p.id}:${m}`).toBeDefined();
       }
     }
+  });
+});
+
+describe('context-switch Fix16', () => {
+  it('the opening step is not a stage: phase null (the rail lights state.phase)', () => {
+    for (const sc of SCENARIOS) {
+      const t = simulate(sc);
+      expect(t[0]!.state.phase, sc).toBeNull();
+      expect(
+        t.slice(1).every((s) => s.state.phase !== null),
+        sc,
+      ).toBe(true);
+    }
+  });
+  it('L-U03-02: narration names the rail stage, not a step number the player does not show', () => {
+    for (const lang of ['en', 'zh-TW'] as const)
+      for (const [k, v] of Object.entries(strings[lang]))
+        expect(v, `${lang} ${k}`).not.toMatch(/\bStep [0-9]|步驟 [0-9]/);
+    expect(strings.en['step.saveRegs']).toMatch(new RegExp(`^${strings.en['phase.save']} — `));
+    expect(strings['zh-TW']['step.saveRegs']).toMatch(
+      new RegExp(`^${strings['zh-TW']['phase.save']}：`),
+    );
+    expect(strings.en['step.loadRegs']).toMatch(new RegExp(`^${strings.en['phase.load']} — `));
+  });
+  it('L-U03-02: the direct cost is shown with one decimal; the thread text has no page-table switch', () => {
+    expect(directCostText('thread')).toBe('1.0');
+    expect(directCostText('timer')).toBe(directCostUs('timer').toFixed(1));
+    expect(strings.en['cost.direct.dThread']).not.toContain('switching the page-table base');
+    expect(strings['zh-TW']['cost.direct.dThread']).not.toContain('切換 page table 基底：');
+    // the thread scenario really skips the address-space switch
+    expect(simulate('thread').some((s) => s.narration.key === 'step.switchMm')).toBe(false);
   });
 });

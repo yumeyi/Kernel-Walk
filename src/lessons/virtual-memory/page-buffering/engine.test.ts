@@ -126,7 +126,9 @@ describe('page buffering and prepaging', () => {
       const t = simulate(input);
       const x = metrics(t);
       const hard = t.filter((s) => s.state.kind === 'fault').length;
-      const prefetched = t.filter((s) => s.state.kind === 'prefetch').length;
+      const prefetched = t.filter(
+        (s) => s.state.kind === 'prefetch' && s.narration.key !== 'step.prefetchStop',
+      ).length;
       expect(x.hardFaults).toBe(hard);
       expect(x.prefetchUsed + x.prefetchWasted + x.prefetchPending, JSON.stringify(input)).toBe(
         prefetched,
@@ -153,7 +155,8 @@ describe('page buffering and prepaging', () => {
       prefetch: 4,
       refs: parseRefs('0 1 2 3 4 5'),
     })) {
-      if (step.state.kind === 'prefetch') expect(step.narration.key).toBe('step.prefetch');
+      if (step.state.kind === 'prefetch')
+        expect(['step.prefetch', 'step.prefetchStop']).toContain(step.narration.key);
     }
     const t = simulate({
       mode: 'plain',
@@ -181,7 +184,9 @@ describe('page buffering and prepaging', () => {
       };
       const t = simulate(input);
       const x = metrics(t);
-      const prefetched = t.filter((s) => s.state.kind === 'prefetch').length;
+      const prefetched = t.filter(
+        (s) => s.state.kind === 'prefetch' && s.narration.key !== 'step.prefetchStop',
+      ).length;
       expect(x.wait).toBe(
         x.hardFaults * COST.read + prefetched * COST.extra + x.syncWrites * COST.write,
       );
@@ -295,5 +300,20 @@ describe('page-buffering lesson text', () => {
         'step.startPool',
       );
     }
+  });
+
+  // Fix16 M-U15-02, S-U15-V-01
+  it('read-ahead takes its frame in its own step and says why it stops short', () => {
+    const preset = PRESETS.find((p) => p.id === 'sequential')!;
+    for (const mode of ['plain', 'pool'] as const) {
+      const t = simulate({ ...preset.input, mode });
+      for (let i = 1; i < t.length; i++)
+        if (t[i]!.state.kind === 'prefetch')
+          expect(t[i - 1]!.marks, `${mode} ${i}`).not.toContain('alloc-free');
+    }
+    const pool = simulate({ ...preset.input, mode: 'pool' });
+    const stop = pool.find((s) => s.narration.key === 'step.prefetchStop')!;
+    expect(stop.state.frame).toBeNull();
+    expect(stop.marks).toEqual(['prefetch']);
   });
 });

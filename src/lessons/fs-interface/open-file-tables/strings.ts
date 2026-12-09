@@ -16,6 +16,8 @@ export const strings = defineStrings({
       'Process {pid} calls dup(fd {old}): new descriptor {fd} points at the SAME entry #{entry}, so the two share one offset. The entry’s reference count goes up.',
     'step.fork':
       'Process {parent} forks child {child}. The child gets a copy of the descriptor table (descriptors: {n}); each copy points at the same system-table entry, so parent and child share offsets.',
+    'step.forkEmpty':
+      'Process {parent} forks child {child}. The parent has no open descriptors, so the child gets an empty descriptor table: a file either process opens later gets its own entry, and no offset is shared.',
     'step.closeShared':
       'Process {pid} closes fd {fd}. Entry #{entry} is still referenced by {n} other descriptors, so it stays; only this table slot is freed.',
     'step.closeShared.one':
@@ -72,6 +74,8 @@ export const strings = defineStrings({
       '行程 {pid} 呼叫 dup(fd {old})：新描述子 {fd} 指向「同一個」項目 #{entry}，兩者共用一個位移量。項目的參照計數加一。',
     'step.fork':
       '行程 {parent} fork 出子行程 {child}。子行程得到描述子表的副本（{n} 個描述子）；每一份都指向同一個系統表項目，所以父子共用位移量。',
+    'step.forkEmpty':
+      '行程 {parent} fork 出子行程 {child}。父行程沒有開啟任何描述子，所以子行程得到空的描述子表；之後兩者各自 open 的檔案各有自己的項目，不共用位移量。',
     'step.closeShared':
       '行程 {pid} 關閉 fd {fd}。項目 #{entry} 仍被其他 {n} 個描述子參照，所以保留；只釋放這個表格欄位。',
     'step.closeLast':

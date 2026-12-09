@@ -16,6 +16,6 @@ describe('software-mutual-exclusion counterexample', () => {
     act(() => {
       fireEvent.click(screen.getAllByRole('button', { name: strings.en['verify.show'] })[0]!);
     });
-    expect(screen.getByText(/^Loaded a \d+-step run\./)).toBeInTheDocument();
+    expect(screen.getByText(/^Loaded a run of \d+ actions\./)).toBeInTheDocument();
   });
 });

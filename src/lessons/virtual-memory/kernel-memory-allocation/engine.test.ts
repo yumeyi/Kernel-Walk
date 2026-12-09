@@ -212,3 +212,13 @@ describe('presets', () => {
     expect(seen).toBeGreaterThan(0);
   });
 });
+
+describe('Fix16 kernel-memory-allocation', () => {
+  it('L-U16-V-02: a request that finds memory used up is not blamed on fragmentation', () => {
+    const full = simulateBuddy({ ops: parseBuddyOps('alloc A 256, alloc B 1') });
+    expect(full.map((x) => x.narration.key)).toContain('buddy.full');
+    const frag = simulateBuddy(BUDDY_PRESETS.find((p) => p.id === 'fragmentation')!.input);
+    expect(frag.map((x) => x.narration.key)).toContain('buddy.noBlock');
+    expect(frag.map((x) => x.narration.key)).not.toContain('buddy.full');
+  });
+});

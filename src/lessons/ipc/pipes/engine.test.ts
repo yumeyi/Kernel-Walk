@@ -11,6 +11,7 @@ import {
   simulate,
 } from './engine';
 import { PRESETS } from './presets';
+import quiz from './quiz';
 import { strings } from './strings';
 
 describe('pipes', () => {
@@ -94,7 +95,9 @@ describe('pipes', () => {
     expect(end.narration.key).toBe('sigpipe.epipe');
     expect(end.state.procs[0]!.note).toBe('got-epipe');
     expect(end.state.output).toEqual(['child read: hello', 'write: Broken pipe']);
-    expect(end.marks).toEqual(expect.arrayContaining(['epipe', 'sig-ign']));
+    expect(end.marks).toEqual(['waitpid', 'epipe']);
+    // signal(SIGPIPE, SIG_IGN) runs first in main(): it lights on the opening step (Fix16 L-U04-06)
+    expect(simulate('sigpipe')[0]!.marks).toEqual(['init', 'sig-ign']);
   });
 
   it('O_NONBLOCK: a partial write above PIPE_BUF, EAGAIN on a full pipe, all-or-nothing at or below PIPE_BUF (S-ipc-13)', () => {
@@ -134,5 +137,47 @@ describe('pipes', () => {
 
   it('every code mark is highlighted by some step (no dead or orphaned //@ tags)', () => {
     for (const sc of SCENARIOS) expect(unusedMarks(CODE[sc], [simulate(sc)]), sc).toEqual([]);
+  });
+});
+
+describe('pipes Fix16', () => {
+  it('M-U04-02: with every end closed an anonymous pipe is freed; a FIFO before its opens is unopened', () => {
+    const shell = simulate('shell').at(-1)!.state.pipe!;
+    expect([shell.readers, shell.writers]).toEqual([0, 0]);
+    expect(pipeHint(shell)).toBe('pipe.freed');
+    const fifo = simulate('fifo');
+    for (const k of ['fifo.mkfifo', 'fifo.openW']) {
+      const p = fifo.find((s) => s.narration.key === k)!.state.pipe!;
+      expect(pipeHint(p), k).toBe('pipe.unopened');
+    }
+    for (const sc of SCENARIOS)
+      for (const st of simulate(sc))
+        if (st.state.pipe && pipeHint(st.state.pipe) === 'pipe.unopened')
+          expect(st.state.pipe.named, sc).toBe(true);
+    expect(strings['zh-TW']['pipe.freed']).toContain('核心已釋放');
+  });
+  it('L-U04-04: a parent in wait() / waitpid() is shown blocked', () => {
+    const note = (sc: (typeof SCENARIOS)[number], k: string) =>
+      simulate(sc)
+        .find((s) => s.narration.key === k)!
+        .state.procs.find((p) => p.name === 'parent')!.note;
+    expect(note('basic', 'basic.closeParentWrite')).toBe('running');
+    expect(note('basic', 'basic.eof')).toBe('blocked');
+    expect(note('sigpipe', 'sigpipe.childExit')).toBe('blocked');
+    expect(note('sigpipe', 'sigpipe.epipe')).toBe('got-epipe');
+  });
+  it('L-U04-05: the FIFO writer does not exist before the fork; it appears at openW', () => {
+    const t = simulate('fifo');
+    const writer = (i: number) => t[i]!.state.procs.find((p) => p.name === 'writer')!;
+    const openW = t.findIndex((s) => s.narration.key === 'fifo.openW');
+    for (let i = 0; i < openW; i++) expect(writer(i).note).toBe('notyet');
+    expect(writer(openW)).toMatchObject({ note: 'blocked', fds: { 0: 'tty-in', 1: 'tty-out' } });
+    expect(t[openW]!.marks).toEqual(['fork', 'open']);
+    expect(CODE.fifo.marks.fork).toHaveLength(1);
+  });
+  it('S-U04-11: the non-blocking quiz question opens the nonblock scenario', () => {
+    const q = quiz.find((x) => JSON.stringify(x.prompt).includes('O_NONBLOCK'))!;
+    expect(q.tryIt).toEqual({ scenario: 'nonblock' });
+    expect(SCENARIOS).toContain('nonblock');
   });
 });

@@ -2,4 +2,4 @@
 - 所有行程每個時間步驟前進一次參照；已結束的行程，其工作集會隨視窗離開它最後一次參照而縮到零。
 - 使用率模型中的每個行程工作集大小與 I/O 等待比例，只用於建立直覺。
 - PFF（page-fault frequency，page fault 頻率）在配置內使用 LRU（least recently used，最近最少使用），最多成長到 10 個 <Term id="frame" first />，而且只收回閒置的 frame。
-- PFF 的錯誤率包含目前這次參照。超過上界時先給新的 frame，所以發生錯誤的 <Term id="page" first /> 直接載入新 frame，不必置換；收回 frame 則在參照之後進行。
+- PFF 的錯誤率包含目前這次參照。超過上界時先給新的 frame，所以發生錯誤的 <Term id="page" first /> 直接載入新 frame，不必置換（啟動時的 page fault 也算在內，所以還有空 frame 的行程也可能多得到 frame）；收回 frame 則在參照之後進行。

@@ -50,7 +50,9 @@ function ScheduleComparison({
   t: (key: StringKey, params?: Record<string, string | number>) => string;
 }) {
   const patternId = useId();
-  const { withColon } = useI18n();
+  const { withColon, locale } = useI18n();
+  // times as sums of typed costs (0.1, 0.123) carry floating-point noise: show 2 decimals at most
+  const nf = (n: number) => n.toLocaleString(locale, { maximumFractionDigits: 2 });
   const maxT = Math.max(rrMakespan, fcfsMakespan, 1);
   const labelW = 78;
   const plotW = 460;
@@ -77,7 +79,7 @@ function ScheduleComparison({
           return (
             <g key={idx}>
               <rect x={x} y={y} width={w} height={26} rx={2} fill={`url(#${patternId})`} />
-              <title>{`${t('gantt.cs')} ${s.start}–${s.end}`}</title>
+              <title>{`${t('gantt.cs')} ${nf(s.start)}–${nf(s.end)}`}</title>
             </g>
           );
         }
@@ -92,7 +94,7 @@ function ScheduleComparison({
               rx={3}
               fill={procFill(s.proc)}
             />
-            <title>{`${withColon(label)}${s.start}–${s.end}`}</title>
+            <title>{`${withColon(label)}${nf(s.start)}–${nf(s.end)}`}</title>
             {w >= 20 && (
               <text
                 x={x + w / 2}
@@ -157,7 +159,7 @@ function ScheduleComparison({
               fontSize={10}
               fill="rgb(var(--muted))"
             >
-              {tk}
+              {nf(tk)}
             </text>
           ))}
         </svg>
@@ -242,25 +244,31 @@ export default function QuantumTradeoffLesson() {
             },
           ]}
         />
-        <FormulaView
-          caption={t('formula.rule')}
-          lines={[
-            {
-              lhs: t('formula.ruleLhs'),
-              rhs: t('formula.within', { k: withinCount, n: r.bursts.length, q: r.quantum }),
-            },
-            {
-              op: '=',
-              rhs: `${nf(r.rr.burstsWithinQuantumPct, 0)}%`,
-            },
-            {
-              lhs: r.rr.burstsWithinQuantumPct >= 80 ? '✓' : '!',
-              op: '',
-              rhs: r.rr.burstsWithinQuantumPct >= 80 ? t('formula.ruleOk') : t('formula.ruleLow'),
-              result: true,
-            },
-          ]}
-        />
+        <div>
+          <FormulaView
+            caption={t('formula.rule')}
+            lines={[
+              {
+                lhs: t('formula.ruleLhs'),
+                rhs: t('formula.within', { k: withinCount, n: r.bursts.length, q: r.quantum }),
+              },
+              {
+                op: '=',
+                rhs: `${nf(r.rr.burstsWithinQuantumPct, 0)}%`,
+              },
+              {
+                lhs: r.rr.burstsWithinQuantumPct >= 80 ? '✓' : '!',
+                op: '',
+                rhs: r.rr.burstsWithinQuantumPct >= 80 ? t('formula.ruleOk') : t('formula.ruleLow'),
+                result: true,
+              },
+            ]}
+          />
+          {/* the reason sits under the box, so the result line fits a half-width column (L-U07-08) */}
+          <p className="m-0 mt-1 text-xs text-muted">
+            {r.rr.burstsWithinQuantumPct >= 80 ? t('formula.ruleOkWhy') : t('formula.ruleLowWhy')}
+          </p>
+        </div>
       </div>
 
       <ScrollArea label={t('chart.tatTitle')} minWidth={minWidthFor(560, 11)}>
@@ -304,7 +312,9 @@ export default function QuantumTradeoffLesson() {
         />
       </ScrollArea>
       {r.isNonMonotonic && (
-        <p className="m-0 text-xs text-accent">{t('chart.nonmono', { q: r.bestTurnaroundQ })}</p>
+        <p className="m-0 text-xs text-accent">
+          {t('chart.nonmono', { q: r.bestTurnaroundQ, max: r.sweep.at(-1)!.quantum })}
+        </p>
       )}
 
       <ScrollArea label={t('chart.swTitle')} minWidth={minWidthFor(560, 11)}>

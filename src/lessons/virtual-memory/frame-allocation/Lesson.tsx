@@ -15,6 +15,7 @@ import {
   MIN_LIMITS,
   allocate,
   minFramesFor,
+  rowNote,
   normalize,
   type AllocInput,
   type Method,
@@ -98,12 +99,8 @@ export default function FrameAllocationLesson() {
     formulaLines.push({ op: '', rhs: t('formula.more', { n: n - 3 }), result: true });
 
   const noteFor = (i: number): string => {
-    const row = r.rows[i]!;
-    if (r.infeasible && row.frames < row.need) return t('note.starved');
-    if (row.capped > 0) return t('note.capped', { n: row.capped });
-    if (row.frames > row.raw && row.frames <= row.need) return t('note.raised');
-    if (row.donated > 0) return t('note.donated', { n: row.donated });
-    return '';
+    const note = rowNote(r, i, input.minFrames);
+    return note ? t(note.key, note.params) : '';
   };
 
   const methodLabel = (m: Method) => t(`method.${m}` as StringKey);

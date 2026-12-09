@@ -32,7 +32,8 @@ export function DiskChart({
   const W = L.w;
   const span = Math.max(cylinders - 1, 1);
   const x = (c: number) => PAD_X + (c / span) * (W - PAD_X * 2);
-  const H = TOP + Math.max(state.path.length, 2) * ROW + 12;
+  // room below the legend for descenders (g, y): Fix16 L-U00-V-01
+  const H = TOP + Math.max(state.path.length, 2) * ROW + 16;
   const points = state.path.map((c, i) => `${x(c)},${TOP + i * ROW}`).join(' ');
   const servedCount = new Map<number, number>();
   for (const c of state.served) servedCount.set(c, (servedCount.get(c) ?? 0) + 1);
@@ -117,27 +118,27 @@ export function DiskChart({
       {/* legend for the request markers on the axis */}
       <circle
         cx={PAD_X + 4}
-        cy={H - 5.5}
+        cy={H - 8.5}
         r={4}
         fill="rgb(var(--surface))"
         stroke="rgb(var(--warn))"
         strokeWidth={2}
       />
-      <text x={PAD_X + 12} y={H - 2} fontSize={L.font} fill="rgb(var(--muted))">
+      <text x={PAD_X + 12} y={H - 5} fontSize={L.font} fill="rgb(var(--muted))">
         {t('chart.pending')}
       </text>
       <circle
         cx={PAD_X + 74}
-        cy={H - 5.5}
+        cy={H - 8.5}
         r={4}
         fill="rgb(var(--ok))"
         stroke="rgb(var(--ok))"
         strokeWidth={2}
       />
-      <text x={PAD_X + 82} y={H - 2} fontSize={L.font} fill="rgb(var(--muted))">
+      <text x={PAD_X + 82} y={H - 5} fontSize={L.font} fill="rgb(var(--muted))">
         {t('chart.served')}
       </text>
-      <text x={W - PAD_X} y={H - 2} textAnchor="end" fontSize={L.font} fill="rgb(var(--muted))">
+      <text x={W - PAD_X} y={H - 5} textAnchor="end" fontSize={L.font} fill="rgb(var(--muted))">
         {t('chart.axis')} 0 … {cylinders - 1}
       </text>
     </svg>

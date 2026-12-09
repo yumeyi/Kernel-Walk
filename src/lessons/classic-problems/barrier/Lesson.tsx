@@ -10,7 +10,15 @@ import { useLessonParam } from '@/components/useLessonParam';
 import { usePresetSetting } from '@/components/usePresetSetting';
 import { Workbench } from '@/components/Workbench';
 import { codeFor } from './code';
-import { explore, LIMITS, SCENARIOS, simulate, type Action, type ScenarioId } from './engine';
+import {
+  explore,
+  LIMITS,
+  ranThisRound,
+  SCENARIOS,
+  simulate,
+  type Action,
+  type ScenarioId,
+} from './engine';
 import { PRESETS } from './presets';
 import { Stage } from './Stage';
 import { strings, type StringKey } from './strings';
@@ -55,6 +63,7 @@ export default function BarrierLesson() {
       stage={
         <div className="flex flex-col gap-3">
           <ScenarioTabs
+            ignoreActive
             label={t('scenario.label')}
             value={scenario}
             onChange={(s) => {
@@ -62,7 +71,14 @@ export default function BarrierLesson() {
             }}
             scenarios={SCENARIOS.map((s) => ({ id: s, label: t(`scenario.${s}` as StringKey) }))}
           />
-          <Stage id={scenario} state={step.state} t={t} onStep={dispatch} full={full} />
+          <Stage
+            id={scenario}
+            state={step.state}
+            ran={step.state.threads.map((_, th) => ranThisRound(log.trace, player.index, th))}
+            t={t}
+            onStep={dispatch}
+            full={full}
+          />
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn" disabled={player.index === 0} onClick={log.undo}>
               {t('act.undo')}
@@ -96,7 +112,7 @@ export default function BarrierLesson() {
               return {
                 laneId: String(a.thread),
                 label: newlyViolated
-                  ? 'LAP!'
+                  ? tg('swimlane.cell.lap')
                   : th?.status === 'cvSleep'
                     ? tg('swimlane.cell.barrier')
                     : th?.status === 'mutexWait'

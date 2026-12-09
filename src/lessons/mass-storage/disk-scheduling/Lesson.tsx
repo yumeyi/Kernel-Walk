@@ -81,7 +81,12 @@ export default function DiskSchedulingLesson() {
         ) {
           return [{ index, tone: 'warn', label: t(s.narration.key, s.narration.params) }];
         }
-        const prev = trace[index - 1]?.state;
+        // C-SCAN/C-LOOK: the return jump runs backwards, but the sweep after it keeps the old
+        // direction; compare with the step before the jump (Fix16 S-U17-07)
+        const afterJump = ['step.jump', 'step.jumpServe'].includes(
+          trace[index - 1]?.narration.key ?? '',
+        );
+        const prev = trace[index - (afterJump ? 2 : 1)]?.state;
         if (prev?.heading && s.state.heading && prev.heading !== s.state.heading) {
           return [{ index, tone: 'accent', label: `${prev.head} → ${s.state.head}` }];
         }

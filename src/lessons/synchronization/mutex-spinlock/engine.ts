@@ -36,6 +36,24 @@ export interface LockCosts {
   threshold: number;
   /** hybrid / optimal (between 1 and 2). */
   hybridRatio: number;
+  /** Spinning can cost no more than sleeping for some wait (false while the holder is preempted). */
+  hasBreakEven: boolean;
+  /** The hybrid gets the lock while still spinning (the wait is within the threshold). */
+  freeInTime: boolean;
+}
+
+/** Decimals shown for a time in µs: 0 from 100 µs, 1 from 10 µs, else 2. */
+const decimals = (v: number) => (v >= 100 ? 0 : v >= 10 ? 1 : 2);
+/** A time in µs as the page writes it. */
+export function fmt(v: number): string {
+  return v.toFixed(decimals(v));
+}
+/**
+ * The value the page shows. Comparisons use it, so two costs that read the same are a tie and the
+ * verdict, the ratio and the hybrid line agree with what is on screen (L-U09-05).
+ */
+export function display(v: number): number {
+  return Number(fmt(v));
 }
 
 const finite = (v: number, lo: number, hi: number, d: number) =>
@@ -58,7 +76,8 @@ export function costs(raw: LockInput): LockCosts {
   const block = 2 * switchUs;
   const threshold = block;
   const effectiveWait = spinCost(waitUs, holderRunning);
-  const hybrid = effectiveWait <= threshold ? effectiveWait : threshold + block;
+  const freeInTime = display(effectiveWait) <= display(threshold);
+  const hybrid = freeInTime ? effectiveWait : threshold + block;
   const optimal = Math.min(effectiveWait, block);
   return {
     effectiveWait,
@@ -66,9 +85,11 @@ export function costs(raw: LockInput): LockCosts {
     block,
     hybrid,
     optimal,
-    best: effectiveWait <= block ? 'spin' : 'block',
+    best: display(effectiveWait) <= display(block) ? 'spin' : 'block',
     threshold,
     hybridRatio: hybrid / optimal,
+    hasBreakEven: holderRunning,
+    freeInTime,
   };
 }
 

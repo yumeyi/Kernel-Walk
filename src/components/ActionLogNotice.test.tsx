@@ -52,10 +52,31 @@ describe('ActionLogNotice', () => {
     let jumped = false;
     show(log({ replay: { steps: 7, toEnd: () => (jumped = true) } }));
     expect(
-      screen.getByText('Loaded a 7-step run. Press Play or step through it to see how it ends.'),
+      screen.getByText(
+        'Loaded a run of 7 actions. Press Play or step through it to see how it ends.',
+      ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Jump to the end' }));
     expect(jumped).toBe(true);
+  });
+
+  // Fix16 L-U00-05 / L-U10-08: the count is of actions; the player shows one step more (step 0),
+  // so "a 7-step run" next to "Step 1 of 8" read as a mismatch.
+  it('counts the loaded run in actions, in both locales', () => {
+    show(log({ replay: { steps: 1, toEnd: () => {} } }));
+    expect(
+      screen.getByText(
+        'Loaded a run of 1 action. Press Play or step through it to see how it ends.',
+      ),
+    ).toBeInTheDocument();
+    render(
+      <I18nProvider locale="zh-TW">
+        <ActionLogNotice log={log({ replay: { steps: 6, toEnd: () => {} } })} />
+      </I18nProvider>,
+    );
+    expect(
+      screen.getByText('已載入 6 個動作的執行順序。按「播放」或逐步前進，看最後的結果。'),
+    ).toBeInTheDocument();
   });
 
   it('says nothing about the limit while actions are still possible', () => {

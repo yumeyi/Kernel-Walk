@@ -1,4 +1,4 @@
-- 兩顆 CPU、共享記憶體，各有一個 FIFO（first in, first out，先進先出）的 store buffer（TSO）。清空是使用者自行選擇的獨立步驟；驗證器會探索每一種順序。
+- 兩顆 CPU、共享記憶體，各有一個 FIFO（first in, first out，先進先出）的 store buffer（TSO）。寫回（每次一筆，最舊的先）是使用者自行選擇的獨立步驟；驗證器會探索每一種順序。
 - `mfence` 只有在該 CPU 自己的 store buffer 為空時才能執行。
 - Peterson 的迴圈在臨界區結束後會清掉旗標，所以兩個執行緒都能完成。
 - 只模擬類似 x86 的行為。較弱的模型在文字中說明。

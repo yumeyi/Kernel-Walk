@@ -1,7 +1,8 @@
-import { parseMarkedCode } from '@/engine/code';
+import { parseMarkedCode, type MarkedCode } from '@/engine/code';
+import { normalizeQuantum } from './engine';
 
 /* Compile: gcc -Wall -Wextra -c timer.c -o /dev/null */
-export const code = parseMarkedCode(`
+const SOURCE = `
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -51,6 +52,23 @@ void user_work(void) { /* B, C: a few ticks of work, then exit */ }  //@work
 void user_hack(void) { write_timer_register(0); }   //@try
 void fault_handler(struct proc *p) {                //@fault
     kill(p);                                        //@kill
+    dispatch(pick_next());                          //@kill-switch
 }
 void finished(void) { }                             //@done
-`);
+`;
+
+const cache = new Map<number, MarkedCode>();
+
+/** The program with QUANTUM_TICKS set from the Quantum box (Fix16 L-U02-02). */
+export function codeFor(q: number): MarkedCode {
+  const n = normalizeQuantum(q);
+  let c = cache.get(n);
+  if (!c) {
+    c = parseMarkedCode(SOURCE.replace('#define QUANTUM_TICKS 2', `#define QUANTUM_TICKS ${n}`));
+    cache.set(n, c);
+  }
+  return c;
+}
+
+/** q = 2, the default; check-c compiles this one. */
+export const code = codeFor(2);

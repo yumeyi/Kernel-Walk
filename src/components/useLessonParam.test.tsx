@@ -41,6 +41,12 @@ function DualParamProbe() {
       >
         across-microtask
       </button>
+      <button type="button" onClick={() => setA('x', { explicit: true })}>
+        explicit-default
+      </button>
+      <button type="button" onClick={() => setA('x')}>
+        plain-default
+      </button>
     </div>
   );
 }
@@ -127,5 +133,23 @@ describe('useLessonParam', () => {
     await act(async () => {});
     expect(router.state.location.search).toBe('?b=2&other=keep');
     expect(screen.getByTestId('state').textContent).toBe('x:2:?b=2&other=keep');
+  });
+
+  // Fix16 M-U04-01: a default chosen by hand next to ?preset= must reach the URL, or a reload lets
+  // the preset fill in its own value again.
+  it('writes a default value when asked to, and drops it otherwise', async () => {
+    const router = createMemoryRouter([{ path: '/', element: <DualParamProbe /> }], {
+      initialEntries: ['/?a=y&preset=p'],
+    });
+    render(<RouterProvider router={router} />);
+    await act(async () => {
+      fireEvent.click(screen.getByText('explicit-default'));
+    });
+    expect(router.state.location.search).toBe('?a=x&preset=p');
+    expect(screen.getByTestId('state').textContent).toBe('x:0:?a=x&preset=p');
+    await act(async () => {
+      fireEvent.click(screen.getByText('plain-default'));
+    });
+    expect(router.state.location.search).toBe('?preset=p');
   });
 });

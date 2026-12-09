@@ -317,6 +317,13 @@ export function simulate(raw: PageInput): Trace<PageState, StringKey> {
     const full = slots as Slot[];
     const v = chooseVictim(algorithm, full, index, state.hand, refs);
     const old = full[v.frame]!;
+    // Aging: name the compared value, and the pages that tie on it (Fix16 L-U15-01). After a tick
+    // the victim's row is replaced at once, so the narration is where its value stays visible.
+    const arbKey = agingKey(old);
+    const arbTied =
+      algorithm === 'arb'
+        ? full.filter((x, i) => i !== v.frame && agingKey(x) === arbKey).map((x) => x.page)
+        : [];
     full[v.frame] = fresh;
     state = {
       ...state,
@@ -337,10 +344,12 @@ export function simulate(raw: PageInput): Trace<PageState, StringKey> {
     steps.push({
       state,
       narration: {
-        key: `evict.${algorithm}` as StringKey,
+        key: arbTied.length > 0 ? 'evict.arbTie' : (`evict.${algorithm}` as StringKey),
         params: {
           page: ref.page,
           victim: old.page,
+          bits: arbKey.toString(2).padStart(HISTORY_BITS, '0'),
+          pages: [old.page, ...arbTied],
           frame: v.frame,
           cleared: v.cleared,
           r: (v.victimClass ?? 0) >> 1,

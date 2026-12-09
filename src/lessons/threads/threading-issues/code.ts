@@ -130,7 +130,7 @@ int main(void) {                                        //@main
     pthread_sigmask(SIG_BLOCK, &s, NULL);               /* new threads INHERIT this mask */  //@mask
     pthread_t t1, t2;
     pthread_create(&t1, NULL, thread_main, (void *)(intptr_t)'1');  //@create
-    pthread_create(&t2, NULL, thread_main, (void *)(intptr_t)'2');
+    pthread_create(&t2, NULL, thread_main, (void *)(intptr_t)'2');  //@create
     usleep(100000);
     kill(getpid(), SIGUSR1);                            /* process-directed: any thread that does not block it */  //@kill
     usleep(100000);

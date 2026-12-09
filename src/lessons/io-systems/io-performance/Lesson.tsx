@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useI18n, useLessonStrings } from '@/i18n/I18nProvider';
 import { FormulaView } from '@/components/FormulaView';
-import { formatPct } from './format';
+import { formatPct, sumSign } from './format';
 import { LineChart } from '@/components/LineChart';
 import { LINE_CHART_MIN_WIDTH } from '@/components/lineChartSize';
 import { Metric, MetricGrid } from '@/components/Metric';
@@ -15,6 +15,7 @@ import {
   LIMITS,
   PATHS,
   chunkCurve,
+  quantizeChunk,
   coalesceCurve,
   compareAllPaths,
   normalize,
@@ -118,7 +119,8 @@ export default function IoPerformanceLesson() {
           value={formatRate(r.maxThroughputMBs)}
           hint={t('out.maxThroughputHint')}
         />
-        <Metric label={t('out.irqRate')} value={`${nf(r.irqRate, 0)} /s`} />
+        {/* a few interrupts a second keep two decimals: 0.61 /s, not "1 /s" (Fix16 L-U19-03) */}
+        <Metric label={t('out.irqRate')} value={`${nf(r.irqRate, r.irqRate < 10 ? 2 : 0)} /s`} />
         <Metric label={t('out.coalWait')} value={`${nf(r.avgCoalesceWaitUs, 1)} µs`} />
       </MetricGrid>
 
@@ -134,7 +136,7 @@ export default function IoPerformanceLesson() {
             rhs: `${pct(r.switchCpuPct, 2)} + ${pct(r.copyCpuPct, 2)} + ${pct(r.irqCpuPct, 2)}`,
           },
           {
-            op: '=',
+            op: sumSign([r.switchCpuPct, r.copyCpuPct, r.irqCpuPct], r.totalCpuPct, 2),
             rhs: pct(r.totalCpuPct, 2),
             result: true,
           },
@@ -215,9 +217,11 @@ export default function IoPerformanceLesson() {
             }}
             onSelectX={(v) => {
               if (chartView === 'chunk') {
-                const rounded = v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
                 updateInput({
-                  chunkKB: Math.max(LIMITS.chunkKB[0], Math.min(LIMITS.chunkKB[1], rounded)),
+                  chunkKB: Math.max(
+                    LIMITS.chunkKB[0],
+                    Math.min(LIMITS.chunkKB[1], quantizeChunk(v)),
+                  ),
                 });
               } else {
                 updateInput({
@@ -343,8 +347,9 @@ export default function IoPerformanceLesson() {
         min={LIMITS.rateMBs[0]}
         max={LIMITS.rateMBs[1]}
         log
+        integer
         unit="MB/s"
-        onChange={(v) => updateInput({ rateMBs: Math.round(v) })}
+        onChange={(v) => updateInput({ rateMBs: v })}
       />
       <NumberSlider
         label={t('in.chunkKB')}
@@ -352,8 +357,9 @@ export default function IoPerformanceLesson() {
         min={LIMITS.chunkKB[0]}
         max={LIMITS.chunkKB[1]}
         log
+        quantize={quantizeChunk}
         unit="KB"
-        onChange={(v) => updateInput({ chunkKB: v < 10 ? Math.round(v * 10) / 10 : Math.round(v) })}
+        onChange={(v) => updateInput({ chunkKB: v })}
       />
       <NumberSlider
         label={t('in.coalesce')}
@@ -361,8 +367,9 @@ export default function IoPerformanceLesson() {
         min={LIMITS.coalesce[0]}
         max={LIMITS.coalesce[1]}
         log
+        integer
         hint={t('in.coalesceHint')}
-        onChange={(v) => updateInput({ coalesce: Math.round(v) })}
+        onChange={(v) => updateInput({ coalesce: v })}
       />
       <NumberSlider
         label={t('in.switchUs')}

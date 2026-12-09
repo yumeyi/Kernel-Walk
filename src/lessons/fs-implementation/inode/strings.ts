@@ -19,6 +19,7 @@ export const strings = defineStrings({
     'level.beyond': 'Beyond the maximum file size',
     'm.fanout': 'Pointers per indirect block',
     'm.max': 'Maximum file size',
+    'm.maxLimited': '{bytes} B, an upper bound: counting index blocks, at most {size}',
     'm.level': 'Offset is reached through',
     'm.reads': 'Disk reads for that block',
     'm.readsHint':
@@ -27,8 +28,7 @@ export const strings = defineStrings({
     'f.fanoutRhs': 'block size ÷ pointer size',
     'f.blocks': 'max blocks',
     'f.blocksRhs': 'D + p + p² + p³',
-    'f.limit':
-      'but a pointer of {bits} bits names at most 2^{bits} blocks of the whole volume (an upper bound)',
+    'f.limit': 'but {bits}-bit pointers name at most 2^{bits} volume blocks (an upper bound)',
     'f.bytes': 'max size',
     'f.bytesRhs': 'max blocks × block size',
     'tbl.level': 'Level',
@@ -50,6 +50,8 @@ export const strings = defineStrings({
     'ovh.file':
       'A file that ends here: data blocks {data}, index blocks {idx} ({pct} extra space).',
     'ovh.rule': 'About one index block per p = {p} data blocks: large files pay ≈ {pct}.',
+    'ovh.tooBig':
+      'This file needs {sum} block numbers, more than the {addressable} that {bits}-bit pointers can name: it does not fit on this volume.',
     'panel.capacity': 'Capacity by level',
     'panel.locate': 'Locate offset',
   },
@@ -71,6 +73,7 @@ export const strings = defineStrings({
     'level.beyond': '超過最大檔案大小',
     'm.fanout': '每個間接區塊的指標數',
     'm.max': '最大檔案大小',
+    'm.maxLimited': '{bytes} B，這是上限：把索引區塊算進去，最多 {size}',
     'm.level': '位移量要透過',
     'm.reads': '讀到該區塊的磁碟讀取次數',
     'm.readsHint': '索引區塊加上資料區塊；open() 之後 inode 本身已在記憶體中。',
@@ -97,6 +100,8 @@ export const strings = defineStrings({
     'ovh.path': '讀到這個區塊途中要讀的索引區塊：{k} 個',
     'ovh.file': '以這裡為結尾的檔案：資料區塊 {data} 個、索引區塊 {idx} 個（多占 {pct} 的空間）。',
     'ovh.rule': '大約每 p = {p} 個資料區塊需要一個索引區塊：大檔案約多占 {pct}。',
+    'ovh.tooBig':
+      '這個檔案需要 {sum} 個區塊編號，超過 {bits} 位元指標能表示的 {addressable} 個，這個磁碟區放不下。',
     'panel.capacity': '各層容量',
     'panel.locate': '定位位移量',
   },

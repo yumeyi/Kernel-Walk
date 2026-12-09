@@ -120,7 +120,8 @@ function apply(s: State, a: Action): R {
         ),
         touched: null,
       },
-      key: 'step.fork',
+      // nothing open: no entry is shared (Fix16 L-U20-05)
+      key: p.fds.length === 0 ? 'step.forkEmpty' : 'step.fork',
       params: { parent: p.pid, child: child.pid, n: p.fds.length },
       marks: ['fork'],
     };

@@ -42,6 +42,7 @@ export const strings = defineStrings({
     'unit.year': 'years',
     'tbl.level': 'Level',
     'tbl.time': 'Access time',
+    'tbl.network': 'Network (not a storage level)',
     'ladder.note':
       'Order-of-magnitude figures for current hardware (L1/L2 SRAM caches take about 1–4 ns; older books quote slower numbers). Scaled so that an L1 hit takes one second, a hard-disk access takes months.',
     'stat.l1': 'L1 hits',
@@ -92,6 +93,7 @@ export const strings = defineStrings({
     'unit.year': '年',
     'tbl.level': '層級',
     'tbl.time': '存取時間',
+    'tbl.network': '網路（不是儲存層級）',
     'ladder.note':
       '現代硬體的數量級數字（L1／L2 的 SRAM 快取約 1–4 ns；較舊的書上會寫較慢的數字）。依比例換算後，L1 命中要一秒，硬碟存取則要好幾個月。',
     'stat.l1': 'L1 命中',

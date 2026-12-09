@@ -148,4 +148,11 @@ describe('Fix4 open-file-tables findings', () => {
   it('fork narration counts descriptors, not entries (L-fs-interface-07)', () => {
     expect(strings.en['step.fork']).toContain('descriptors: {n}');
   });
+
+  it('Fix16 L-U20-05: a fork with nothing open does not say offsets are shared', () => {
+    const t = simulate([{ kind: 'fork', proc: 0 }]);
+    expect(t.at(-1)!.narration).toMatchObject({ key: 'step.forkEmpty', params: { n: 0 } });
+    expect(strings.en['step.forkEmpty']).not.toContain('share offsets');
+    expect(strings['zh-TW']['step.forkEmpty']).toContain('不共用位移量');
+  });
 });

@@ -117,6 +117,8 @@ describe('linux-cfs engine', () => {
         expect(m).toContain('eevdf-tick');
         expect(m.includes('eevdf-keep') !== m.includes('eevdf-deadline'), p.id).toBe(true);
         const kept = s.narration.key.startsWith('step.eevdfKeep');
+        // Fix16 M-U06-01: the stage reads the state, which says the same
+        expect(s.state.kept, `${p.id} ${s.narration.key}`).toBe(kept);
         expect(m.includes('eevdf-pick'), `${p.id} ${s.narration.key}`).toBe(!kept);
         const renewed = s.narration.key.endsWith('Done');
         if (renewed) expect(m).toContain('eevdf-deadline');
@@ -171,6 +173,40 @@ describe('linux-cfs engine', () => {
     expect(worst.at(-1)!.state.totalTicks).toBe(LIMITS.ticks[1]);
   });
 
+  it('Fix16 L-U06-02: an arrival tick that also renews a deadline says so; an arrival at the horizon is not shown', () => {
+    const lat = simulate(PRESETS.find((x) => x.id === 'eevdf-latency')!.input);
+    expect(lat[0]!.narration.key).toBe('step.eevdfWakeDone');
+    expect(translate(strings.en, lat[0]!.narration.key, lat[0]!.narration.params)).toContain(
+      `new deadline vd = ${lat[1]!.state.tasks[lat[0]!.state.running!]!.vd.toFixed(2)}`,
+    );
+    const late = simulate({
+      mode: 'eevdf',
+      tasks: [
+        { id: 'P1', nice: 0, arrival: 5, slice: 2 },
+        { id: 'P2', nice: 0, arrival: 12, slice: 2 },
+      ],
+      ticks: 20,
+    });
+    expect(late[12]!.narration.key).toBe('step.eevdfKeepWakeDone');
+    // every renewing step names the new deadline
+    for (const p of PRESETS)
+      for (const mode of ['cfs', 'eevdf'] as const)
+        for (const s of simulate({ ...p.input, mode }))
+          if (s.marks?.includes('eevdf-deadline'))
+            expect(strings.en[s.narration.key], s.narration.key).toContain('{nvd}');
+    for (const mode of ['cfs', 'eevdf'] as const) {
+      const edge = simulate({
+        mode,
+        tasks: [
+          { id: 'P1', nice: 0, arrival: 0, slice: 2 },
+          { id: 'P2', nice: 0, arrival: 8, slice: 2 },
+        ],
+        ticks: 8,
+      });
+      expect(edge.at(-1)!.state.tasks[1]!.runnable, mode).toBe(false);
+    }
+  });
+
   it('passes the woken tasks as a list, so zh joins them with 、 (L-cpu-scheduling-06)', () => {
     const steps = PRESETS.flatMap((p) => simulate(p.input));
     const many = steps.find(
@@ -184,6 +220,6 @@ describe('linux-cfs engine', () => {
     expect(zh).not.toMatch(/P\d, P\d/);
     // steps without a wake carry no `woke`, so markerKind does not call them wake markers
     for (const s of steps)
-      if (!/Wake$/.test(s.narration.key)) expect(s.narration.params?.woke).toBeUndefined();
+      if (!/Wake(Done)?$/.test(s.narration.key)) expect(s.narration.params?.woke).toBeUndefined();
   });
 });

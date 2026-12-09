@@ -36,7 +36,8 @@ struct task *pick_per_core(int cpu, int soft_affinity, int pull_enabled) {
         return next;
     if (!soft_affinity)
         return NULL;                                    /* hard affinity: stay idle */ //@percore-hard
-    if (pull_enabled && !empty(&ready_q[1 - cpu])) {
+    /* leave the head for an idle owner: it starts that one itself */
+    if (pull_enabled && queue_len(&ready_q[1 - cpu]) > (cpu_idle(1 - cpu) ? 1 : 0)) {
         next = steal_tail(&ready_q[1 - cpu]);           /* pull migration */ //@percore-pull
         return next;
     }

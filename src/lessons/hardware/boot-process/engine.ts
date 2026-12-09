@@ -69,7 +69,8 @@ const COMMON_TAIL: Scripted[] = [
   { key: 'step.login', mark: 'login', phase: 'login', running: 'login', from: 'ram' },
 ];
 
-const KERNEL_STEPS: Scripted[] = [
+/** The kernel steps; only the BIOS path had MBR code in RAM to free (UEFI loads no MBR). */
+const kernelSteps = (bios: boolean): Scripted[] => [
   {
     key: 'step.kernelStart',
     mark: ['kernel-jump', 'kernel'],
@@ -77,7 +78,15 @@ const KERNEL_STEPS: Scripted[] = [
     running: 'kernel',
     from: 'ram',
   },
-  { key: 'step.kernelInit', mark: 'setup', phase: 'kernel', running: 'kernel', from: 'ram' },
+  {
+    key: bios ? 'step.kernelInit' : 'step.kernelInitUefi',
+    mark: 'setup',
+    phase: 'kernel',
+    running: 'kernel',
+    from: 'ram',
+    // the kernel's memory manager takes over all of RAM: the MBR and bootloader code are done
+    unload: bios ? ['mbr', 'bootloader'] : ['bootloader'],
+  },
 ];
 
 const SCRIPTS: Record<ScenarioId, Scripted[]> = {
@@ -116,7 +125,7 @@ const SCRIPTS: Record<ScenarioId, Scripted[]> = {
       from: 'ram',
       load: ['kernel', 'initramfs'],
     },
-    ...KERNEL_STEPS,
+    ...kernelSteps(false),
     ...COMMON_TAIL,
   ],
   bios: [
@@ -154,7 +163,7 @@ const SCRIPTS: Record<ScenarioId, Scripted[]> = {
       from: 'ram',
       load: ['kernel', 'initramfs'],
     },
-    ...KERNEL_STEPS,
+    ...kernelSteps(true),
     ...COMMON_TAIL,
   ],
 };

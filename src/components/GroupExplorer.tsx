@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { InlineCode } from './InlineCode';
 import { RowDiagram, type RowItem } from './RowDiagram';
 import { ScenarioTabs } from './ScenarioTabs';
@@ -35,6 +36,16 @@ export function GroupExplorer({
 }) {
   const shown = items.filter((i) => i.group === group);
   const item = shown.find((i) => i.id === selected) ?? null;
+  const sel = item?.id ?? null;
+  // An id from a stale link or another view selects nothing: drop it from the URL too, so the
+  // address shows what is on screen (Fix16 C2, L-U00-03). A tab switch that sets the view and the
+  // selection in one event is one navigation (`useLessonParam` batches), so it is not caught here.
+  // A passive effect, not a layout one: on mount a child's layout effect runs before the router's
+  // navigate() is ready in the lesson, and the update would be dropped.
+  const stale = selected !== null && item === null;
+  useEffect(() => {
+    if (stale) onSelect(null);
+  }, [stale, onSelect]);
   return (
     <div className="flex flex-col gap-3">
       {groups.length > 1 && (
@@ -46,13 +57,15 @@ export function GroupExplorer({
             onSelect(null);
           }}
           scenarios={groups}
+          // a second click on the view that is on must not clear the selection
+          ignoreActive
         />
       )}
       <div className="overflow-x-auto">
         <RowDiagram
           label={diagramLabel}
-          selected={selected}
-          onSelect={(id) => onSelect(selected === id ? null : id)}
+          selected={sel}
+          onSelect={(id) => onSelect(sel === id ? null : id)}
           items={shown}
         />
       </div>

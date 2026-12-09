@@ -29,7 +29,9 @@ export const strings = defineStrings({
     'step.kernelStart':
       'The bootloader jumps into the kernel. The kernel decompresses itself if needed and starts running — now the OS is in control.',
     'step.kernelInit':
-      'The kernel initializes memory management, interrupt handling, the scheduler and core drivers. On x86-64 the CPU already runs in 64-bit long mode by this point, set up by the UEFI firmware or by the kernel’s early startup code.',
+      'The kernel initializes memory management, interrupt handling, the scheduler and core drivers. On x86-64 the CPU already runs in 64-bit long mode by this point, set up by the UEFI firmware or by the kernel’s early startup code. The bootloader is no longer needed: the kernel now manages all of RAM, including the memory the bootloader (and the MBR code) used.',
+    'step.kernelInitUefi':
+      'The kernel initializes memory management, interrupt handling, the scheduler and core drivers. On x86-64 the CPU already runs in 64-bit long mode by this point, set up by the UEFI firmware or by the kernel’s early startup code. The bootloader is no longer needed: the kernel now manages all of RAM, including the memory the bootloader used.',
     'step.initramfs':
       'The kernel unpacks the initramfs, a small temporary root file system in RAM, and starts its `/init` as the first user-space process, PID 1. It loads the drivers needed to reach the real disk (storage, RAID, encryption).',
     'step.root':
@@ -62,7 +64,7 @@ export const strings = defineStrings({
     'from.flash': 'from firmware flash',
     'from.disk': 'just read from disk',
     'from.ram': 'already in RAM',
-    'ram.title': 'Loaded into RAM',
+    'ram.title': 'In RAM now',
     'ram.empty': 'nothing yet',
     'ram.mbr': 'MBR (512 bytes)',
     'ram.bootloader': 'bootloader',
@@ -105,7 +107,9 @@ export const strings = defineStrings({
     'step.kernelStart':
       '開機載入程式跳進核心。核心視需要解壓縮自己並開始執行，從現在起由作業系統掌控。',
     'step.kernelInit':
-      '核心初始化記憶體管理、中斷處理、排程器與基本驅動程式。在 x86-64 上，CPU 此時已處於 64 位元長模式，由 UEFI 韌體或核心早期的啟動程式碼設定好。',
+      '核心初始化記憶體管理、中斷處理、排程器與基本驅動程式。在 x86-64 上，CPU 此時已處於 64 位元長模式，由 UEFI 韌體或核心早期的啟動程式碼設定好。開機載入程式已經用不到了：核心從此管理全部 RAM，包括開機載入程式（以及 MBR 程式碼）用過的記憶體。',
+    'step.kernelInitUefi':
+      '核心初始化記憶體管理、中斷處理、排程器與基本驅動程式。在 x86-64 上，CPU 此時已處於 64 位元長模式，由 UEFI 韌體或核心早期的啟動程式碼設定好。開機載入程式已經用不到了：核心從此管理全部 RAM，包括開機載入程式用過的記憶體。',
     'step.initramfs':
       '核心解開 initramfs（放在 RAM 中、小而暫時的根檔案系統），並把其中的 `/init` 當成第一個使用者空間行程 PID 1 啟動。它載入存取真正磁碟所需的驅動程式（儲存、RAID、加密）。',
     'step.root':
@@ -136,7 +140,7 @@ export const strings = defineStrings({
     'from.flash': '來自韌體快閃記憶體',
     'from.disk': '剛從磁碟讀入',
     'from.ram': '已經在 RAM 中',
-    'ram.title': '已載入 RAM',
+    'ram.title': '目前在 RAM 中',
     'ram.empty': '還沒有',
     'ram.mbr': 'MBR（512 位元組）',
     'ram.bootloader': '開機載入程式',

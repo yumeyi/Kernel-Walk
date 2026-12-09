@@ -53,11 +53,11 @@ export function teCheck(domain: string, type: string, perm: Perm) {
   return { verdict: (rule ? 'allow' : 'deny') as Verdict, rule: Boolean(rule) };
 }
 
-/** Unknown ids fall back to the first process/object so the engine never throws. */
+/** Unknown ids fall back to the first process/object (and an unknown permission to read), as in `simulateMls`. */
 export function simulate(input: Input): Trace<State, StringKey> {
   const p = PROCS.find((x) => x.id === input.proc) ?? PROCS[0]!;
   const o = OBJS.find((x) => x.id === input.obj) ?? OBJS[0]!;
-  const perm = input.perm;
+  const perm: Perm = input.perm === 'write' ? 'write' : 'read';
   const base = { proc: p.id, obj: o.id, perm };
   const dac = dacCheck(p.uid, o.owner, o.mode, perm);
   const rbac = rbacCheck(p.user, p.role, p.domain);

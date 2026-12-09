@@ -24,8 +24,11 @@ export default function JournalingLesson() {
   const [presetId, setPresetId] = useState<string>(urlPreset);
   const init = PRESETS.find((p) => p.id === urlPreset) ?? PRESETS[0]!;
   const [mode, setMode] = useState<Mode>(init.mode);
-  const [crash, setCrash] = useState(init.crash);
-  const crashAt = Math.min(crash, maxCrash(mode));
+  // null = "no crash". A real crash point is kept as the user picked it: a mode with fewer steps
+  // shows its last crash point, and switching back restores the number (Fix16 L-U23-04).
+  const noCrash = (m: Mode, c: number) => (c >= maxCrash(m) ? null : c);
+  const [crash, setCrash] = useState<number | null>(noCrash(init.mode, init.crash));
+  const crashAt = crash === null ? maxCrash(mode) : Math.min(crash, maxCrash(mode) - 1);
   const trace = useMemo(() => simulate(mode, crashAt), [mode, crashAt]);
   const player = usePlayer(trace.length, trace);
   const step = trace[Math.min(player.index, trace.length - 1)]!;
@@ -41,8 +44,7 @@ export default function JournalingLesson() {
         value={mode}
         onChange={(m) => {
           custom();
-          // "no crash" (the maximum) stays "no crash" in the other mode, which has more steps
-          if (crash >= maxCrash(mode)) setCrash(maxCrash(m as Mode));
+          // "no crash" stays "no crash", and a crash stays a crash, in the other mode
           setMode(m as Mode);
         }}
         scenarios={MODES.map((m) => ({ id: m, label: t(`mode.${m}` as StringKey) }))}
@@ -56,7 +58,7 @@ export default function JournalingLesson() {
         hint={t('in.crashHint')}
         onChange={(v) => {
           custom();
-          setCrash(v);
+          setCrash(noCrash(mode, v));
         }}
       />
       <Stage state={step.state} prev={prevState(trace, player.index)} t={t} />
@@ -91,7 +93,7 @@ export default function JournalingLesson() {
                       setPresetId(p.id);
                       setUrlPreset(p.id);
                       setMode(p.mode);
-                      setCrash(p.crash);
+                      setCrash(noCrash(p.mode, p.crash));
                     }}
                   >
                     {tl(p.label)}

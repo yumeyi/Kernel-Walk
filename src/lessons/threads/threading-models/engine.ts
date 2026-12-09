@@ -272,38 +272,51 @@ export function simulate(raw: Input): Trace<State, StringKey> {
       const p = { t: time, from: time - 1 };
       // name the blocked threads in id order
       blocked.sort((x, y) => x.id - y.id);
-      const b = blocked.find((x) => x.stuck.length > 0) ?? blocked[0];
-      if (b) {
-        const stuck = [...new Set(blocked.flatMap((x) => x.stuck))].sort((x, y) => x - y);
+      // What else happened in the same tick: the view appends a sentence for each
+      // (`extraNarration`), and its code line is highlighted too.
+      const alsoWoke: Params = woke.length ? { alsoWoke: list(woke) } : {};
+      if (blocked.length > 0) {
+        // Only the threads whose blocking call took the last kernel thread of their group cause
+        // the stall; a bound thread's own kernel thread was never usable by anyone else.
+        const causes = blocked.filter((x) => x.stuck.length > 0);
+        const others = blocked.filter((x) => x.stuck.length === 0);
+        const named = causes.length > 0 ? causes : blocked;
+        const stuck = [...new Set(causes.flatMap((x) => x.stuck))].sort((x, y) => x - y);
         // several threads may enter a blocking call in the same tick: name all of them
-        const many = blocked.length > 1;
+        const many = named.length > 1;
         return {
           key:
-            stuck.length > 0
+            causes.length > 0
               ? many
                 ? 'tick.blockStallMany'
                 : 'tick.blockStall'
               : many
                 ? 'tick.blockMany'
                 : 'tick.block',
-          marks: ['syscall'],
+          marks: ['syscall', ...(woke.length ? ['wake'] : []), ...(done.length ? ['finish'] : [])],
           params: {
             ...p,
-            id: b.id,
-            klt: b.klt,
+            id: named[0]!.id,
+            klt: named[0]!.klt,
             ids: list(stuck),
-            blocked: list(blocked.map((x) => x.id)),
-            klts: blocked.map((x) => `K${x.klt}`),
-            // threads that finished in the same tick (the view appends tick.alsoDone)
-            ...(done.length ? { alsoDone: list(done), alsoDoneN: done.length } : {}),
+            blocked: list(named.map((x) => x.id)),
+            klts: named.map((x) => `K${x.klt}`),
+            ...(causes.length > 0 && others.length > 0
+              ? {
+                  alsoBlock: list(others.map((x) => x.id)),
+                  alsoBlockKlts: others.map((x) => `K${x.klt}`),
+                }
+              : {}),
+            ...(done.length ? { alsoDone: list(done) } : {}),
+            ...alsoWoke,
           },
         };
       }
       if (done.length)
         return {
           key: done.length > 1 ? 'tick.doneMany' : 'tick.done',
-          marks: ['finish'],
-          params: { ...p, ids: list(done) },
+          marks: [...(woke.length ? ['wake'] : []), 'finish'],
+          params: { ...p, ids: list(done), ...alsoWoke },
         };
       if (woke.length)
         return {
@@ -311,19 +324,42 @@ export function simulate(raw: Input): Trace<State, StringKey> {
           marks: ['wake'],
           params: { ...p, ids: list(woke) },
         };
-      if (dispatched.length)
+      if (dispatched.length) {
+        // A thread picked up in this tick may get a core in the same tick (it is computing
+        // already) or wait for one (more kernel threads than cores).
+        const ran = dispatched.filter((id) => tickStates[id] === 'running');
+        const queued = dispatched.filter((id) => tickStates[id] === 'queued');
         return {
-          key: 'tick.dispatch',
-          marks: ['dispatch'],
-          params: { ...p, ids: list(dispatched) },
+          key: dispatched.length > 1 ? 'tick.dispatch' : 'tick.dispatchOne',
+          marks: ran.length ? ['dispatch', 'run'] : ['dispatch'],
+          params: {
+            ...p,
+            ids: list(dispatched),
+            ...(ran.length ? { dispRun: list(ran) } : {}),
+            ...(queued.length ? { dispWait: list(queued) } : {}),
+          },
         };
+      }
       if (running.length === 0) {
         // Threads that could compute but have no kernel thread (it sleeps in another thread's
         // blocking call) are the point of many-to-one: do not say everyone is blocked.
         const stuck = th.filter((_, i) => tickStates[i] === 'waiting').map((t) => t.id);
-        return stuck.length > 0
-          ? { key: 'tick.idleStuck', marks: ['syscall'], params: { ...p, ids: list(stuck) } }
-          : { key: 'tick.idle', marks: ['syscall'], params: p };
+        if (stuck.length === 0) return { key: 'tick.idle', marks: ['syscall'], params: p };
+        // the kernel threads those threads could use: all asleep in blocking calls
+        const groups = new Set(stuck.map((id) => groupOf[id]));
+        const asleep = klts.filter((k) => groups.has(k.group)).map((k) => k.id);
+        const one = stuck.length === 1;
+        return asleep.length === 1
+          ? {
+              key: one ? 'tick.idleStuckOneK1' : 'tick.idleStuckK1',
+              marks: ['syscall'],
+              params: { ...p, ids: list(stuck), klt: asleep[0]! },
+            }
+          : {
+              key: one ? 'tick.idleStuckOne' : 'tick.idleStuck',
+              marks: ['syscall'],
+              params: { ...p, ids: list(stuck), klts: asleep.map((k) => `K${k}`) },
+            };
       }
       return {
         // one thread computing is not “each on its own core”
@@ -373,4 +409,25 @@ export function compareModels(input: Input) {
       truncated: last.truncated,
     };
   });
+}
+
+/**
+ * Sentences the view appends to a tick's narration for what else happened in the same tick (one
+ * per event, singular or plural by the number of threads), in the order they are told.
+ */
+export function extraNarration(params: Params | undefined): { key: StringKey; params: Params }[] {
+  const out: { key: StringKey; params: Params }[] = [];
+  const add = (field: string, one: StringKey, many: StringKey, extra: Params = {}) => {
+    const ids = params?.[field];
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    out.push({ key: ids.length > 1 ? many : one, params: { ids, ...extra } });
+  };
+  add('dispRun', 'tick.dispRunOne', 'tick.dispRun');
+  add('dispWait', 'tick.dispWaitOne', 'tick.dispWait');
+  add('alsoBlock', 'tick.alsoBlock', 'tick.alsoBlockMany', {
+    klts: (params?.alsoBlockKlts as readonly string[] | undefined) ?? [],
+  });
+  add('alsoDone', 'tick.alsoDone', 'tick.alsoDoneMany');
+  add('alsoWoke', 'tick.alsoWoke', 'tick.alsoWokeMany');
+  return out;
 }

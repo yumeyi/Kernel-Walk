@@ -160,7 +160,7 @@ export const strings = defineStrings({
     'cmp.bestCpu': 'CPU I/O 時間最少：{method}',
     'cmp.fastest': '總耗時最短：{method}',
 
-    'step.start': '準備以{method}傳送 {n} 個位元組。',
+    'step.start': '準備傳送 {n} 個位元組（{method}）。',
     'step.poll.issue':
       'CPU 將 B{byte}（{idx}/{total}）寫入 data-out 並設定 CMD_READY（{cost} µs）。控制器將 STATUS 設為 BUSY。',
     'step.poll.wait':

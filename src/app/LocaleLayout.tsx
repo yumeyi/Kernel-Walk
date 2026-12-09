@@ -39,7 +39,7 @@ export function LocaleLayout() {
 }
 
 function Shell({ locale }: { locale: Locale }) {
-  const { t } = useI18n();
+  const { t, withColon } = useI18n();
   const { theme, toggle } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -200,7 +200,8 @@ function Shell({ locale }: { locale: Locale }) {
               </a>
             </span>
             <span>
-              {t('shortcuts.title')}: {t('shortcuts.body')}
+              {withColon(t('shortcuts.title'))}
+              {t('shortcuts.body')}
             </span>
           </div>
         </footer>

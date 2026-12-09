@@ -60,7 +60,9 @@ function sanitizeBursts(raw: readonly number[]): number[] {
 }
 
 export function compute(input: BurstInput): BurstResult {
-  const alpha = clamp(input.alpha, LIMITS.alpha[0], LIMITS.alpha[1]);
+  // α is used as shown (4 decimals), so the substituted formula, the half-life and the code
+  // highlight all describe the same weight (L-U07-09)
+  const alpha = Math.round(clamp(input.alpha, LIMITS.alpha[0], LIMITS.alpha[1]) * 1e4) / 1e4;
   const tau0 = clamp(input.tau0, LIMITS.tau0[0], LIMITS.tau0[1]);
   const bursts = sanitizeBursts(input.bursts);
 

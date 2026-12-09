@@ -72,6 +72,7 @@ export default function RaceConditionLesson() {
             }}
           />
           <ScenarioTabs
+            ignoreActive
             label={t('mode.label')}
             value={mode}
             onChange={(m) => {

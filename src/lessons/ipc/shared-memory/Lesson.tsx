@@ -58,8 +58,10 @@ export default function SharedMemoryLesson() {
       <ScenarioTabs
         label={t('mode.label')}
         value={mode}
+        ignoreActive
         onChange={(m) => {
-          setMode(m as Mode);
+          // a default picked by hand is written too: ?preset= stays and would fill in its own value
+          setMode(m as Mode, { explicit: true });
           log.detach();
         }}
         scenarios={MODES.map((m) => ({ id: m, label: t(`mode.${m}` as StringKey) }))}
@@ -71,7 +73,7 @@ export default function SharedMemoryLesson() {
         max={LIMITS.maxSize}
         integer
         onChange={(v) => {
-          setSizeStr(String(v));
+          setSizeStr(String(v), { explicit: true });
           log.detach();
         }}
       />

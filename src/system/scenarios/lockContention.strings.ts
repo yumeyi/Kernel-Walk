@@ -32,9 +32,8 @@ export const lockContentionStrings = defineStrings({
     'lc.cas.1':
       'CPU 0 executes `LOCK CMPXCHG` (0 → 1) on the lock word in its cache. It sees `1` (held by T1) and fails.',
     'lc.futex.trap':
-      'Slow path: T2 atomically exchanges `2` into the lock word to mark it contended (the old value `1` shows it is still held) and enters the kernel with `futex(&lock, FUTEX_WAIT, 2)`.',
-    'lc.futex.sleep':
-      'The kernel checks that the lock word still holds `2` (otherwise the lock was freed meanwhile and T2 retries at once), puts T2 to sleep on the futex wait queue and calls `schedule()`.',
+      'Slow path: T2 atomically exchanges `2` into the lock word to mark it contended (the old value `1` shows it is still held) and enters the kernel with `futex(&lock, FUTEX_WAIT, 2)`. There `futex_wait_queue()` checks that the lock word still holds `2` (otherwise the lock was freed meanwhile and T2 retries at once) and puts T2 on the futex wait queue.',
+    'lc.futex.sleep': 'T2 is marked Waiting, and the kernel calls `schedule()` to give up the CPU.',
     'lc.futex.run1.2':
       'CPU 1 goes idle while T2 sleeps. On CPU 0, T1 finishes the critical section and unlocks by atomically exchanging `0` into the lock word. The old value is `2`, so someone may be waiting: T1 calls `futex(&lock, FUTEX_WAKE, 1)`.',
     'lc.futex.run1.1':
@@ -91,9 +90,8 @@ export const lockContentionStrings = defineStrings({
     'lc.cas.1':
       'CPU 0 對快取中的鎖定字組執行 `LOCK CMPXCHG`（0 → 1），看到值為 `1`（由 T1 持有），搶鎖失敗。',
     'lc.futex.trap':
-      '慢速路徑：T2 以原子交換把 `2` 寫入鎖定字組，標示「有人在等」（換出的舊值 `1` 表示鎖仍被持有），接著以 `futex(&lock, FUTEX_WAIT, 2)` 進入核心。',
-    'lc.futex.sleep':
-      '核心確認鎖定字組仍是 `2`（若已變動，代表鎖剛被釋放，T2 會立刻重試），然後把 T2 放進 futex 等待佇列睡眠，並呼叫 `schedule()`。',
+      '慢速路徑：T2 以原子交換把 `2` 寫入鎖定字組，標示「有人在等」（換出的舊值 `1` 表示鎖仍被持有），接著以 `futex(&lock, FUTEX_WAIT, 2)` 進入核心。在核心裡，`futex_wait_queue()` 確認鎖定字組仍是 `2`（若已變動，代表鎖剛被釋放，T2 會立刻重試），然後把 T2 放進 futex 等待佇列。',
+    'lc.futex.sleep': 'T2 被標為等待中，核心呼叫 `schedule()` 讓出 CPU。',
     'lc.futex.run1.2':
       'T2 睡眠期間 CPU 1 進入閒置。CPU 0 上的 T1 離開臨界區，以原子交換把 `0` 寫入鎖定字組來解鎖。換出的舊值是 `2`，表示可能有人在等，所以 T1 呼叫 `futex(&lock, FUTEX_WAKE, 1)`。',
     'lc.futex.run1.1':

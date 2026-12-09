@@ -20,6 +20,8 @@ export const strings = defineStrings({
     'hash.found.one': 'Found at the first comparison in one bucket, {reads} block read.',
     'hash.miss': 'Not found after checking the whole chain ({n} comparisons), {reads} block read.',
     'hash.miss.one': 'Not found after checking the whole chain (1 comparison), {reads} block read.',
+    'hash.missEmpty':
+      'Bucket {bucket} is empty: the name is not there, with no comparison at all ({reads} block read).',
     'btree.init':
       'B+ tree: keys stay sorted; every node has up to {f} children, so {n} entries fit in a tree of height {h}.',
     'btree.init.one':
@@ -67,6 +69,7 @@ export const strings = defineStrings({
     'hash.cmp': '與鏈上第 {pos} 個項目（「{entry}」）比較。',
     'hash.found': '在一個桶內比較 {n} 次後找到，讀了 {reads} 個區塊。',
     'hash.miss': '檢查完整條鏈（{n} 次比較）後找不到，讀了 {reads} 個區塊。',
+    'hash.missEmpty': '桶 {bucket} 是空的：不必比較就知道名稱不存在（讀了 {reads} 個區塊）。',
     'btree.init':
       'B+ 樹：鍵值保持排序；每個節點最多有 {f} 個子節點，所以 {n} 個項目的樹只有 {h} 層深。',
     'btree.node':

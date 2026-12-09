@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { I18nProvider } from '@/i18n/I18nProvider';
 import { renderLesson } from '../../_testRender';
 import { LockGraph } from './Diagram';
 import Lesson from './Lesson';
@@ -23,26 +24,30 @@ describe('deadlock-prevention lock order', () => {
   });
 
   // L-deadlocks-04: two threads with the same lock order drew on one curve and their labels overlapped
+  // Fix16 L-U12-03: the two labels still overlapped (10 units apart); one label names both threads
   it('draws same-direction edges of different threads on different curves', () => {
     const { container } = render(
-      <LockGraph
-        edges={[
-          { from: 'a', to: 'b', thread: 0 },
-          { from: 'a', to: 'b', thread: 1 },
-        ]}
-        cycle={null}
-        t={(k) => k}
-      />,
+      <I18nProvider locale="en">
+        <LockGraph
+          edges={[
+            { from: 'a', to: 'b', thread: 0 },
+            { from: 'a', to: 'b', thread: 1 },
+            { from: 'b', to: 'c', thread: 0 },
+          ]}
+          cycle={null}
+          t={(k) => k}
+        />
+      </I18nProvider>,
     );
     const paths = [...container.querySelectorAll('path[fill="none"]')].map((p) =>
       p.getAttribute('d'),
     );
-    expect(paths).toHaveLength(2);
+    expect(paths).toHaveLength(3);
     expect(paths[0]).not.toBe(paths[1]);
-    const labels = [...container.querySelectorAll('text')].filter((x) =>
-      /^T\d$/.test(x.textContent ?? ''),
-    );
-    expect(labels[0]!.getAttribute('y')).not.toBe(labels[1]!.getAttribute('y'));
+    const labels = [...container.querySelectorAll('text')]
+      .map((x) => x.textContent ?? '')
+      .filter((x) => /^T\d/.test(x));
+    expect(labels).toEqual(['T1, T2', 'T1']);
   });
 
   // S-deadlocks-13: the selections were React state only, so a guided question could not be linked

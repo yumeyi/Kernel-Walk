@@ -15,15 +15,15 @@ export const strings = defineStrings({
     'step.block':
       'The kernel sees that the data is not in memory yet: P1 cannot continue, so its state becomes waiting — a context switch is needed to keep the CPU busy.',
     'step.saveRegs':
-      'Step 2 — the kernel saves the CPU’s registers (pc, sp, general registers, …) into {from}’s {block}, so {from} can later continue exactly where it stopped.',
+      'Save old context — the kernel saves the CPU’s registers (pc, sp, general registers, …) into {from}’s {block}, so {from} can later continue exactly where it stopped.',
     'step.choose':
-      'Step 3 — the scheduler picks the next {kind} from the ready queue: {to}. Choosing costs time too.',
+      'Choose next — the scheduler picks the next {kind} from the ready queue: {to}. Choosing costs time too.',
     'step.switchMm':
-      'Step 4 — the kernel loads P2’s page-table base ({cr3}) into the MMU register. P2 now sees its own address space; the TLB entries of P1 are useless (flushed, or tagged by address-space ID).',
+      'Load new context — first the kernel loads P2’s page-table base ({cr3}) into the MMU register. P2 now sees its own address space; the TLB entries of P1 are useless (flushed, or tagged by address-space ID).',
     'step.sameMm':
-      'Step 4 is skipped: both threads use the same address space, so the page-table base and the TLB stay as they are. This is a main reason a thread switch is cheaper.',
+      'The address-space switch is skipped: both threads use the same address space, so the page-table base and the TLB stay as they are. This is a main reason a thread switch is cheaper.',
     'step.loadRegs':
-      'Step 5 — the kernel loads {to}’s saved registers from its {block} into the CPU and marks {to} running.',
+      'Load new context — the kernel loads {to}’s saved registers from its {block} into the CPU and marks {to} running.',
     'step.resume':
       'The kernel returns to user mode (`iret`/`sysret`) at {to}’s saved program counter. {to} continues as if it had never been stopped.',
     'step.done':
@@ -75,6 +75,8 @@ export const strings = defineStrings({
     'cost.direct': 'Direct cost',
     'cost.direct.d':
       'saving and restoring registers, running the scheduler, switching the page-table base: about {us} µs here — microseconds, not milliseconds.',
+    'cost.direct.dThread':
+      'saving and restoring registers and running the scheduler (threads of one process share the page table, so its base is not switched): about {us} µs here — microseconds, not milliseconds.',
     'cost.indirect': 'Indirect cost',
     'cost.indirect.d':
       'after the switch the caches and TLB hold the old process’s data, so the new one takes many misses; this can cost several to tens of microseconds more.',
@@ -94,14 +96,14 @@ export const strings = defineStrings({
     'step.block':
       '核心發現資料還不在記憶體中：P1 無法繼續，所以它的狀態變成 waiting，需要一次 context switch 來讓 CPU 保持忙碌。',
     'step.saveRegs':
-      '步驟 2：核心把 CPU 的暫存器（pc、sp、一般暫存器……）存進 {from} 的 {block}，讓 {from} 之後能從停下來的地方繼續。',
-    'step.choose': '步驟 3：排程器從就緒佇列挑出下一個{kind}：{to}。挑選也要花時間。',
+      '儲存舊的內容：核心把 CPU 的暫存器（pc、sp、一般暫存器……）存進 {from} 的 {block}，讓 {from} 之後能從停下來的地方繼續。',
+    'step.choose': '挑選下一個：排程器從就緒佇列挑出下一個{kind}：{to}。挑選也要花時間。',
     'step.switchMm':
-      '步驟 4：核心把 P2 的 page table 基底（{cr3}）載入 MMU 暫存器。P2 現在看到的是自己的位址空間；P1 的 TLB 項目已經沒有用（被清掉，或以位址空間 ID 標記）。',
+      '載入新的內容：首先核心把 P2 的 page table 基底（{cr3}）載入 MMU 暫存器。P2 現在看到的是自己的位址空間；P1 的 TLB 項目已經沒有用（被清掉，或以位址空間 ID 標記）。',
     'step.sameMm':
-      '步驟 4 被省略：兩個執行緒使用同一個位址空間，所以 page table 基底與 TLB 都維持原樣。這是執行緒切換比較便宜的主要原因。',
+      '切換位址空間這一步被省略：兩個執行緒使用同一個位址空間，所以 page table 基底與 TLB 都維持原樣。這是執行緒切換比較便宜的主要原因。',
     'step.loadRegs':
-      '步驟 5：核心把 {to} 存在 {block} 中的暫存器載入 CPU，並把 {to} 標為 running。',
+      '載入新的內容：核心把 {to} 存在 {block} 中的暫存器載入 CPU，並把 {to} 標為 running。',
     'step.resume':
       '核心在 {to} 儲存的程式計數器處回到使用者模式（`iret`／`sysret`）。{to} 繼續執行，就像從未被停下來。',
     'step.done':
@@ -152,6 +154,8 @@ export const strings = defineStrings({
     'cost.direct': '直接成本',
     'cost.direct.d':
       '儲存與恢復暫存器、執行排程器、切換 page table 基底：這裡約 {us} µs，是微秒，不是毫秒。',
+    'cost.direct.dThread':
+      '儲存與恢復暫存器、執行排程器（同一個行程的執行緒共用 page table，所以不切換它的基底）：這裡約 {us} µs，是微秒，不是毫秒。',
     'cost.indirect': '間接成本',
     'cost.indirect.d':
       '切換之後，快取與 TLB 裡還是舊行程的資料，所以新行程會遇到很多未命中；這可能再多花幾到幾十微秒。',

@@ -58,6 +58,9 @@ function clampVal(v: unknown, [min, max]: readonly [number, number], fallback: n
   return Math.max(min, Math.min(max, v));
 }
 
+/** The chunk sizes the lesson keeps: 0.1 KB steps below 10 KB, whole KB above (slider, chart). */
+export const quantizeChunk = (v: number) => (v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+
 export function normalize(raw?: Partial<IoPerfInput> | null): IoPerfInput {
   return {
     rateMBs: clampVal(raw?.rateMBs, LIMITS.rateMBs, DEFAULT_INPUT.rateMBs),

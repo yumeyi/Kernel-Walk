@@ -25,6 +25,9 @@ const ariaLabel = (it: RowItem) => (it.sub ? `${it.label} — ${it.sub}` : it.la
  * screens an SVG; below `sm` the same boxes as HTML buttons whose subtitles wrap, so the text keeps
  * its size instead of scaling down with the diagram (ARCHITECTURE §8). Both expose the same group
  * label, button names, `aria-pressed` and `data-hotspot` ids.
+ *
+ * A `selected` id that is not one of `items` (a stale link, or a box of another view) counts as
+ * no selection, so the boxes are not all dimmed with none picked (Fix16 C2).
  */
 export function RowDiagram(props: {
   items: RowItem[];
@@ -32,7 +35,13 @@ export function RowDiagram(props: {
   onSelect: (id: string) => void;
   label: string;
 }) {
-  return useMediaQuery(NARROW) ? <StackedRows {...props} /> : <SvgRows {...props} />;
+  const narrow = useMediaQuery(NARROW);
+  const selected = props.items.some((i) => i.id === props.selected) ? props.selected : null;
+  return narrow ? (
+    <StackedRows {...props} selected={selected} />
+  ) : (
+    <SvgRows {...props} selected={selected} />
+  );
 }
 
 function StackedRows({

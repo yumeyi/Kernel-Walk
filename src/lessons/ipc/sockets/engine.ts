@@ -52,6 +52,8 @@ export interface Side {
   conn?: { fd: number; state: SockState; closed?: boolean };
   /** Further sockets of this side (the backlog client opens three). */
   more?: { fd: number; state: SockState }[];
+  /** Descriptors inherited from the parent through fork() (the UDP client's socket 3). */
+  inherited?: number[];
 }
 export interface State {
   phase: Phase;
@@ -71,6 +73,9 @@ export interface State {
   serverSleeping?: boolean;
   /** Backlog scenario: the client blocks in connect(). */
   clientBlocked?: boolean;
+  /** The client / server blocks waiting for data (S-U04-10). */
+  clientWaitIn?: 'read' | 'recvfrom' | null;
+  serverWaitIn?: 'read' | null;
   /** Backlog scenario: capacity of the accept queue, and the time in seconds. */
   backlogMax?: number;
   clock?: number;
@@ -171,14 +176,21 @@ const TCP: Scripted[] = [
     mark: 'cwrite',
     phase: 'talk',
     actor: 'client',
-    patch: () => ({ wire: 'GET /hello →' }),
+    // the server has gone on to read(c) and waits for the request
+    patch: () => ({ wire: 'GET /hello →', serverWaitIn: 'read' }),
   },
   {
     key: 'tcp.sRead',
     mark: 'sread',
     phase: 'talk',
     actor: 'server',
-    patch: (s) => ({ received: { ...s.received, server: ['GET /hello'] }, wire: null }),
+    // the client is now in read(), waiting for the reply
+    patch: (s) => ({
+      received: { ...s.received, server: ['GET /hello'] },
+      wire: null,
+      serverWaitIn: null,
+      clientWaitIn: 'read',
+    }),
   },
   {
     key: 'tcp.sWrite',
@@ -192,7 +204,13 @@ const TCP: Scripted[] = [
     mark: 'cread',
     phase: 'talk',
     actor: 'client',
-    patch: (s) => ({ received: { ...s.received, client: ['Hello, client!'] }, wire: null }),
+    // the server is now in its while (read(…) > 0) loop, waiting for more or for EOF
+    patch: (s) => ({
+      received: { ...s.received, client: ['Hello, client!'] },
+      wire: null,
+      clientWaitIn: null,
+      serverWaitIn: 'read',
+    }),
   },
   {
     key: 'tcp.cClose',
@@ -210,6 +228,7 @@ const TCP: Scripted[] = [
     // the server's kernel ACKed the FIN; read() returned 0 and socket 4 is in CLOSE-WAIT
     patch: (s) => ({
       wire: '← ACK',
+      serverWaitIn: null,
       client: { ...s.client, state: 'fin-wait-2' },
       server: { ...s.server, conn: { fd: 4, state: 'peer-closed' } },
     }),
@@ -246,7 +265,8 @@ const TCP: Scripted[] = [
 const BACKLOG: Scripted[] = [
   {
     key: 'backlog.setup',
-    mark: ['socket', 'listen'],
+    // the narration names socket(), bind() and listen()
+    mark: ['socket', 'bind', 'listen'],
     phase: 'setup',
     actor: 'server',
     patch: () => ({
@@ -363,7 +383,14 @@ const UDP: Scripted[] = [
     phase: 'talk',
     actor: 'client',
     // udpdemo.c forks after bind(): the child inherits srv (3), so its own socket is 4
-    patch: () => ({ client: { fds: [3, 4], state: 'created' } }),
+    patch: () => ({
+      client: {
+        fds: [3, 4],
+        state: 'bound',
+        inherited: [3],
+        more: [{ fd: 4, state: 'created' }],
+      },
+    }),
   },
   {
     key: 'udp.cSend',
@@ -377,9 +404,11 @@ const UDP: Scripted[] = [
     mark: 'recvfrom',
     phase: 'talk',
     actor: 'server',
+    // the client has gone on to recvfrom() and waits for the reply
     patch: (s) => ({
       received: { ...s.received, server: ['ping'] },
       serverBlocked: false,
+      clientWaitIn: 'recvfrom',
       wire: null,
     }),
   },
@@ -395,7 +424,11 @@ const UDP: Scripted[] = [
     mark: 'crecv',
     phase: 'talk',
     actor: 'client',
-    patch: (s) => ({ received: { ...s.received, client: ['pong'] }, wire: null }),
+    patch: (s) => ({
+      received: { ...s.received, client: ['pong'] },
+      wire: null,
+      clientWaitIn: null,
+    }),
   },
   {
     key: 'udp.lost',

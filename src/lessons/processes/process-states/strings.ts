@@ -5,17 +5,19 @@ export const strings = defineStrings({
     'step.init':
       'Three new processes exist: they have been created but not yet admitted to the pool of runnable processes. Pick a process and an event; only legal transitions are accepted.',
     'ok.admit':
-      '{proc} is admitted: new → ready. It joins the ready queue and may now compete for the CPU.',
+      '{proc} is admitted: {from} → {to}. It joins the ready queue and may now compete for the CPU.',
     'ok.dispatch':
-      '{proc} is dispatched: ready → running. The dispatcher gives it the CPU (a context switch).',
+      '{proc} is dispatched: {from} → {to}. The dispatcher gives it the CPU (a context switch).',
     'ok.interrupt':
-      '{proc} is preempted by the timer interrupt: running → ready. It goes back to the ready queue and another process may run.',
+      '{proc} is preempted by the timer interrupt: {from} → {to}. It goes back to the ready queue and another process may run.',
     'ok.ioWait':
-      '{proc} requests I/O (or waits for an event): running → waiting. The CPU is free for someone else.',
+      '{proc} requests I/O (or waits for an event): {from} → {to}. The CPU is free for someone else.',
     'ok.ioDone':
-      'The I/O for {proc} completes: it does NOT go straight to the CPU — it becomes ready (or ready-suspended if it was swapped out) and must be dispatched again.',
+      'The I/O for {proc} completes: {from} → {to}. It does NOT go straight to the CPU; it must be dispatched again.',
+    'ok.ioDoneSusp':
+      'The I/O for {proc} completes while it is swapped out: {from} → {to}. It must be swapped in before it can be dispatched.',
     'ok.exit':
-      '{proc} finishes: running → terminated. The OS reclaims its resources and keeps a small record until the parent collects the exit status.',
+      '{proc} finishes: {from} → {to}. The OS reclaims its resources and keeps a small record until the parent collects the exit status.',
     'ok.swapOut':
       '{proc} is swapped out to disk to free memory: {from} → {to}. It still exists but takes no RAM.',
     'ok.swapIn': '{proc} is swapped back into memory: {from} → {to}.',
@@ -24,7 +26,7 @@ export const strings = defineStrings({
     'no.admit':
       'Refused: only a new process can be admitted. {proc} has already been admitted (or has finished).',
     'no.dispatch':
-      'Refused: only a ready process can be dispatched. A waiting process must wait for its I/O to complete and become ready; a suspended one must be swapped in; a new one must be admitted first.',
+      'Refused: only a ready process can be dispatched. A waiting process must wait for its I/O to complete and become ready; a suspended one must be swapped in; a new one must be admitted first. A running process already has the CPU, and a terminated one never runs again.',
     'no.interrupt':
       'Refused: only the running process can be interrupted — a timer takes the CPU away from whoever holds it.',
     'no.ioWait':
@@ -80,21 +82,21 @@ export const strings = defineStrings({
   'zh-TW': {
     'step.init':
       '有三個新建立的行程：它們已被建立，但還沒有被接納進可執行行程的集合。選擇一個行程與一個事件；只有合法的轉換才會被接受。',
-    'ok.admit': '{proc} 被接納：new → ready。它加入就緒佇列，現在可以競爭 CPU。',
-    'ok.dispatch': '{proc} 被派送：ready → running。派送器把 CPU 交給它（一次 context switch）。',
-    'ok.interrupt': '{proc} 被計時器中斷搶占：running → ready。它回到就緒佇列，其他行程可以執行。',
-    'ok.ioWait': '{proc} 要求 I/O（或等待某個事件）：running → waiting。CPU 空出來給別人。',
-    'ok.ioDone':
-      '{proc} 的 I/O 完成：它「不會」直接回到 CPU，而是變成就緒（若已被換出則是「就緒、暫停」），必須再次被派送。',
+    'ok.admit': '{proc} 被接納：{from} → {to}。它加入就緒佇列，現在可以競爭 CPU。',
+    'ok.dispatch': '{proc} 被派送：{from} → {to}。派送器把 CPU 交給它（一次 context switch）。',
+    'ok.interrupt': '{proc} 被計時器中斷搶占：{from} → {to}。它回到就緒佇列，其他行程可以執行。',
+    'ok.ioWait': '{proc} 要求 I/O（或等待某個事件）：{from} → {to}。CPU 空出來給別人。',
+    'ok.ioDone': '{proc} 的 I/O 完成：{from} → {to}。它「不會」直接回到 CPU，必須再次被派送。',
+    'ok.ioDoneSusp': '{proc} 的 I/O 在它被換出時完成：{from} → {to}。它必須先被換入，才能被派送。',
     'ok.exit':
-      '{proc} 結束：running → terminated。作業系統回收它的資源，並保留一小筆記錄，直到父行程取走結束狀態。',
+      '{proc} 結束：{from} → {to}。作業系統回收它的資源，並保留一小筆記錄，直到父行程取走結束狀態。',
     'ok.swapOut': '{proc} 被換出到磁碟以釋放記憶體：{from} → {to}。它仍然存在，但不占 RAM。',
     'ok.swapIn': '{proc} 被換回記憶體：{from} → {to}。',
     'no.cpuBusy':
       '被拒絕：已有另一個行程在執行，而這台機器只有一顆 CPU。請先中斷它、讓它阻塞或結束。',
     'no.admit': '被拒絕：只有新的行程才能被接納。{proc} 已經被接納過（或已經終止）。',
     'no.dispatch':
-      '被拒絕：只有就緒的行程才能被派送。等待中的行程必須等 I/O 完成並變成 ready；被暫停的行程必須先換入；新的行程必須先被接納。',
+      '被拒絕：只有就緒的行程才能被派送。等待中的行程必須等 I/O 完成並變成 ready；被暫停的行程必須先換入；新的行程必須先被接納。執行中的行程已經在使用 CPU，已終止的行程不會再執行。',
     'no.interrupt': '被拒絕：只有執行中的行程能被中斷，計時器是從持有 CPU 的人手中把它拿走。',
     'no.ioWait': '被拒絕：只有執行中的行程能開始等待 I/O，因為只有它正在執行指令。',
     'no.ioDone': '被拒絕：{proc} 並不在等待任何東西，所以沒有 I/O 可以完成。',

@@ -18,9 +18,9 @@ void exec_load(struct proc *p, elf_t *exe) {
 
 /* dynamic linker (ld.so) in user mode, before main */
 void ldso_start(struct proc *p, elf_t *exe) {
-    relocate_got_entries(exe);                 /* initial slots: back to the PLT */   //@got-init
     for_each_needed_library(exe, lib)                                                  //@ldso
         mmap(lib, PROT_READ | PROT_EXEC, MAP_PRIVATE);  /* read-only text: same page-cache frames */ //@ldso
+    relocate_got_entries(exe);   /* lazy slots get the load base: still back to the PLT */ //@got-init
 }
 
 /* the first call goes through the PLT */

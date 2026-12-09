@@ -234,9 +234,15 @@ export function applyAction(
               ? hole.size === need
                 ? 'n.allocExactNextWrap'
                 : 'n.allocNextWrap'
-              : hole.size === need
-                ? 'n.allocExactNext'
-                : 'n.allocNext',
+              : // the pointer lies inside the chosen hole: the search starts with that hole, which
+                // begins below the pointer (Fix16 L-U13-01)
+                hole.start < state.pointer
+                ? hole.size === need
+                  ? 'n.allocExactNextInside'
+                  : 'n.allocNextInside'
+                : hole.size === need
+                  ? 'n.allocExactNext'
+                  : 'n.allocNext',
         params: {
           from: state.pointer,
           // holes that were big enough (best and worst fit say they compared them)

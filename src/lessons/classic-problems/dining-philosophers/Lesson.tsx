@@ -55,6 +55,7 @@ export default function DiningPhilosophersLesson() {
       stage={
         <div className="flex flex-col gap-3">
           <ScenarioTabs
+            ignoreActive
             label={t('scenario.label')}
             value={scenario}
             onChange={(s) => {
@@ -95,7 +96,7 @@ export default function DiningPhilosophersLesson() {
               return {
                 laneId: String(a.thread),
                 label: newlyViolated
-                  ? 'ERR'
+                  ? tg('swimlane.cell.violation')
                   : eat
                     ? tg('swimlane.cell.eat')
                     : blocked

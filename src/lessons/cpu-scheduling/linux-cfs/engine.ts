@@ -66,6 +66,8 @@ export interface CfsState {
   tasks: CfsTaskView[];
   segments: readonly GanttSegment[];
   done: boolean;
+  /** EEVDF mid-slice: the running task keeps the CPU and nothing is picked this tick. */
+  kept: boolean;
 }
 
 const clamp = (v: number, lo: number, hi: number) =>
@@ -189,6 +191,7 @@ export function simulate(rawInput: CfsInput): Trace<CfsState, StringKey> {
     params: Params,
     marks: string[],
     done: boolean,
+    kept = false,
   ) => {
     steps.push({
       state: {
@@ -201,6 +204,7 @@ export function simulate(rawInput: CfsInput): Trace<CfsState, StringKey> {
         tasks: v.tasks.map((tk) => (tk.index === running ? { ...tk, running: true } : tk)),
         segments,
         done,
+        kept,
       },
       narration: { key, params },
       marks: [...new Set(marks)],
@@ -210,6 +214,21 @@ export function simulate(rawInput: CfsInput): Trace<CfsState, StringKey> {
   for (let t = 0; t <= ticks; t++) {
     const marks: string[] = [];
     const wokeNow: string[] = [];
+
+    // The summary comes first: a task arriving at the horizon is treated like one arriving after
+    // it (shown as not arrived), so the summary never shows an unexplained arrival (L-U06-02).
+    if (t === ticks) {
+      snapshot(
+        view(),
+        t,
+        null,
+        'step.done',
+        { ticks },
+        [mode === 'cfs' ? 'cfs-done' : 'eevdf-done'],
+        true,
+      );
+      return steps;
+    }
 
     // 1. Arrivals / wakeups at time t.
     for (let i = 0; i < n; i++) {
@@ -227,19 +246,6 @@ export function simulate(rawInput: CfsInput): Trace<CfsState, StringKey> {
         }
         wokeNow.push(tasks[i]!.id);
       }
-    }
-
-    if (t === ticks) {
-      snapshot(
-        view(),
-        t,
-        null,
-        'step.done',
-        { ticks },
-        [mode === 'cfs' ? 'cfs-done' : 'eevdf-done'],
-        true,
-      );
-      return steps;
     }
 
     const activeWeight = totalRunnableWeight();
@@ -318,7 +324,14 @@ export function simulate(rawInput: CfsInput): Trace<CfsState, StringKey> {
     if (chosen !== null && mode === 'cfs') {
       key = wokeNow.length > 0 ? 'step.cfsWake' : 'step.cfs';
     } else if (chosen !== null) {
-      if (wokeNow.length > 0) key = kept ? 'step.eevdfKeepWake' : 'step.eevdfWake';
+      if (wokeNow.length > 0)
+        key = kept
+          ? renewed
+            ? 'step.eevdfKeepWakeDone'
+            : 'step.eevdfKeepWake'
+          : renewed
+            ? 'step.eevdfWakeDone'
+            : 'step.eevdfWake';
       else if (kept) key = renewed ? 'step.eevdfKeepDone' : 'step.eevdfKeep';
       else key = renewed ? 'step.eevdfPickDone' : 'step.eevdf';
     }
@@ -338,7 +351,7 @@ export function simulate(rawInput: CfsInput): Trace<CfsState, StringKey> {
       nvd: chosen !== null ? vd[chosen]!.toFixed(2) : '0',
     };
 
-    snapshot(pre, t, chosen, key, params, marks, false);
+    snapshot(pre, t, chosen, key, params, marks, false, kept);
   }
 
   return steps;

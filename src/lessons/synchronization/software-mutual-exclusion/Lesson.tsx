@@ -82,6 +82,7 @@ export default function SoftwareMutualExclusionLesson() {
       stage={
         <div className="flex flex-col gap-3">
           <ScenarioTabs
+            ignoreActive
             label={t('algo.label')}
             value={algo}
             onChange={(a) => {

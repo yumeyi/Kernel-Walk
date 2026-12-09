@@ -21,7 +21,9 @@ export const strings = defineStrings({
     'evict.mfu':
       'Page {page} is not in memory: page fault. MFU evicts the page with the most references: page {victim} (frame {frame}), on the guess that the least-used ones were just loaded.',
     'evict.arb':
-      'Page {page} is not in memory: page fault. The smallest value in the Compared column (the history with a still-set R bit counted in as its newest bit) belongs to page {victim} (frame {frame}); ties go to the older page.',
+      'Page {page} is not in memory: page fault. The smallest value in the Compared column (the history with a still-set R bit counted in as its newest bit) is {bits}, page {victim} (frame {frame}).',
+    'evict.arbTie':
+      'Page {page} is not in memory: page fault. Pages {pages} share the smallest value in the Compared column (the history with a still-set R bit counted in as its newest bit), {bits}; the one loaded first, page {victim} (frame {frame}), is evicted.',
     'evict.clock':
       'Page {page} is not in memory: page fault. Reference bits the hand cleared (second chances): {cleared}. It stopped at page {victim} (frame {frame}), whose bit was 0.',
     'evict.esc':
@@ -58,7 +60,7 @@ export const strings = defineStrings({
     'detail.history': 'History',
     'detail.compare': 'Compared',
     'tick.note':
-      'Timer tick first: every history shifts right and takes in its R bit at the left, and every R bit is cleared.',
+      'Timer tick first: every history shifts right and takes in its R bit at the left, and every R bit is cleared, so the Compared values are worked out again from the new histories.',
     'detail.hand': 'hand',
     'detail.free': 'free',
     'evicted.clean': 'Evicted page {page} (clean: nothing to write).',
@@ -99,7 +101,9 @@ export const strings = defineStrings({
     'evict.mfu':
       'page {page} 不在記憶體：發生 page fault。MFU 置換被參照次數最多的 page：page {victim}（frame {frame}），理由是次數最少的多半是剛載入的。',
     'evict.arb':
-      'page {page} 不在記憶體：發生 page fault。「比較值」欄（把仍為 1 的 R 位元當成最新一位算進歷史值）最小的是 page {victim}（frame {frame}）；相同時選較早載入的。',
+      'page {page} 不在記憶體：發生 page fault。「比較值」欄（把仍為 1 的 R 位元當成最新一位算進歷史值）最小的是 {bits}，屬於 page {victim}（frame {frame}）。',
+    'evict.arbTie':
+      'page {page} 不在記憶體：發生 page fault。page {pages} 的「比較值」（把仍為 1 的 R 位元當成最新一位算進歷史值）同為最小的 {bits}；置換其中最早載入的 page {victim}（frame {frame}）。',
     'evict.clock':
       'page {page} 不在記憶體：發生 page fault。指標清除了 {cleared} 個參照位元（給予第二次機會），停在參照位元為 0 的 page {victim}（frame {frame}）。',
     'evict.esc':
@@ -134,7 +138,8 @@ export const strings = defineStrings({
     'detail.count': '次數',
     'detail.history': '歷史',
     'detail.compare': '比較值',
-    'tick.note': '先發生計時器中斷：每個歷史值右移，並把 R 位元移入最左邊，接著清除所有 R 位元。',
+    'tick.note':
+      '先發生計時器中斷：每個歷史值右移，並把 R 位元移入最左邊，接著清除所有 R 位元，所以「比較值」也依新的歷史值重新計算。',
     'detail.hand': '指標',
     'detail.free': '空閒',
     'evicted.clean': '置換了 page {page}（未修改：不必寫回）。',

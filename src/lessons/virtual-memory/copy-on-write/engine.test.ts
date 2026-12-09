@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { code } from './code';
 import {
+  predictAnswer,
   FRAMES,
   MAX_OPS,
   PAGES,
@@ -46,7 +47,30 @@ describe('copy-on-write', () => {
     const s = t.at(-1)!.state;
     expect(t.map((x) => x.state.stage)).toContain('segv');
     expect(s.stats.copies).toBe(0);
-    expect(s.refs[0]).toBe(2);
+    // Fix16 M-U16-01: SIGSEGV kills A, so its share of the code frame goes
+    expect(s.refs[0]).toBe(1);
+    expect(s.A).toBeNull();
+  });
+
+  it('Fix16 M-U16-01: a process killed by SIGSEGV is gone: its later operations are ignored', () => {
+    const t = run('fork, A:W:0, A:W:2, A:R:3, exit A, B:W:2');
+    const killed = t.findIndex((x) => x.narration.key === 'step.killed');
+    expect(t[killed - 1]!.state.stage).toBe('segv');
+    expect(t[killed]!.marks).toEqual(['exit']);
+    const after = t
+      .slice(killed + 1)
+      .filter((x) => x.state.op?.kind !== 'access' || x.state.op.pid === 'A');
+    expect(
+      after.filter((x) => x.narration.key === 'step.ignoreProc').length,
+    ).toBeGreaterThanOrEqual(3);
+    expect(t.at(-1)!.state.stats.copies).toBe(0);
+  });
+
+  it('Fix16 M-U16-01: the segv preset ends with both processes gone and every frame free', () => {
+    const s = simulate(PRESETS.find((p) => p.id === 'segv')!.input).at(-1)!.state;
+    expect(s.A).toBeNull();
+    expect(s.B).toBeNull();
+    expect(usedFrames(s.refs)).toBe(0);
   });
 
   it('zero-fill-on-demand allocates a frame without copying', () => {
@@ -202,5 +226,17 @@ describe('copy-on-write', () => {
       }
     for (const k of ['step.okR', 'step.cowFault', 'step.copy', 'step.segv'])
       expect(seen).toContain(k);
+  });
+
+  it('Fix16 L-U16-06: Predict asks nothing when the fault runs out of frames', () => {
+    for (const ops of [
+      'A:W:4, A:W:5, fork, A:W:2, A:W:3, B:W:2, B:W:4',
+      'A:W:4, fork, A:W:2, A:W:3, A:W:4, B:R:5',
+    ]) {
+      const t = run(ops);
+      const oom = t.findIndex((x) => x.state.stage === 'oom');
+      expect(oom, ops).toBeGreaterThan(0);
+      expect(predictAnswer(t, oom - 1)).toBeNull();
+    }
   });
 });

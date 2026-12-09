@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { translate } from '@/i18n/locales';
-import { explore, LIMITS, N, ROUNDS, SCENARIOS, roundsDone, scenario, simulate } from './engine';
+import {
+  explore,
+  LIMITS,
+  N,
+  ranThisRound,
+  ROUNDS,
+  SCENARIOS,
+  roundsDone,
+  scenario,
+  simulate,
+} from './engine';
 import { codeFor } from './code';
 import { PRESETS } from './presets';
 import { strings } from './strings';
@@ -34,7 +44,7 @@ describe('barrier engine', () => {
     expect(Array.isArray(b.params!.m)).toBe(true);
     expect(translate(strings['zh-TW'], b.key, b.params, '、')).toMatch(/T1、T2/);
     expect(translate(strings.en, b.key, b.params, ', ')).toMatch(
-      /all 2 sleeping threads \(T1, T2\)/,
+      /the 2 sleeping threads \(T1, T2\) all become ready/,
     );
     expect(translate(strings.en, b.key, { who: 'T3', m: ['T1'], n: 1 }, ', ')).toMatch(
       /the one sleeping thread \(T1\) becomes/,
@@ -140,5 +150,51 @@ describe('barrier engine', () => {
     }
     expect(strings.en['n.unlockRetry']).toContain('{next}');
     expect(strings['zh-TW']['n.unlockRetry']).toContain('{next}');
+  });
+});
+
+// Fix16 M-U11-05: the card struck through every line above the pc, including lines a jump skipped
+// (count = 0, gen += 1, broadcast for a thread that slept; the wait for the last arrival).
+describe('barrier: lines run this round', () => {
+  const lines = (s: Set<number>) => [...s].sort((a, b) => a - b).map((i) => i + 1);
+  const correct = PRESETS.find((p) => p.id === 'correct')!;
+  const broken = PRESETS.find((p) => p.id === 'broken')!;
+  it('a woken thread has not run the last arrival’s lines', () => {
+    const actions = [...correct.actions, { thread: 0 }, { thread: 0 }, { thread: 0 }];
+    const trace = simulate(actions, 'correct');
+    expect(lines(ranThisRound(trace, trace.length - 1, 0))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+  it('the last arrival skipped the wait', () => {
+    const trace = simulate(correct.actions, 'correct');
+    // the step where some thread's conditional jump (line 5) goes to line 8
+    const at = trace.findIndex(
+      (s, i) =>
+        i > 0 &&
+        s.state.threads.some((t, th) => t.pc === 7 && trace[i - 1]!.state.threads[th]!.pc === 4),
+    );
+    expect(at).toBeGreaterThan(0);
+    const who = correct.actions[at - 1]!.thread;
+    expect(lines(ranThisRound(trace, at, who))).toEqual([1, 2, 3, 4, 5]);
+  });
+  it('broken: a thread that jumps to unlock did not broadcast', () => {
+    const trace = simulate(broken.actions, 'broken');
+    let seen = 0;
+    for (let i = 1; i < trace.length; i++) {
+      const a = broken.actions[i - 1]!;
+      const before = trace[i - 1]!.state.threads[a.thread]!;
+      const after = trace[i]!.state.threads[a.thread]!;
+      if (before.pc === 5 && after.pc === 7 && after.iter === before.iter) {
+        seen++;
+        expect(ranThisRound(trace, i, a.thread).has(6)).toBe(false);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+  it('a new round starts with nothing struck', () => {
+    const trace = simulate(correct.actions, 'correct');
+    for (let th = 0; th < N; th++) {
+      const st = trace.at(-1)!.state.threads[th]!;
+      if (st.pc === 0) expect(ranThisRound(trace, trace.length - 1, th).size).toBe(0);
+    }
   });
 });

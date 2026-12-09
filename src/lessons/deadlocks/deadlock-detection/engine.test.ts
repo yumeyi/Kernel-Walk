@@ -194,7 +194,9 @@ describe('deadlock detection engine', () => {
     for (const rec of RECOVERY)
       for (const pr of PRESETS)
         for (const s of simulate(pr.input, rec)) {
-          const outside = ['start', 'rec.victim', 'rec.abortAll'].includes(s.narration.key);
+          const outside = ['start', 'rec.victim', 'rec.victimTie', 'rec.abortAll'].includes(
+            s.narration.key,
+          );
           expect(s.state.work === null, `${pr.id} ${rec} ${s.narration.key}`).toBe(outside);
         }
   });
@@ -226,4 +228,44 @@ describe('deadlock detection engine', () => {
     expect(strings['zh-TW'].start).toContain('({avail})');
     expect(strings.en['marker.victim']).toBe('Abort P{n}');
   });
+});
+
+// Fix16 L-U12-08: a tie on units was narrated as "holds the most (2)" with no word of the tie rule.
+describe('deadlock-detection victim tie', () => {
+  const tie: DetInput = {
+    allocation: [
+      [2, 0],
+      [1, 1],
+    ],
+    request: [
+      [0, 1],
+      [1, 0],
+    ],
+    available: [0, 0],
+  };
+  it('names the tie and the lowest-number rule', () => {
+    const s = simulate(tie, 'abortOne').find((x) => x.narration.key.startsWith('rec.victim'))!;
+    expect(s.narration).toMatchObject({
+      key: 'rec.victimTie',
+      params: { n: 0, held: 2, tied: ['P1'] },
+    });
+    expect(strings.en['rec.victimTie']).toContain('the lowest number is chosen');
+  });
+  it('a clear victim keeps the plain sentence', () => {
+    const p = PRESETS.find((x) => x.id === 'abort-one')!;
+    const keys = simulate(p.input, 'abortOne').map((x) => x.narration.key);
+    expect(keys).toContain('rec.victim');
+    expect(keys).not.toContain('rec.victimTie');
+  });
+  it('the code panel states the tie rule too', () => {
+    expect(code.code).toContain('/* tie: lowest number */');
+  });
+});
+
+// Fix16 L-U12-11: a request is capped silently; the hint now says how.
+it('the input hint states the request cap that normalize() applies', () => {
+  const capped = normalize({ allocation: [[1]], request: [[25]], available: [3] });
+  expect(capped.request[0]![0]).toBe(3);
+  expect(strings.en['in.hint']).toContain('minus what the process already holds');
+  expect(strings['zh-TW']['in.hint']).toContain('減去行程已持有的數量');
 });

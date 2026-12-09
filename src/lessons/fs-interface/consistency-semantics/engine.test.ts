@@ -10,7 +10,7 @@ const run = (acts: Action[], mode: Mode) => simulate(acts, mode).at(-1)!;
 describe('consistency semantics', () => {
   it('UNIX: a write is seen immediately by every open handle', () => {
     const s = run([a('open', 'A'), a('open', 'B'), a('write', 'A')], 'unix').state;
-    expect(view(s, 'B')).toEqual(['v0', 'A1']);
+    expect(view(s, 'B')).toEqual(['base', 'A1']);
     expect(
       run([a('open', 'A'), a('open', 'B'), a('write', 'A'), a('read', 'B')], 'unix').narration.key,
     ).toBe('step.read');
@@ -21,7 +21,7 @@ describe('consistency semantics', () => {
     expect(run([...base, a('read', 'B')], 'session').narration.key).toBe('step.readStale');
     const re = run([...base, a('close', 'B'), a('open', 'B'), a('read', 'B')], 'session');
     expect(re.narration.key).toBe('step.read');
-    expect(view(re.state, 'B')).toEqual(['v0', 'A1']);
+    expect(view(re.state, 'B')).toEqual(['base', 'A1']);
   });
 
   it('session: last close wins and the other update is reported as lost', () => {
@@ -38,7 +38,7 @@ describe('consistency semantics', () => {
     );
     expect(t.narration.key).toBe('close.sessionLost');
     expect(t.state.lost).toEqual(['A1']);
-    expect(master(t.state)).toEqual(['v0', 'B1']);
+    expect(master(t.state)).toEqual(['base', 'B1']);
   });
 
   it('session: closing an unchanged copy does not overwrite anything', () => {
@@ -47,12 +47,12 @@ describe('consistency semantics', () => {
       'session',
     );
     expect(t.narration.key).toBe('close.sessionClean');
-    expect(master(t.state)).toEqual(['v0', 'A1']);
+    expect(master(t.state)).toEqual(['base', 'A1']);
   });
 
   it('immutable: readers keep their version; concurrent publishers lose updates', () => {
     const s = run([a('open', 'B'), a('open', 'A'), a('write', 'A'), a('read', 'B')], 'immutable');
-    expect(s.state.seen!.tokens).toEqual(['v0']);
+    expect(s.state.seen!.tokens).toEqual(['base']);
     expect(s.state.versions).toHaveLength(2);
     const lost = run(
       [a('open', 'A'), a('open', 'B'), a('write', 'A'), a('write', 'B')],
@@ -93,5 +93,14 @@ describe('consistency semantics', () => {
       expect.arrayContaining([...sent]),
     );
     expect(Object.keys(strings.en).filter((k) => k.startsWith('close.')).length).toBe(sent.size);
+  });
+
+  it('Fix16 L-U20-04: the initial content token does not look like a version number', () => {
+    const first = simulate([a('open', 'A')], 'immutable').at(-1)!.state;
+    expect(master(first)).toEqual(['base']);
+    for (const m of ['unix', 'session', 'immutable'] as const)
+      for (const p of PRESETS)
+        for (const st of simulate(p.actions, m))
+          expect(master(st.state).some((tok) => /^v\d/.test(tok))).toBe(false);
   });
 });

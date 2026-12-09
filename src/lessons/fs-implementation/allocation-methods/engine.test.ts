@@ -294,3 +294,59 @@ describe('Fix4 allocation-methods findings', () => {
     expect(s.files.find((f) => f.name === 'A')!.blocks).toEqual([0, 1, 2, 3, 4]);
   });
 });
+
+describe('Fix16 allocation-methods findings', () => {
+  const trace = (method: Method, actions: Action[], occupied: number[] = []) =>
+    simulate({ method, occupied, actions });
+  const lineOf = (method: Method, mark: string) =>
+    codeFor(method).code.split('\n')[codeFor(method).marks[mark]![0]! - 1]!;
+
+  it('L-U22-01: a relocation says the blocks right behind are not all free, not “taken”', () => {
+    // C ends at the last block of the disk
+    const end = trace('contiguous', [
+      create('A', 5),
+      create('B', 24),
+      create('C', 3),
+      { kind: 'delete', name: 'A' },
+      { kind: 'extend', name: 'C', blocks: 1 },
+    ]).at(-1)!;
+    expect(end.narration).toMatchObject({ key: 'n.extendMove', params: { n: 1 } });
+    // the block right behind A is free, but not all 3 are
+    const partial = trace('contiguous', [
+      create('A', 3),
+      create('B', 1),
+      create('C', 2),
+      { kind: 'delete', name: 'B' },
+      { kind: 'extend', name: 'A', blocks: 3 },
+    ]).at(-1)!;
+    expect(partial.narration.key).toBe('n.extendMove');
+    for (const k of ['n.extendMove', 'n.extendMove.one'] as const)
+      expect(strings.en[k]).not.toContain('taken');
+    expect(strings['zh-TW']['n.extendMove']).not.toContain('已被占用');
+  });
+
+  it('L-U22-02: extending without enough space lights the free-space check of extend()', () => {
+    for (const method of ['extent', 'linked', 'fat', 'indexed'] as const) {
+      const occupied = Array.from({ length: DISK.blocks }, (_, i) => i).filter((b) => b > 3);
+      const t = trace(method, [create('A', 1), { kind: 'extend', name: 'A', blocks: 8 }], occupied);
+      const last = t.at(-1)!;
+      expect(last.narration.key, method).toBe('n.failFull');
+      expect(last.marks, method).toEqual(['fail-grow']);
+      expect(lineOf(method, 'fail-grow')).toContain('free_blocks() < n');
+    }
+  });
+
+  it('L-U22-03: the two branches of extent growth light different lines', () => {
+    const t = trace('extent', [
+      create('A', 2),
+      create('B', 1),
+      { kind: 'extend', name: 'B', blocks: 1 },
+      { kind: 'extend', name: 'A', blocks: 1 },
+    ]);
+    // B grows into the free block 3; A's next block (2) is B's
+    expect(t[3]!.marks).toEqual(['extend', 'extent', 'grow-last']);
+    expect(t[4]!.marks).toEqual(['extend', 'extent', 'new-extents']);
+    expect(lineOf('extent', 'grow-last')).toContain('grow_last_extent');
+    expect(lineOf('extent', 'new-extents')).toContain('add_lowest_free_blocks');
+  });
+});

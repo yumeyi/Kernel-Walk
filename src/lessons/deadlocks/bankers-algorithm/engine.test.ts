@@ -195,3 +195,34 @@ describe('bankers-algorithm strings (Fix6)', () => {
     expect(strings['zh-TW']['predict.no']).toBe('不行（Need ≰ Work）');
   });
 });
+
+// Fix16 L-U12-05: the last scan step said "try the next process" / "Start again from P0" though the
+// next step is the verdict (and P0 itself may have just finished).
+describe('bankers last scan step', () => {
+  const keys = (id: string) =>
+    simulate(PRESETS.find((p) => p.id === id)!.input).map((s) => s.narration.key);
+  it('safe: the last process to finish ends the scan', () => {
+    const k = keys('safe');
+    expect(k.at(-2)).toBe('scan.okLast');
+    expect(k.filter((x) => x === 'scan.okLast')).toHaveLength(1);
+  });
+  it.each(['unsafe-request', 'unsafe-state'])(
+    '%s: the last failed try says nobody can finish',
+    (id) => {
+      const k = keys(id);
+      expect(k.at(-2)).toBe('scan.failLast');
+      expect(k.filter((x) => x === 'scan.failLast')).toHaveLength(1);
+    },
+  );
+  it('the sentences no longer name P0 or a next process', () => {
+    expect(strings.en['scan.ok']).toContain('Start again from the first unfinished process.');
+    expect(strings.en['scan.okLast']).not.toMatch(/Start again/);
+    expect(strings.en['scan.failLast']).not.toMatch(/try the next/);
+  });
+});
+
+// Fix16 S-U12-14: (4, 3, 2) vs (2, 2, 3) is not "more than" in every component.
+it('compares the request with Available as vectors', () => {
+  expect(strings.en['req.unavailable']).toContain('Request ({req}) ≰ Available ({avail})');
+  expect(strings['zh-TW']['req.unavailable']).toContain('請求 ({req}) 不 ≤ Available ({avail})');
+});

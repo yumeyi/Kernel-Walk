@@ -76,7 +76,10 @@ export function hiddenBy(m: Mount): string[] {
 export function visible(s: State): { path: string; fs: FsId; dir: boolean }[] {
   const out: { path: string; fs: FsId; dir: boolean }[] = [];
   const masked = (p: string) => s.mounts.some((m) => p.startsWith(m.at + '/'));
-  for (const d of FS.root.dirs) if (!masked(d)) out.push({ path: d, fs: 'root', dir: true });
+  // A mount point itself now names the root of the mounted device (Fix16 M-U21-02), as in locate().
+  for (const d of FS.root.dirs)
+    if (!masked(d))
+      out.push({ path: d, fs: s.mounts.find((m) => m.at === d)?.dev ?? 'root', dir: true });
   for (const f of FS.root.files) if (!masked(f)) out.push({ path: f, fs: 'root', dir: false });
   for (const m of s.mounts) {
     for (const d of FS[m.dev].dirs) out.push({ path: m.at + d, fs: m.dev, dir: true });

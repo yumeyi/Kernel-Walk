@@ -97,7 +97,7 @@ const fifo = parseMarkedCode(`
 
 int main(void) {                                  //@init
     mkfifo(PATH, 0600);                           /* a pipe with a name in the file system */  //@mkfifo
-    if (fork() == 0) {                            /* unrelated processes could do this too */
+    if (fork() == 0) {                            /* unrelated processes could do this too */  //@fork
         int w = open(PATH, O_WRONLY);             /* blocks until some process opens the read end */  //@open
         write(w, "hi there", 8);                  //@write
         close(w);                                 //@close-w

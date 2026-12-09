@@ -10,7 +10,7 @@ import { useLessonParam } from '@/components/useLessonParam';
 import { usePlayer } from '@/components/usePlayer';
 import { Workbench } from '@/components/Workbench';
 import { code } from './code';
-import { PHASES, SCENARIOS, directCostUs, simulate, type ScenarioId } from './engine';
+import { PHASES, SCENARIOS, directCostText, simulate, type ScenarioId } from './engine';
 import { PRESETS } from './presets';
 import { Stage } from './Stage';
 import { strings, type StringKey } from './strings';
@@ -22,13 +22,9 @@ export default function ContextSwitchLesson() {
   const trace = useMemo(() => simulate(scenario), [scenario]);
   const player = usePlayer(trace.length, trace);
   const step = trace[Math.min(player.index, trace.length - 1)]!;
-  // Step 0 is the program already running ("resume"): the starting point, not a stage of the switch.
-  const phases = useMemo(
-    () => trace.map((s, i) => ({ state: { phase: i === 0 ? null : s.state.phase } })),
-    [trace],
-  );
-  const { completed: done, jumpToPhase } = usePhaseJump(phases, player);
-  const us = directCostUs(scenario);
+  // Step 0 is the program already running: its phase is null in the engine, not a stage of the switch.
+  const { completed: done, jumpToPhase } = usePhaseJump(trace, player);
+  const us = directCostText(scenario);
 
   return (
     <Workbench
@@ -45,8 +41,8 @@ export default function ContextSwitchLesson() {
           />
           <PhaseRail
             label={t('phase.title')}
-            items={railItems(PHASES, phases, (p) => t(`phase.${p}` as StringKey))}
-            active={player.index === 0 ? null : step.state.phase}
+            items={railItems(PHASES, trace, (p) => t(`phase.${p}` as StringKey))}
+            active={step.state.phase}
             completed={done}
             onSelect={jumpToPhase}
           />
@@ -77,7 +73,9 @@ export default function ContextSwitchLesson() {
             <div className="flex flex-col gap-3 text-sm">
               <div>
                 <p className="m-0 font-semibold">{t('cost.direct')}</p>
-                <p className="m-0 text-xs">{t('cost.direct.d', { us })}</p>
+                <p className="m-0 text-xs">
+                  {t(scenario === 'thread' ? 'cost.direct.dThread' : 'cost.direct.d', { us })}
+                </p>
               </div>
               <div>
                 <p className="m-0 font-semibold">{t('cost.indirect')}</p>
@@ -92,7 +90,7 @@ export default function ContextSwitchLesson() {
                       <th scope="row" className="py-1.5 pr-2 text-left font-normal">
                         {t(`scenario.${p.id}` as StringKey)}
                       </th>
-                      <td className="py-1.5 font-mono">{directCostUs(p.id)} µs</td>
+                      <td className="py-1.5 font-mono">{directCostText(p.id)} µs</td>
                     </tr>
                   ))}
                 </tbody>

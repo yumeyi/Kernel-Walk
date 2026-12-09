@@ -30,6 +30,8 @@ export const strings = defineStrings({
       'greet() finishes. The function epilogue restores the frame pointer from the stack: {rbp}, the value main left there.',
     'step.leaveBad':
       'greet() finishes. The epilogue restores the frame pointer from the stack — now {rbp}, a value taken from the input. The caller’s frame is already damaged.',
+    'step.leaveBadRbp':
+      'greet() finishes. The epilogue restores the frame pointer from the stack — now {rbp}, a value taken from the input. main’s saved frame pointer is lost; the caller’s own data above the return address is untouched.',
     'step.ret':
       'The `ret` instruction pops the return address {target} and jumps there: back into main.',
     'step.retBad':
@@ -92,6 +94,8 @@ export const strings = defineStrings({
       'greet() 結束。函式收尾碼從 stack 還原 frame pointer：{rbp}，也就是 main 留在那裡的值。',
     'step.leaveBad':
       'greet() 結束。函式收尾碼從 stack 還原 frame pointer——現在是 {rbp}，一個取自輸入的值。呼叫者的 stack frame 已經被破壞了。',
+    'step.leaveBadRbp':
+      'greet() 結束。函式收尾碼從 stack 還原 frame pointer——現在是 {rbp}，一個取自輸入的值。main 存下的 frame pointer 遺失了；返回位址上方屬於呼叫者自己的資料則沒有被動到。',
     'step.ret': '`ret` 指令彈出返回位址 {target} 並跳過去：回到 main。',
     'step.retBad':
       '`ret` 指令彈出返回位址——現在是 {target}，取自輸入——並跳過去。CPU 並不知道這個位址被動過手腳。',

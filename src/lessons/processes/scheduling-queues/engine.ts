@@ -55,11 +55,12 @@ type Result = {
 };
 
 function apply(s: State, a: Action): Result {
+  // a refused request returns at its handler's guard: light that line (Fix16 L-U03-V-02)
   const no = (key: StringKey, params?: Record<string, string | number>): Result => ({
     state: { ...s, last: null },
     key,
     params,
-    marks: [],
+    marks: [`${a.kind}-no`],
   });
   switch (a.kind) {
     case 'submit': {

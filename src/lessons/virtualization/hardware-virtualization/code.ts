@@ -14,7 +14,7 @@ vmlaunch                            //@enter
 
 ; CPU, on VM exit: save guest state into the VMCS, load host state
 exit_handler:                       //@exit
-    switch (exit_reason)            //@handle
+    switch (exit_reason)            //@dispatch
     case CPUID:   emulate; guest_rip += 2                //@handle
     case EPT_VIOLATION: map guest-physical page in the EPT   //@ept-handle
     vmresume                        //@resume

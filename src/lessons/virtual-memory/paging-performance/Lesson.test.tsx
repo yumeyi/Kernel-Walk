@@ -35,3 +35,22 @@ describe('paging-performance budget at exactly one fault per access', () => {
     expect(document.body.textContent).not.toContain(strings.en['out.budgetCapped']);
   });
 });
+
+describe('Fix16 L-U15-04, L-U15-05: rounding in the formula and the budget metric', () => {
+  it('the EAT terms and the total use one format, so they add up', () => {
+    renderLesson(Lesson, { search: '?preset=hdd-rare' });
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('100 ns + 6.25 ns=106.25 ns');
+    expect(text).not.toContain('106.2 ns');
+  });
+
+  it('a rate a hair over the budget is "just over", not "over by 1×"', () => {
+    renderLesson(Lesson);
+    type(strings.en['in.ma'], '100');
+    type(strings.en['in.pft'], '5000');
+    type(strings.en['in.oneIn'], '499989');
+    type(strings.en['in.target'], '10');
+    expect(document.body.textContent).toContain('Just over budget (+< 0.01%)');
+    expect(document.body.textContent).not.toContain('Over budget by 1×');
+  });
+});

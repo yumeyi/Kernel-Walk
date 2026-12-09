@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { code } from './code';
-import { LIMITS, linkCount, reachable, resolve, simulate, STRUCTURES, type Op } from './engine';
+import {
+  LIMITS,
+  linkCount,
+  listing,
+  reachable,
+  resolve,
+  simulate,
+  STRUCTURES,
+  type Op,
+} from './engine';
 import { PRESETS } from './presets';
 import { strings } from './strings';
 import convEn from './conventions.en.mdx?raw';
@@ -173,5 +182,37 @@ describe('Fix4 directory-structures findings', () => {
       for (const p of PRESETS)
         for (const step of simulate(st, p.ops))
           if (step.narration.key === 'step.rmFreed') expect(step.state.unreachable).toEqual([]);
+  });
+});
+
+describe('Fix16 directory-structures findings', () => {
+  const run = (id: string) => simulate(id as never, PRESETS.find((p) => p.id === id)!.ops);
+
+  it('M-U21-01: a walk lights the rows it went through, not where a node was first listed', () => {
+    const a = run('acyclic');
+    expect(a[4]!.narration.key).toBe('step.link');
+    expect(a[4]!.state.walked).toEqual(['/home', '/home/report.txt']);
+    expect(a[5]!.narration.key).toBe('step.lookupAbs');
+    expect(a[5]!.state.walked).toEqual(['', '/home', '/home/report.txt']);
+    expect(a[5]!.state.walked).not.toContain('/proj/report.txt');
+    const g = run('general');
+    expect(g[3]!.state.walked).toEqual(['/a/b', '/a/b/back']);
+    // back/ is shown again and not expanded: the walk stops there
+    expect(g[4]!.state.walked).toEqual(['', '/a', '/a/b', '/a/b/back']);
+  });
+
+  it('M-U21-01: every walked key is a row on screen', () => {
+    for (const p of PRESETS)
+      for (const st of simulate(p.id, p.ops)) {
+        const keys = new Set(listing(st.state).map((r) => r.key));
+        for (const k of st.state.walked) expect(keys.has(k), `${p.id}: ${k}`).toBe(true);
+      }
+  });
+
+  it('L-U21-V-01: a successful cd lights the return line like a lookup', () => {
+    const t = run('tree');
+    const cd = t.find((st) => st.narration.key === 'step.cd')!;
+    expect(cd.marks).toEqual(['start', 'walk', 'found']);
+    expect(cd.state.walked).toEqual(['', '/usr']);
   });
 });

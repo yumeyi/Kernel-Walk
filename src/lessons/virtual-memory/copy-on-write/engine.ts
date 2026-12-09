@@ -142,6 +142,24 @@ const initialA = (): Pte[] =>
 
 export const usedFrames = (refs: readonly number[]) => refs.filter((r) => r > 0).length;
 
+/**
+ * The Predict answer for step `i` (the outcome of the access shown at step i − 1), or null when
+ * there is no question. A fault that ends in OOM asks nothing: no option describes it (Fix16
+ * L-U16-06).
+ */
+export function predictAnswer(
+  trace: Trace<CowState, StringKey>,
+  i: number,
+): 'ok' | 'zero' | 'cow' | 'segv' | null {
+  const st = trace[i]?.state;
+  const next = trace[i + 1]?.state.stage;
+  if (!st || next === 'oom') return null;
+  if (st.stage === 'ok') return 'ok';
+  if (st.stage === 'zero-fault') return 'zero';
+  if (st.stage === 'cow-fault') return next === 'segv' ? 'segv' : 'cow';
+  return null;
+}
+
 export function simulate(raw: CowInput): Trace<CowState, StringKey> {
   const input = normalize(raw);
   let s: CowState = {
@@ -287,6 +305,18 @@ export function simulate(raw: CowInput): Trace<CowState, StringKey> {
     );
     if (!e.cow) {
       push({ stage: 'segv' }, 'step.segv', { pid, p: page }, ['segv']);
+      // SIGSEGV's default action kills the process: kill() ends in process_exit(), so its entries
+      // go and its frames are released like an exit (Fix16 M-U16-01); later operations on it are
+      // ignored because it no longer exists.
+      const dead = s[pid]!;
+      let refs = s.refs;
+      for (const x of dead) if (x.mapped) refs = refs.map((r, f) => (f === x.frame ? r - 1 : r));
+      push(
+        { stage: 'exit', ...table(pid, null), refs },
+        'step.killed',
+        { pid, freed: usedFrames(s.refs) - usedFrames(refs) },
+        ['exit'],
+      );
       return;
     }
     const old = e.frame!;

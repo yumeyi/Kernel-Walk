@@ -34,4 +34,19 @@ describe('page-size symbols', () => {
     expect(container.textContent).toContain('位元');
     expect(container.textContent).not.toMatch(/\bbit\b/);
   });
+
+  // Fix16 L-U14-01, L-U14-02, S-U14-02
+  it('the chart legend covers the one-page case; the share uses zh brackets and a multiple when huge', () => {
+    for (const loc of ['en', 'zh-TW'] as const) {
+      expect(strings[loc]['chart.table']).toMatch(/s·e\/P.*e/);
+      expect(strings[loc]['chart.waste']).toMatch(/P\/2.*P − s/);
+      expect(strings[loc]['chart.title']).not.toMatch(/Average|平均/);
+    }
+    const zh = renderLesson(Lesson, { search: '?preset=huge-small', locale: 'zh-TW' });
+    expect(zh.container.textContent).toContain('1,023.94 MB（約為行程的 16,383 倍）');
+    expect(zh.container.textContent).not.toContain('%)');
+    cleanup();
+    const en = renderLesson(Lesson);
+    expect(en.container.textContent).toMatch(/ \([\d.]+%\)/);
+  });
 });

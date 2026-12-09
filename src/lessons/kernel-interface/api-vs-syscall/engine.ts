@@ -52,7 +52,7 @@ export const FUNCS: Func[] = [
   },
   {
     id: 'malloc-first',
-    call: 'p = malloc(100);   /* the first allocation in the program */',
+    call: 'p = malloc(100);   /* the first allocation, before any stdio use */',
     mark: 'malloc-small',
     syscalls: ['brk(NULL) = 0x55d0c8a1f000', 'brk(0x55d0c8a40000) = 0x55d0c8a40000'],
     userNs: 120,

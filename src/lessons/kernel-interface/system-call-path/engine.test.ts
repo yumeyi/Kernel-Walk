@@ -50,6 +50,18 @@ describe('system-call path', () => {
       expect(m.at(-1)).toBe(false);
     }
   });
+  it('Fix16 L-U02-01: sysret runs in kernel mode (as in dual-mode); the wrapper step is back in user mode', () => {
+    for (const sc of SCENARIOS) {
+      const t = simulate(sc);
+      const k = t.findIndex((s) => s.narration.key === 'step.sysret');
+      expect(t[k]!.state.kernel, sc).toBe(true);
+      expect(t[k + 1]!.state.kernel, sc).toBe(false);
+      expect(strings.en[t[k + 1]!.narration.key], sc).toMatch(/^Back in user mode/);
+      expect(strings['zh-TW'][t[k + 1]!.narration.key], sc).toMatch(/^回到使用者模式/);
+    }
+    expect(strings.en['step.sysret']).toContain('still in ring 0');
+    expect(strings['zh-TW']['step.sysret']).toContain('仍在 ring 0');
+  });
   it('errors come back as -errno in rax and libc converts them to -1 + errno', () => {
     const e = simulate('error').at(-1)!.state;
     expect(e.result).toBe('-1');

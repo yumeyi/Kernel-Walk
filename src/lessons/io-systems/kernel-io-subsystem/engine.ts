@@ -414,25 +414,43 @@ export function compareAll(raw?: Partial<KernelIoInput> | null): SubsystemCompar
   };
 }
 
-function slotStateAt(
+/** Which buffering events the narration has reported so far (one flag per block and kind). */
+interface Narrated {
+  dev: boolean[];
+  copy: boolean[];
+  proc: boolean[];
+}
+
+/**
+ * The state of one kernel buffer slot after the events narrated so far (Fix16 M-U19-01). Reading
+ * the timeline by time alone showed, at an instant shared by several events, what the later ones
+ * do (COPY B1 before "device finishes B1", then READY again). Here a boundary happens only once
+ * the event that causes it has been narrated:
+ * - block i starts filling once the device is free (dev i−1 read) and its slot is free (the copy
+ *   of the block before it in that slot);
+ * - it is ready once its read is narrated, and is being copied once the app has also finished the
+ *   block before it (proc i−1); the copy ends with its own event.
+ * The block a device event just finished reads READY in that step, as the narration says.
+ */
+function slotStateOf(
   tl: BufTimeline,
+  numBuffers: number,
   slot: number,
-  time: number,
-  justReadySlot: number | null,
-  justReadyBlock: number | null,
+  seen: Narrated,
+  justReady: { slot: number; block: number } | null,
 ): BufferSlotState {
-  if (justReadySlot === slot && justReadyBlock !== null) {
-    return { kind: 'ready', block: justReadyBlock };
-  }
+  if (justReady && justReady.slot === slot) return { kind: 'ready', block: justReady.block };
+  const was = (flags: boolean[], i: number) => i < 0 || flags[i] === true;
+  let state: BufferSlotState = { kind: 'empty', block: null };
   for (let i = 0; i < tl.dev.length; i++) {
-    const d = tl.dev[i]!;
-    if (d.slot !== slot) continue;
-    const c = tl.copy[i]!;
-    if (d.start <= time && time < d.end) return { kind: 'filling', block: i };
-    if (d.end <= time && time < c.start) return { kind: 'ready', block: i };
-    if (c.start <= time && time < c.end) return { kind: 'copying', block: i };
+    if (tl.dev[i]!.slot !== slot) continue;
+    const started = was(seen.dev, i - 1) && was(seen.copy, i - numBuffers);
+    if (!started || was(seen.copy, i)) continue;
+    if (!was(seen.dev, i)) state = { kind: 'filling', block: i };
+    else if (!was(seen.proc, i - 1)) state = { kind: 'ready', block: i };
+    else state = { kind: 'copying', block: i };
   }
-  return { kind: 'empty', block: null };
+  return state;
 }
 
 export function simulate(
@@ -538,27 +556,19 @@ export function simulate(
     events.sort((a, b) => a.time - b.time || order[a.kind] - order[b.kind] || a.block - b.block);
 
     let done = 0;
+    const numBuffers = mode === 'single' ? 1 : 2;
+    const seen: Narrated = { dev: [], copy: [], proc: [] };
     for (let k = 0; k < events.length; k++) {
       const ev = events[k]!;
       if (ev.kind === 'proc') done += 1;
+      seen[ev.kind][ev.block] = true;
       const isLast = k === events.length - 1;
       const slotName = ev.slot === 0 ? 'Buf A' : 'Buf B';
-      const bufA = slotStateAt(
-        tl,
-        0,
-        ev.time,
-        ev.kind === 'dev' ? ev.slot : null,
-        ev.kind === 'dev' ? ev.block : null,
-      );
+      const justReady = ev.kind === 'dev' ? { slot: ev.slot, block: ev.block } : null;
+      const bufA = slotStateOf(tl, numBuffers, 0, seen, justReady);
       const bufB =
         mode === 'double'
-          ? slotStateAt(
-              tl,
-              1,
-              ev.time,
-              ev.kind === 'dev' ? ev.slot : null,
-              ev.kind === 'dev' ? ev.block : null,
-            )
+          ? slotStateOf(tl, numBuffers, 1, seen, justReady)
           : { kind: 'empty' as const, block: null };
 
       const marks =

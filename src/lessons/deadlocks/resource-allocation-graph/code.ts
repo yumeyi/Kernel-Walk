@@ -8,8 +8,8 @@ bool has_cycle(graph *g) {              /* DFS over P→R and R→P edges */
 
 verdict analyze(graph *g) {
     bool cycle = has_cycle(g);
-    /* a cycle: deadlock for sure only if every resource has ONE instance;
-       with several instances we must run the reduction below
+    /* a cycle whose resources all have ONE instance: deadlock for sure;
+       otherwise we must run the reduction below
        (without a cycle it always succeeds: we run it to show the order) */
     avail[r] = instances[r] - assigned[r];
     while ((p = process_whose_requests_fit(avail)) != NONE) {       //@reduce

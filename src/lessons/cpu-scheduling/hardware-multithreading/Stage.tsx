@@ -146,7 +146,8 @@ export function Stage({
         <div className="grid gap-2 sm:grid-cols-2">
           {([0, 1] as const).map((h) => {
             const isActive = state.activeThread === h && !state.done;
-            const stalled = state.stallLeft[h] > 0;
+            // stalled during this cycle (the narration's time), not after it (M-U07-01)
+            const stalled = state.stallNow[h] > 0;
             return (
               <div
                 key={h}
@@ -168,7 +169,7 @@ export function Stage({
                       h,
                       pc: state.pc[h],
                       len: ops[h].length,
-                      stall: stalled ? t('stage.stallNote', { n: state.stallLeft[h] }) : '',
+                      stall: stalled ? t('stage.stallNote', { n: state.stallNow[h] }) : '',
                     })}
                   </span>
                 </div>

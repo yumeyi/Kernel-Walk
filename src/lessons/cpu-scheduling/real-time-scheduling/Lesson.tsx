@@ -11,7 +11,7 @@ import { useLessonParam } from '@/components/useLessonParam';
 import { usePlayer } from '@/components/usePlayer';
 import { Workbench } from '@/components/Workbench';
 import { code } from './code';
-import { LIMITS, metrics, MODES, simulate, type RtInput, type RtMode } from './engine';
+import { LIMITS, metrics, missedAt, MODES, simulate, type RtInput, type RtMode } from './engine';
 import { PRESETS } from './presets';
 import { Stage } from './Stage';
 import { strings, type StringKey } from './strings';
@@ -39,12 +39,8 @@ export default function RealTimeSchedulingLesson() {
   const markers = useMemo(
     () =>
       trace.flatMap((s, index): PlayerMarker[] => {
-        if (
-          s.narration.key === 'step.miss' ||
-          s.narration.key === 'step.missRelease' ||
-          s.narration.key === 'step.doneMiss' ||
-          s.narration.key === 'step.doneMissCapped'
-        ) {
+        // a MISS marker only where a job missed its deadline at that step (L-U06-04)
+        if (missedAt(trace, index)) {
           return [{ index, tone: 'err', label: t('stage.miss') }];
         }
         if (s.narration.key === 'step.preempt') {

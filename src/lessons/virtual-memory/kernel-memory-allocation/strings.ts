@@ -11,6 +11,8 @@ export const strings = defineStrings({
       '{id} asks for {kb} KB, more than the whole {max} KB region: the request fails.',
     'buddy.noBlock':
       'No free block of {size} KB or larger exists, so the request for {id} fails even if the free memory is scattered over smaller pieces (external fragmentation).',
+    'buddy.full':
+      'Only {free} KB is free in total, less than the {size} KB block {id} needs: memory is simply used up.',
     'buddy.ignoreAlloc': '{id} is already allocated, so this request is ignored.',
     'buddy.split':
       'Split the {size} KB block at {a} KB into two {half} KB buddies, at {a} KB and {b} KB. Both go to the free list of {half} KB blocks.',
@@ -57,6 +59,8 @@ export const strings = defineStrings({
     'diagram.buddy': 'The 256 KB region drawn as blocks, with the free lists below.',
     'diagram.slab': 'Slabs of the cache, each a page of object slots.',
     'buddy.map': 'Memory map',
+    'buddy.inUse': 'In use',
+    'buddy.inUseItem': '{id} ({size} KB at {addr} KB)',
     'buddy.free': 'free',
     'buddy.freeLists': 'Free lists',
     'buddy.listEmpty': '—',
@@ -87,6 +91,7 @@ export const strings = defineStrings({
     'buddy.tooBig': '{id} 要求 {kb} KB，超過整個 {max} KB 區域：請求失敗。',
     'buddy.noBlock':
       '已經沒有 {size} KB 或更大的空閒區塊，所以 {id} 的請求失敗，即使空閒記憶體分散在較小的碎片中也一樣（外部碎片）。',
+    'buddy.full': '總共只剩 {free} KB 空閒，比 {id} 需要的 {size} KB 區塊還少：記憶體已經用完。',
     'buddy.ignoreAlloc': '{id} 已經配置過了，所以這次請求被忽略。',
     'buddy.split':
       '把位於 {a} KB 的 {size} KB 區塊切成兩個 {half} KB 的夥伴，分別位於 {a} KB 與 {b} KB，兩者都放進 {half} KB 區塊的空閒串列。',
@@ -131,6 +136,8 @@ export const strings = defineStrings({
     'diagram.buddy': '以區塊畫出的 256 KB 區域，下方是各大小的空閒串列。',
     'diagram.slab': '快取中的各個 slab，每個 slab 是一頁的物件槽。',
     'buddy.map': '記憶體配置圖',
+    'buddy.inUse': '使用中',
+    'buddy.inUseItem': '{id}（{size} KB，位於 {addr} KB）',
     'buddy.free': '空閒',
     'buddy.freeLists': '空閒串列',
     'buddy.listEmpty': '—',

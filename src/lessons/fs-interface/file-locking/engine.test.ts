@@ -72,6 +72,11 @@ describe('file locking', () => {
     expect(t.at(-1)!.narration.key).toBe('step.convertSGrant');
     // the granted names are a list param, joined per locale (phase 4 punctuation)
     expect(t.at(-1)!.narration.params).toMatchObject({ who: ['B', 'C'] });
+    // Fix16 L-U20-V-01: one flock(fd, LOCK_SH) call, granted or not: no LOCK_UN line
+    expect(t.at(-1)!.marks).toEqual(['lock-sh']);
+    const plain = simulate([lock(0, 'exclusive'), lock(0, 'shared')], 'advisory').at(-1)!;
+    expect(plain.narration.key).toBe('step.convertS');
+    expect(plain.marks).toEqual(['lock-sh']);
     const two = simulate(
       [lock(0, 'shared'), lock(1, 'shared'), { kind: 'write', proc: 2 }],
       'mandatory',

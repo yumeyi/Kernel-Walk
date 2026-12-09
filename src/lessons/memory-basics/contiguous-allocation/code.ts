@@ -18,7 +18,7 @@ hole *choose(int need) {                /* the policy decides which hole */
 }
 
 int allocate(int pid, int size) {
-    int need = round_up(size, GRANULARITY);   /* rounding = internal waste */
+    int need = min(round_up(size, GRANULARITY), MEMORY_SIZE);  /* rounding = internal waste */
     hole *h = choose(need);
     if (!h) return FAIL;                /* total free may be >= need! */ //@fail
     split(h, need);                     /* leftover stays a hole */    //@alloc
@@ -32,7 +32,12 @@ void release(int pid) {
 }
 
 void compact(void) {                    /* slide blocks down: costly */ //@compact
-    for (block *b in address order) move(b, next_free_address);       //@compact
+    bool moved = false;                                                //@compact
+    for (block *b in address order) {                                 //@compact
+        if (b->start != next_free_address) moved = true;               //@compact
+        move(b, next_free_address);                                    //@compact
+    }                                                                  //@compact
+    if (moved) rover = 0;               /* next fit restarts at the bottom */ //@compact
 }`;
 
 let cached: MarkedCode | null = null;
