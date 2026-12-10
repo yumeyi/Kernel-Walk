@@ -256,7 +256,7 @@ export const keyPress: Scenario<KeyPressVariant> = {
       ns: 1_000,
       lessons: ['io-interface', 'kernel-io-subsystem'],
       message: {
-        path: ['driver', 'pcache'],
+        path: ['pcache', 'cpu0', ...viaBus('cpu0', 'ram.pc').slice(1)],
         label: enter ? 'put_tty_queue("\\n")' : 'put_tty_queue("i")',
         kind: 'data',
       },

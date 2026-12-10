@@ -1392,3 +1392,21 @@ describe('Fix11 copy-on-write only on writable regions', () => {
     expect([...new Set(bad)]).toEqual([]);
   });
 });
+
+describe('keyPress put_tty_queue path', () => {
+  it('routes put_tty_queue from line discipline (pcache) to TTY buffer (ram.pc) in every variant and core count', () => {
+    for (const variant of ['key', 'enter'] as const) {
+      for (const cores of CORES) {
+        const trace = buildSystemTrace(keyPress, { cores, variant });
+        const queueStep = trace.find((s) => s.narration.key === `key.queue.${variant}`);
+        expect(queueStep, `${variant}:${cores}`).toBeDefined();
+        expect(queueStep?.state.message?.path, `${variant}:${cores}`).toEqual([
+          'pcache',
+          'cpu0',
+          'bus',
+          'ram.pc',
+        ]);
+      }
+    }
+  });
+});
