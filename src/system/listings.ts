@@ -299,8 +299,8 @@ static irqreturn_t i8042_interrupt(int irq, void *dev_id)
 
 static void n_tty_receive_char(struct tty_struct *tty, u8 c)
 {
-    if (c == '\\r' && I_ICRNL(tty))
-        c = '\\n';                  /* Enter sends CR: map it to NL */
+    if (c == '\\r' && I_ICRNL(tty))                                     //@icrnl
+        c = '\\n';                  /* Enter sends CR: map it to NL */  //@icrnl
     if (L_ECHO(tty))
         echo_char(c, tty);         /* draw it on the console */        //@echo
     put_tty_queue(c, ldata);       /* append to the line buffer */     //@tty
@@ -382,7 +382,7 @@ for (int i = 0; i < nframes; i++)                                      //@mix
     `
 void sysvec_apic_timer_interrupt(struct pt_regs *regs)  /* the tick */  //@irq
 {
-    tick_nohz_handler(...);     /* update jiffies and clocks */         //@irq
+    tick_nohz_handler(...);     /* update jiffies and clocks */         //@tick
     sched_tick();               /* charge the running task */           //@tick
 }
 
@@ -411,7 +411,7 @@ static void __schedule(void)
 context_switch(rq, prev, next)
 {
     switch_mm_irqs_off(prev->mm, next->mm);  /* load CR3 (PCID) */      //@mm
-    switch_to(prev, next);       /* save prev's regs + RSP, load next's */ //@save
+    switch_to(prev, next);       /* save prev's regs + RSP, load next's */ //@save,load
 }`,
   ),
   switchAsm: asm(
@@ -494,12 +494,18 @@ spin_unlock:
 long do_futex(u32 __user *uaddr, int op, u32 val)
 {
     if (op == FUTEX_WAIT) {
-        futex_wait_queue(uaddr, &q);  /* enqueue if *uaddr == val */  //@wait
-        schedule();                   /* yield CPU until woken */     //@sleep
-    } else if (op == FUTEX_WAKE) {
+        futex_wait_setup(uaddr, val, &q, &hb); /* go on only if *uaddr == val */ //@wait
+        futex_wait_queue(hb, &q, NULL);        /* enqueue, then sleep */  //@queue
+    } else if (op == FUTEX_WAKE) {                                    //@wakeop
         wake_up_q(&wake_q);           /* move waiter to ready queue */ //@wake
     }
     return 0;
+}
+
+void futex_wait_queue(struct futex_hash_bucket *hb, struct futex_q *q, ...)
+{
+    futex_queue(q, hb);               /* onto the futex wait queue */ //@enqueue
+    schedule();                       /* yield CPU until woken */     //@sleep
 }`,
   ),
 

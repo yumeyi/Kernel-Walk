@@ -212,9 +212,10 @@ export function MemoryPanel({
                     key={`${e.vpn}-${e.pcid}-${e.pfn}`}
                     className={`rounded px-1 py-0.5 ${hot(!!prev && isNew)}`}
                   >
-                    {e.vpn} → {e.pfn} · PCID {e.pcid}{' '}
+                    {e.vpn} → {e.pfn} · PCID {e.pcid}
+                    {' · '}
                     <span className="text-muted">
-                      (<NoteText text={e.what} />)
+                      <NoteText text={e.what} />
                     </span>
                   </li>
                 );
@@ -238,9 +239,10 @@ export function MemoryPanel({
                     <span className="mr-1 inline-block w-4 rounded bg-surface-2 text-center font-semibold">
                       {l.state}
                     </span>
-                    {l.addr}{' '}
+                    {l.addr}
+                    {' · '}
                     <span className="text-muted">
-                      (<NoteText text={l.what} />)
+                      <NoteText text={l.what} />
                     </span>
                   </li>
                 );

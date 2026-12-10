@@ -102,9 +102,15 @@ const WAKE_REGS = {
   rsi: '0x81 (FUTEX_WAKE_PRIVATE)',
   rdx: '0x1 (wake one waiter)',
 };
+/** T1 has entered the kernel but not woken anyone yet: do_futex() is choosing the FUTEX_WAKE branch. */
 const WAKE_CODE = [
   { listing: 'mutexAppC' as const, marks: ['unlock'] },
   { listing: 'mutexAsm' as const, marks: ['unlock', 'wake'] },
+  { listing: 'futexKernel' as const, marks: ['wakeop'] },
+];
+/** The wake-up itself, inside the system call that `call futex_wake` made. */
+const WOKEN_CODE = [
+  { listing: 'mutexAsm' as const, marks: ['wake'] },
   { listing: 'futexKernel' as const, marks: ['wake'] },
 ];
 const WAKE_STACK = [
@@ -192,7 +198,12 @@ export const lockContention: Scenario<LockVariant> = {
           ? [lockCode(spin)]
           : [spin ? [{ listing: 'spinAppC', marks: ['crit'] }] : T1_CODE, lockCode(spin)],
       stack: (() => {
-        const t2 = [spin ? 'spin_lock' : 'pthread_mutex_lock', 'worker_fn'];
+        const t2 = [
+          spin ? 'spin_lock' : 'pthread_mutex_lock',
+          'worker_fn',
+          'start_thread',
+          'clone3',
+        ];
         return cores === 1 ? [t2] : [['worker_fn', 'main'], t2];
       })(),
       cache:
@@ -276,7 +287,7 @@ export const lockContention: Scenario<LockVariant> = {
         code: {
           [sleepCpu]: [
             { listing: 'mutexAsm', marks: ['mark', 'wait'] },
-            { listing: 'futexKernel', marks: ['wait'] },
+            { listing: 'futexKernel', marks: ['wait', 'queue', 'enqueue'] },
           ],
         },
         stack: {
@@ -365,6 +376,7 @@ export const lockContention: Scenario<LockVariant> = {
         ns: 400,
         lessons: ['scheduling-queues', 'kernel-synchronization'],
         message: { path: ['syscall', 'pcache', 'sched'], label: 'wake_up_q(T2)', kind: 'control' },
+        code: { 0: WOKEN_CODE },
         procs: { p2: { status: 'ready', waitOn: undefined } },
         active: ['p2'],
       });
@@ -389,7 +401,8 @@ export const lockContention: Scenario<LockVariant> = {
         counts: two ? { cacheMiss: 1 } : undefined,
         regs: two
           ? {
-              0: { ...T1_UNLOCK, rip: usym(BIN, 'worker_fn', 110), rax: '0x0' },
+              // back in worker_fn: its own frame again, as in T1_CRIT
+              0: { ...T1_CRIT, rip: usym(BIN, 'worker_fn', 110), rax: '0x0' },
               1: { ...T2_TRY, rip: usym(BIN, 'worker_fn', 64), rax: '0x0' },
             }
           : { 0: { ...T2_TRY, rip: usym(BIN, 'worker_fn', 64), rax: '0x0' } },
@@ -408,7 +421,7 @@ export const lockContention: Scenario<LockVariant> = {
               ],
             },
         stack: two
-          ? { 0: ['worker_fn', 'main'], 1: ['worker_fn', 'start_thread'] }
+          ? { 0: ['worker_fn', 'main'], 1: ['worker_fn', 'start_thread', 'clone3'] }
           : { 0: ['worker_fn', 'start_thread', 'clone3'] },
         cells: { 'ram.buf': { text: 'lc.cell.held2', tone: 'ok' } },
         cache: two
@@ -499,8 +512,9 @@ export const lockContention: Scenario<LockVariant> = {
 
       ev.push({
         narration: two ? 'lc.spin.win' : 'lc.spin.win.1',
-        // One core: T1 keeps the CPU until the next tick before T2 gets to retry.
-        ns: two ? 25 : 4_000_000,
+        // One core: T1 keeps the CPU until the next tick before T2 gets to retry. Two cores: one
+        // more cross-core transfer of the line, as in lc.cas.2 and lc.spin.fail.2.
+        ns: two ? 45 : 4_000_000,
         counts: two ? { cacheMiss: 1 } : { interrupt: 1 },
         lessons: ['mutex-spinlock', 'atomic-instructions'],
         message: two

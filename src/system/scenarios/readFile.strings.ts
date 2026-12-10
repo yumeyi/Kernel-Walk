@@ -58,7 +58,8 @@ export const readFileStrings = {
       'Done. For P1 this read meant entering and leaving the kernel once, one disk command, one DMA transfer, one interrupt, a switch to CPU 0’s idle task and back, and one copy into user memory; CPU 1 ran P2 undisturbed throughout. Reading the same data again would come from the page cache.',
     'rf.done.hit':
       'Done without touching the SSD: two mode switches and one memory copy. This is why the page cache matters.',
-    'obs.rf.0': 'Shows each system call cat makes, with its arguments and return value.',
+    'obs.rf.0':
+      'Shows the `openat()` and `read()` system calls cat makes, with their arguments and return values.',
     'obs.rf.1':
       'Empties the page cache (needs root) so the next read is a miss. Then time the same `cat` twice.',
     'obs.rf.2': 'NVMe interrupt counts per queue and per CPU: each CPU has its own queue.',
@@ -119,7 +120,7 @@ export const readFileStrings = {
       '完成。對 P1 來說，這次讀取包含進出核心各一次、一個磁碟命令、一次 DMA、一次中斷、切到 CPU 0 的閒置任務再切回，以及一次複製到使用者記憶體；這段期間 CPU 1 一直不受打擾地執行 P2。再讀同樣的資料就會直接來自 page cache。',
     'rf.done.hit':
       '完成，完全沒有碰到 SSD：只有兩次模式切換和一次記憶體複製。這就是 page cache 的價值。',
-    'obs.rf.0': '列出 cat 呼叫的每個系統呼叫、參數與回傳值。',
+    'obs.rf.0': '列出 cat 的 `openat()` 與 `read()` 系統呼叫，以及它們的參數與回傳值。',
     'obs.rf.1':
       '清空 page cache（需要 root），讓下一次讀取未命中；接著對同一個 `cat` 計時兩次比較。',
     'obs.rf.2': '各 NVMe 佇列在每顆 CPU 上的中斷次數：每顆 CPU 有自己的佇列。',

@@ -42,6 +42,8 @@ const PT_LINE = {
   state: 'E' as const,
   what: 'PTE line (last level; upper levels hit in the paging-structure caches)',
 };
+/** The same line once the kernel has written the new PTE into it (write-back cache: E → M). */
+const PT_LINE_WRITTEN = { ...PT_LINE, state: 'M' as const };
 const framesWith = (data: Frame): Frame[] => [
   KERNEL_FRAMES,
   { pfn: '0x13f58', use: 'frame.pt', params: { p: 'P1' }, tone: 'muted' },
@@ -239,6 +241,8 @@ export const memoryAccess: Scenario<MemoryAccessVariant> = {
       });
       ev.push({
         narration: 'mem.cacheMiss',
+        // translation is done: the load itself now waits for its data line
+        code: { 0: [{ listing: 'loadAsm', marks: ['load'] }] },
         ns: 2,
         counts: { cacheMiss: 1 },
         lessons: ['storage-hierarchy'],
@@ -277,6 +281,10 @@ export const memoryAccess: Scenario<MemoryAccessVariant> = {
         0: {
           rip: ksym('exc_page_fault'),
           rsp: kstack(BROWSER.pid),
+          // exc_page_fault(regs, error_code): pt_regs sits just above the return address; the error
+          // code 0x4 is "user mode, read, page not present"
+          rdi: `0x${(BigInt(kstack(BROWSER.pid)) + 8n).toString(16)} (regs)`,
+          rsi: '0x4 (error code)',
           rflags: IF_OFF,
           cr2: '0x7f3a1c2a1008 (faulting address)',
         },
@@ -387,6 +395,8 @@ export const memoryAccess: Scenario<MemoryAccessVariant> = {
       // Linux 6.11+: an exclusive anonymous page is mapped writable even on a read fault (RW set,
       // not dirty: 0x27); 6.10 and earlier map it read-only until a write fault (Fix10 L-memory-access-01)
       pte: pte(VA_PAGE, '0x3c1', 0x27, true),
+      // set_pte_at() writes the entry through the cache: its line is now modified
+      cache: { 0: [PT_LINE_WRITTEN] },
       procs: single
         ? { p1: { status: 'running', vm: vmWith('yes') }, p2: { status: 'ready' } }
         : { p1: { status: 'running', vm: vmWith('yes') } },
@@ -418,9 +428,15 @@ export const memoryAccess: Scenario<MemoryAccessVariant> = {
     ev.push({
       narration: 'mem.retry',
       tlb: { 0: [TEXT_TLB, NEW_TLB] },
-      cache: { 0: [PT_LINE, { addr: '0x3c1000', state: 'E', what: 'counters line' }] },
+      cache: { 0: [PT_LINE_WRITTEN, { addr: '0x3c1000', state: 'E', what: 'counters line' }] },
       regs: { 0: { ...USER, ...LOADED, cr2: '0x7f3a1c2a1008' } },
-      code: { 0: [LOAD_CODE[1], { listing: 'mmu', marks: ['walk', 'fill'] }] },
+      // the retry completes: RIP is at the next instruction, as at the end of the other variants
+      code: {
+        0: [
+          { listing: 'loadAsm', marks: ['load', 'next'] },
+          { listing: 'mmu', marks: ['walk', 'fill'] },
+        ],
+      },
       stack: { 0: ['read_counter', 'main'] },
       ns: 150,
       counts: { tlbMiss: 1, cacheMiss: 1 },

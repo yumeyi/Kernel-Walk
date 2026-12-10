@@ -79,6 +79,22 @@ const VM_GUEST: Regs = {
   cr2: '0x0',
   cr3: GUEST_CR3,
 };
+/**
+ * Before the notify: the driver is still in virtqueue_add_split(), filling the avail ring (the
+ * `ring` line); the notify port is not in RDX yet.
+ */
+const VM_GUEST_ADD: Regs = {
+  ...VM_GUEST,
+  rip: usym(GUEST_TEXT, 'virtqueue_add_split', 180),
+  rax: '0x0',
+  rdx: '0x1',
+};
+const GUEST_ADD_STACK = [
+  'virtqueue_add_split',
+  'virtqueue_add_sgs',
+  'virtio_queue_rq',
+  'blk_mq_dispatch_rq_list',
+];
 /** QEMU's own user state, saved when its vCPU thread entered the kernel with ioctl(KVM_RUN). */
 const QEMU_SAVED = userSaved(usym(LIBC, 'ioctl', 11), '0x7ffd40120a88');
 const KVM_RUN_STACK = [
@@ -134,7 +150,7 @@ export const vmVsContainer: Scenario<VmVariant> = {
           ? { text: 'vc.cell.ns', tone: 'accent' }
           : { text: 'vc.cell.ept', tone: 'accent' },
       },
-      regs: [ctr ? CTR_USER : VM_GUEST, ...(cores === 2 ? [EDITOR_REGS] : [])],
+      regs: [ctr ? CTR_USER : VM_GUEST_ADD, ...(cores === 2 ? [EDITOR_REGS] : [])],
       code: [
         ctr
           ? [{ listing: 'containerAppC', marks: ['open'] }]
@@ -142,9 +158,7 @@ export const vmVsContainer: Scenario<VmVariant> = {
         ...(cores === 2 ? [EDITOR_CODE] : []),
       ],
       stack: [
-        ctr
-          ? ['open_config', 'main']
-          : ['vp_notify', 'virtqueue_notify', 'virtio_queue_rq', 'blk_mq_dispatch_rq_list'],
+        ctr ? ['open_config', 'main'] : GUEST_ADD_STACK,
         ...(cores === 2 ? [EDITOR_STACK] : []),
       ],
       frames: ctr
@@ -239,7 +253,12 @@ export const vmVsContainer: Scenario<VmVariant> = {
         cpus: { 0: { mode: 'user', running: 'run.p1' } },
         procs: { p1: { fds: [...CTR_PCB.fds, '4 → /data/config (pos 0)'] } },
         regs: { 0: { ...CTR_USER, ...CTR_RET, ...OPENAT_ARGS, rax: '0x4 (fd)' } },
-        code: { 0: [{ listing: 'syscallEntry', marks: ['exit'] }] },
+        code: {
+          0: [
+            { listing: 'syscallEntry', marks: ['exit'] },
+            { listing: 'containerAppC', marks: ['open'] },
+          ],
+        },
         stack: { 0: ['open64', 'open_config', 'main'] },
       });
     } else {
@@ -335,7 +354,13 @@ export const vmVsContainer: Scenario<VmVariant> = {
 
     ev.push({
       narration: 'vc.done',
-      code: variant === 'vm' ? { 0: [{ listing: 'vmGuestC', marks: ['resume'] }] } : undefined,
+      // back in user (or guest) code: the kernel's exit path is no longer what runs
+      code: {
+        0:
+          variant === 'vm'
+            ? [{ listing: 'vmGuestC', marks: ['resume'] }]
+            : [{ listing: 'containerAppC', marks: ['open'] }],
+      },
       ns: 0,
       lessons:
         variant === 'container'

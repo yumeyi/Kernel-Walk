@@ -47,11 +47,17 @@ const READ_STACK = [
 const TTY = '0xffff888104a10000 (tty)';
 /**
  * The TTY worker inside `fn`. `args` are RDI and RSI in the order of `fn`'s own signature:
- * `n_tty_receive_char(tty, c)` but `echo_char(c, tty)`.
+ * `n_tty_receive_char(tty, c)` but `echo_char(c, tty)`. `depth`: frames below the top of the
+ * worker's kernel stack (the call stack shown, less one).
  */
-const worker = (fn: string, off: number, args: readonly [string, string] = [TTY, '0x0']) => ({
+const worker = (
+  fn: string,
+  off: number,
+  depth: number,
+  args: readonly [string, string] = [TTY, '0x0'],
+) => ({
   rip: ksym(fn, off),
-  rsp: kstack(KWORKER_PID, 4),
+  rsp: kstack(KWORKER_PID, depth),
   rax: '0x0',
   rdi: args[0],
   rsi: args[1],
@@ -83,7 +89,8 @@ export const keyPress: Scenario<KeyPressVariant> = {
   variantLabel: (v) => (v === 'key' ? 'variant.key' : 'variant.enter'),
   observe: [
     { cmd: 'stty -a', desc: 'obs.key.0' },
-    { cmd: 'stty -icanon; cat; stty sane', desc: 'obs.key.1' },
+    // no `; stty sane` after cat: Ctrl-C makes the shell drop the rest of the list
+    { cmd: 'stty -icanon; cat', desc: 'obs.key.1' },
     { cmd: 'grep -i -E "i8042|keyboard" /proc/interrupts', desc: 'obs.key.2' },
     { cmd: 'sudo evtest', desc: 'obs.key.3' },
   ],
@@ -227,8 +234,8 @@ export const keyPress: Scenario<KeyPressVariant> = {
       cpus: { 0: { mode: 'kernel', running: 'run.kworker' } },
       // n_tty echoes first, then queues (n_tty_receive_char; for '\n' the special path echoes,
       // then n_tty_receive_handle_newline() queues, moves canon_head and wakes the readers).
-      regs: { 0: worker('echo_char', 18, [enter ? "0x0a ('\\n')" : "0x69 ('i')", TTY]) },
-      code: { 0: [{ listing: 'ttyKernel', marks: ['echo'] }] },
+      regs: { 0: worker('echo_char', 18, 6, [enter ? "0x0a ('\\n')" : "0x69 ('i')", TTY]) },
+      code: { 0: [{ listing: 'ttyKernel', marks: enter ? ['icrnl', 'echo'] : ['echo'] }] },
       stack: { 0: ['echo_char', 'n_tty_receive_char', ...WORK_STACK] },
       ns: 5_000,
       lessons: ['kernel-io-subsystem', 'io-interface'],
@@ -241,7 +248,9 @@ export const keyPress: Scenario<KeyPressVariant> = {
     });
     ev.push({
       narration: enter ? 'key.queue.enter' : 'key.queue.key',
-      regs: { 0: worker('n_tty_receive_char', 30, [TTY, enter ? "0x0a ('\\n')" : "0x69 ('i')"]) },
+      regs: {
+        0: worker('n_tty_receive_char', 30, 5, [TTY, enter ? "0x0a ('\\n')" : "0x69 ('i')"]),
+      },
       code: { 0: [{ listing: 'ttyKernel', marks: ['tty'] }] },
       stack: { 0: ['n_tty_receive_char', ...WORK_STACK] },
       ns: 1_000,
@@ -279,7 +288,7 @@ export const keyPress: Scenario<KeyPressVariant> = {
     }
     ev.push({
       narration: 'key.wake',
-      regs: { 0: worker('__wake_up', 24) },
+      regs: { 0: worker('__wake_up', 24, 6) },
       code: { 0: [{ listing: 'ttyKernel', marks: ['line', 'wake'] }] },
       stack: { 0: ['__wake_up', 'n_tty_receive_char', ...WORK_STACK] },
       ns: 1_000,

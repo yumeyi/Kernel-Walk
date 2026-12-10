@@ -14,7 +14,7 @@ import type { StringKey } from './strings';
 /** A localizable value: a string key plus its parameters, or untranslated code-like text. */
 export type Shown =
   | { key: StringKey; params?: Readonly<Record<string, string | number>> }
-  /** `note`: a plain-language annotation shown in parentheses (translated by the view). */
+  /** `note`: a plain-language annotation shown after the value (translated by the view). */
   | { raw: string; note?: string };
 
 export type ChangeField =

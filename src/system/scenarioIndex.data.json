@@ -894,7 +894,7 @@
       {
         "scenario": "timer",
         "variant": "",
-        "step": 7
+        "step": 6
       }
     ],
     "trap-and-emulate": [

@@ -57,6 +57,12 @@ const USER_RECV = {
   rflags: IF_ON,
   cr2: '0x0',
 };
+/**
+ * The `struct msghdr` that __sys_recvfrom() builds on the server's kernel stack; its `msg_iter`
+ * (16 bytes in, after msg_name and msg_namelen) describes the user buffer.
+ */
+const MSG_ITER = kstack(SRV.pid, 2);
+const MSG = `0x${(BigInt(MSG_ITER) - 0x10n).toString(16)}`;
 const NIC_IRQ_STACK = [
   'nic_msix_irq',
   '__handle_irq_event_percpu',
@@ -261,7 +267,8 @@ export const networkPacket: Scenario<NetVariant> = {
             rsp: kstack(SRV.pid, 3),
             rax: '0x0',
             rdi: '0xffff8881092c0000 (sk)',
-            rsi: `${BUF} (msg: buf)`,
+            // tcp_recvmsg(sk, msg, len): msg is the kernel's struct msghdr on this stack, not buf
+            rsi: `${MSG} (msg)`,
             rdx: '0x1000 (4096)',
             rflags: IF_ON,
           },
@@ -307,7 +314,7 @@ export const networkPacket: Scenario<NetVariant> = {
           rdi: '0xffff888102a88000 (skb)',
           // skb_copy_datagram_iter(skb, offset, to, len) with to = &msg->msg_iter; the length (1460) is in RCX
           rsi: '0x0 (offset)',
-          rdx: `${kstack(SRV.pid, 2)} (to: msg_iter)`,
+          rdx: `${MSG_ITER} (to: msg_iter)`,
           rflags: IF_ON,
         },
       },

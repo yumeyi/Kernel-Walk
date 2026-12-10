@@ -45,7 +45,8 @@ export const memoryAccessStrings = {
       'Done after tens of microseconds — several hundred times the TLB-miss path, and milliseconds on a hard disk. This is why the page-fault rate must stay tiny for memory to feel fast.',
     'obs.mem.0': 'Counts TLB misses, cache misses and page faults of a program.',
     'obs.mem.1': 'How much of a process is in RAM and how much is swapped out.',
-    'obs.mem.2': 'The si / so columns show pages swapped in and out per second.',
+    'obs.mem.2':
+      'The si / so columns show the memory swapped in and out per second (in KiB by default).',
     'obs.mem.3': 'Cache sizes of this CPU (L1d, L1i, L2, L3).',
   },
   'zh-TW': {
@@ -89,7 +90,7 @@ export const memoryAccessStrings = {
       '花了數十微秒才完成，是 TLB 未命中路徑的數百倍；若是硬碟則要數毫秒。所以 page fault 率必須非常低，記憶體才會感覺很快。',
     'obs.mem.0': '統計程式的 TLB 未命中、快取未命中與 page fault 次數。',
     'obs.mem.1': '一個行程有多少在 RAM、多少被換出到交換空間。',
-    'obs.mem.2': 'si／so 欄位顯示每秒換入與換出的頁數。',
+    'obs.mem.2': 'si／so 欄位顯示每秒換入與換出的記憶體量（預設單位為 KiB）。',
     'obs.mem.3': '這顆 CPU 的各級快取大小（L1d、L1i、L2、L3）。',
   },
 };

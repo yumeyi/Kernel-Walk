@@ -65,6 +65,12 @@ const kinit = (fn: string, off: number, depth = 0) => ({
   rflags: IF_ON,
 });
 const KINIT = ['kernel_init_freeable', 'kernel_init', 'ret_from_fork'];
+/** systemd in manager_loop(), one frame below main() (and above the RSP it has in epoll_wait()). */
+const MANAGER_LOOP = {
+  rip: usym(SYSTEMD_BIN, 'manager_loop', 64),
+  rsp: '0x7ffc9e3a1e00',
+  rax: '0x32c (child PID 812)',
+};
 const GETTY_START = {
   rip: usym(GETTY_BIN, 'main'),
   rsp: '0x7ffd90a1c7f0',
@@ -265,7 +271,15 @@ export const boot: Scenario<BootVariant> = {
     });
     ev.push({
       narration: 'boot.setup',
-      regs: { 0: { rip: ksym('trap_init', 20), rflags: IF_OFF, cr3: undefined } },
+      // one frame below start_kernel's
+      regs: {
+        0: {
+          rip: ksym('trap_init', 20),
+          rsp: '0xffffffff82a03f18',
+          rflags: IF_OFF,
+          cr3: undefined,
+        },
+      },
       code: { 0: [{ listing: 'bootKernel', marks: ['setup', 'rest'] }] },
       stack: { 0: ['trap_init', 'start_kernel', 'x86_64_start_kernel'] },
       ns: 200_000_000,
@@ -352,7 +366,15 @@ export const boot: Scenario<BootVariant> = {
       narration: 'boot.mount',
       // execve() does not return: the CPU leaves the kernel at the entry of the new image, and
       // systemd has reached its main() here.
-      regs: { 0: { rip: usym(SYSTEMD_BIN, 'main', 120), rsp: '0x7ffc9e3a1e40', rax: '0x0' } },
+      // (well past its entry: the flags are no longer the fresh image's IF_START)
+      regs: {
+        0: {
+          rip: usym(SYSTEMD_BIN, 'main', 120),
+          rsp: '0x7ffc9e3a1e40',
+          rax: '0x0',
+          rflags: IF_ON,
+        },
+      },
       code: { 0: [{ listing: 'initC', marks: ['mount'] }] },
       stack: { 0: ['main', '__libc_start_call_main'] },
       ns: 300_000_000,
@@ -372,12 +394,13 @@ export const boot: Scenario<BootVariant> = {
     });
     ev.push({
       narration: single ? 'boot.services.1' : 'boot.services.2',
-      regs: single
-        ? { 0: { rip: usym(SYSTEMD_BIN, 'manager_loop', 64), rax: '0x32c (child PID 812)' } }
-        : {
-            0: { rip: usym(SYSTEMD_BIN, 'manager_loop', 64), rax: '0x32c (child PID 812)' },
-            1: GETTY_START,
-          },
+      regs: single ? { 0: MANAGER_LOOP } : { 0: MANAGER_LOOP, 1: GETTY_START },
+      // fork() + execve() gave P2 page tables of its own (its CR3 value)
+      frames: [
+        KERNEL_FRAMES,
+        { pfn: '0x0b7f4', use: 'frame.pt', params: { p: 'P1 systemd' }, tone: 'ok' },
+        { pfn: '0x0c41a', use: 'frame.pt', params: { p: 'P2 agetty' }, tone: 'ok' },
+      ],
       // P1 is still in manager_loop (user mode): it calls epoll_wait() only in the next step
       code: single
         ? { 0: [{ listing: 'initC', marks: ['fork'] }] }

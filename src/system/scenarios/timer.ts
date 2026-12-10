@@ -206,7 +206,8 @@ export const timer: Scenario<TimerVariant> = {
     });
     ev.push({
       narration: variant === 'switch' ? 'tm.tick.switch' : 'tm.tick.continue',
-      regs: { 0: { rip: ksym('update_curr', 60), rsp: irqRsp(0, GCC.pid) } },
+      // seven frames deep on gcc's kernel stack (TICK_STACK)
+      regs: { 0: { rip: ksym('update_curr', 60), rsp: kstack(GCC.pid, 7) } },
       code: {
         // a 4 ms tick (250 Hz) always uses up the default EEVDF slice: 0.70 ms (0.75 ms in
         // 6.6–6.14) × (1 + log2 min(CPUs, 8)), at most about 3 ms (2.8 ms since 6.15; since 6.12 a
@@ -286,7 +287,9 @@ export const timer: Scenario<TimerVariant> = {
       },
       stack: { 0: ['__switch_to_asm', 'context_switch', ...SCHED_STACK] },
       ns: 300,
-      lessons: ['context-switch'],
+      // the address space (CR3, and with it the TLB's tagged entries) changes in this step
+      lessons: ['context-switch', 'tlb'],
+      active: ['cpu0.tlb'],
       message: {
         path: viaBus('cpu0', 'ram.pc'),
         label: `CR3 ← ${params.next}, save P1 regs`,
@@ -311,21 +314,20 @@ export const timer: Scenario<TimerVariant> = {
       },
       code: {
         0: [
-          { listing: 'timerKernel', marks: ['switch'] },
+          { listing: 'timerKernel', marks: ['switch', 'load'] },
           { listing: 'switchAsm', marks: ['load'] },
         ],
       },
       stack: { 0: ['__switch_to_asm', 'context_switch', ...SCHED_STACK] },
       ns: 500,
       params,
-      lessons: ['context-switch', 'tlb'],
+      lessons: ['context-switch'],
       message: {
         path: viaBus('ram.buf', 'cpu0'),
         label: `restore ${params.next} regs`,
         kind: 'data',
       },
       cells: { 'ram.buf': { text: 'tm.cell.onCpu', tone: 'ok' } },
-      active: ['cpu0.tlb'],
     });
     ev.push({
       narration: 'tm.resume',

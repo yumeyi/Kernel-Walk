@@ -25,9 +25,10 @@ export function Changes({
         <span className="font-mono text-[13px]">
           <NoteText text={v.raw} />
           {v.note !== undefined && (
+            // no parentheses: a translated note brings its own full-width ones
             <>
-              {' ('}
-              <NoteText text={v.note} />)
+              {' · '}
+              <NoteText text={v.note} />
             </>
           )}
         </span>

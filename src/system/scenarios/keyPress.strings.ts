@@ -17,9 +17,9 @@ export const keyPressStrings = {
     'key.irq.2':
       'CPU 0 leaves its idle halt and jumps through the interrupt descriptor table (IDT) to the keyboard interrupt handler. The idle task already runs in kernel mode, so there is no user-to-kernel switch.',
     'key.read.key':
-      'The handler reads the scan code from the controller’s data port (I/O port 0x60) and translates it into the key “i”.',
+      'The handler reads the scan code of the “i” key from the controller’s data port (I/O port 0x60).',
     'key.read.enter':
-      'The handler reads the scan code from the controller’s data port (I/O port 0x60) and translates it into the Enter key.',
+      'The handler reads the scan code of the Enter key from the controller’s data port (I/O port 0x60).',
     'key.tty.key.1':
       'On the way out of the interrupt the scheduler usually switches CPU 0 to the kernel worker thread right away; P2 is preempted and waits in the ready queue. The worker runs the deferred work: it hands the character to the terminal’s line discipline, which first echoes it: the console driver draws it in the frame buffer, so you see what you typed.',
     'key.tty.key.2':
@@ -53,11 +53,11 @@ export const keyPressStrings = {
       'Done. cat calls `read()` again and sleeps until the next line, and CPU 0 goes back to idle.',
     'obs.key.0': 'Terminal settings: icanon (line mode) and echo are the ones used here.',
     'obs.key.1':
-      'Turns line mode off: cat now receives every key at once. `stty sane` restores it.',
+      'Turns line mode off: cat now receives every key at once. Stop cat with Ctrl-C, then run `stty sane` to restore it.',
     'obs.key.2': 'Keyboard interrupt counts (PS/2 keyboards appear as i8042).',
     'obs.key.3': 'Key events as the input layer sees them, before the terminal.',
     'key.ack':
-      'The handler passes the key to the keyboard driver, which queues the character for the terminal. The “end of interrupt” (EOI) for CPU 0’s local APIC, inside the CPU, is shown here, but for an edge-triggered IRQ such as IRQ 1 Linux writes it as the interrupt is accepted, before the handler runs, so the next interrupt could already arrive; the I/O APIC needs no acknowledgment. The rest of the work is deferred to a kernel worker thread.',
+      'The handler passes the scan code to the keyboard driver, which translates it into a key and queues the character for the terminal. The “end of interrupt” (EOI) for CPU 0’s local APIC, inside the CPU, is shown here, but for an edge-triggered IRQ such as IRQ 1 Linux writes it as the interrupt is accepted, before the handler runs, so the next interrupt could already arrive; the I/O APIC needs no acknowledgment. The rest of the work is deferred to a kernel worker thread.',
   },
   'zh-TW': {
     'scenario.key-press': '按下鍵盤',
@@ -75,8 +75,8 @@ export const keyPressStrings = {
       'CPU 0 做完 P2 目前的指令後保存它的狀態、切換到核心模式，經由中斷描述子表（IDT）跳到鍵盤的 ISR（interrupt service routine，中斷處理常式）。',
     'key.irq.2':
       'CPU 0 離開閒置暫停，經由中斷描述子表（IDT）跳到鍵盤的 ISR（interrupt service routine，中斷處理常式）。閒置任務本來就在核心模式執行，所以這裡沒有使用者／核心模式切換。',
-    'key.read.key': '處理常式從控制器的資料埠（I/O 埠 0x60）讀出掃描碼，轉換成按鍵「i」。',
-    'key.read.enter': '處理常式從控制器的資料埠（I/O 埠 0x60）讀出掃描碼，轉換成 Enter 鍵。',
+    'key.read.key': '處理常式從控制器的資料埠（I/O 埠 0x60）讀出按鍵「i」的掃描碼。',
+    'key.read.enter': '處理常式從控制器的資料埠（I/O 埠 0x60）讀出 Enter 鍵的掃描碼。',
     'key.tty.key.1':
       '離開中斷時，排程器通常會立刻把 CPU 0 切給核心工作執行緒；P2 被搶占，在就緒佇列等待。工作執行緒執行延後的工作：把字元交給終端機的行規範（line discipline），行規範先回顯（echo）：主控台驅動程式把字元畫進畫面緩衝區（frame buffer），你就看得到自己打的字。',
     'key.tty.key.2':
@@ -104,10 +104,11 @@ export const keyPressStrings = {
     'key.done.enter.1': '完成。cat 再次呼叫 `read()` 並睡到下一行輸入，CPU 0 回去執行 P2。',
     'key.done.enter.2': '完成。cat 再次呼叫 `read()` 並睡到下一行輸入，CPU 0 回到閒置。',
     'obs.key.0': '終端機設定：這裡用到的是 icanon（行模式）與 echo。',
-    'obs.key.1': '關閉行模式：cat 會立刻收到每個按鍵。`stty sane` 可恢復設定。',
+    'obs.key.1':
+      '關閉行模式：cat 會立刻收到每個按鍵。按 Ctrl-C 結束 cat 後，再執行 `stty sane` 恢復設定。',
     'obs.key.2': '鍵盤中斷次數（PS/2 鍵盤顯示為 i8042）。',
     'obs.key.3': '輸入子系統看到的按鍵事件（還沒到終端機之前）。',
     'key.ack':
-      '處理常式把這個按鍵交給鍵盤驅動程式，由它把字元排入終端機的佇列。圖中把給 CPU 0 內部 local APIC 的「中斷結束」（EOI）畫在這裡，但對 IRQ 1 這類邊緣觸發的中斷，Linux 在接受中斷時、處理常式執行之前就寫入 EOI，所以下一個中斷其實已經可以送進來；I/O APIC 不需要回應。其餘工作延後交給核心工作執行緒（kworker）處理。',
+      '處理常式把掃描碼交給鍵盤驅動程式，由它轉換成按鍵，再把字元排入終端機的佇列。圖中把給 CPU 0 內部 local APIC 的「中斷結束」（EOI）畫在這裡，但對 IRQ 1 這類邊緣觸發的中斷，Linux 在接受中斷時、處理常式執行之前就寫入 EOI，所以下一個中斷其實已經可以送進來；I/O APIC 不需要回應。其餘工作延後交給核心工作執行緒（kworker）處理。',
   },
 };

@@ -510,9 +510,11 @@ export function buildSystemTrace<V extends string>(
       stepNs: ev.ns,
       timeNs: state.timeNs + ev.ns,
       regs: kernelArgsPlain(
-        ev.regs
-          ? state.regs.map((r, i) => (ev.regs![i] ? { ...r, ...ev.regs![i] } : r))
-          : state.regs,
+        state.regs.map((r, i) => {
+          const set = ev.regs?.[i];
+          const merged = set ? { ...r, ...set } : r;
+          return set?.rax === undefined ? staleSyscallNote(merged) : merged;
+        }),
         cpus,
       ),
       code: ev.code ? state.code.map((c, i) => ev.code![i] ?? c) : state.code,
@@ -527,6 +529,16 @@ export function buildSystemTrace<V extends string>(
     steps.push({ state, narration: { key: ev.narration, params: ev.params } });
   }
   return steps;
+}
+
+/**
+ * “(SYS_read)” after RAX belongs to the step that puts the system-call number there. A later step
+ * that leaves RAX alone keeps the value but not the note: deeper in the kernel the register is no
+ * longer the system-call number (Fix17 #17, #26).
+ */
+function staleSyscallNote(r: Regs): Regs {
+  const rax = r.rax.replace(/\s*\(SYS_\w+\)$/, '');
+  return rax === r.rax ? r : { ...r, rax };
 }
 
 /**

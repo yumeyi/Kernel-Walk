@@ -130,6 +130,7 @@ export const CODE_NOTES: ReadonlySet<string> = new Set<string>([
   'P3',
   'P1 /init',
   'P1 systemd',
+  'P2 agetty',
   'P1 bash',
   'P2 hello',
   'P1 gcc',

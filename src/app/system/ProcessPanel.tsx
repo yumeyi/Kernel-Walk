@@ -108,6 +108,9 @@ export function ProcessPanel({
   );
 }
 
+/** The CPU a PCB row shows: a task that has not been placed yet (or does not exist) has none. */
+const cpuShown = (p: ProcState) => (p.status === 'new' || p.status === 'absent' ? '—' : p.cpu);
+
 function Pcb({
   id,
   state,
@@ -149,7 +152,8 @@ function Pcb({
       t(`status.${p.status as Exclude<typeof p.status, 'absent'>}`),
       changed('status'),
     ],
-    [t('pcb.cpu'), p.status === 'new' ? '—' : p.cpu, p.status !== 'new' && changed('cpu'), true],
+    // compare what the row shows: a new task's “—” turning into “0” is a change too
+    [t('pcb.cpu'), cpuShown(p), prev !== undefined && cpuShown(prev) !== cpuShown(p), true],
     [t('pcb.regs'), regs, !!prevRegsWhere],
     [t('pcb.cr3'), p.cr3, changed('cr3'), true],
   ];
