@@ -2,31 +2,45 @@
 
 On systems that separate user-level threads from kernel threads (<LessonLink id="threading-models">multithreading models</LessonLink>), thread scheduling happens at two distinct levels:
 
-1. **User-level library** picks which runnable user thread inside one process runs next on an available lightweight process (**LWP**).
-2. **OS kernel** picks which LWP or kernel thread across the entire machine runs next on a physical CPU core.
+1. **User-level library**: picks which runnable user thread inside one process runs next on an available lightweight process (**LWP**).
+2. **OS kernel**: picks which LWP or kernel thread across the entire machine runs next on a physical CPU core.
 
-Even when a process uses user-space multiplexing, the kernel still runs its own global scheduler underneath to distribute CPU time across all processes.
+- **Kernel always underneath**: even when a process uses user-space multiplexing, the kernel still runs its own global scheduler to distribute CPU time across all processes.
 
 ## Process-contention scope (PCS)
 
-Under <Term id="pcs" />, scheduling competition occurs **inside a single process**. In many-to-one (`M:1`) and many-to-many (`M:M`) systems, the thread library maintains a process-local ready queue and dispatches the highest-priority runnable user thread onto one of that process’s LWPs.
-
-A subtle consequence appears in the summary box above: raising `T1`'s user-level priority helps `T1` beat `T2` and `T3`, yet it never alters how much CPU time Process A receives compared to Process B — that depends on how many LWPs Process A owns in the kernel.
+- **Competition**: under <Term id="pcs" /> (PCS), scheduling competition occurs **inside a single process**.
+- **Mechanism**: in many-to-one (`M:1`) and many-to-many (`M:M`) systems, the thread library maintains a process-local ready queue and dispatches the highest-priority runnable user thread onto one of that process’s LWPs.
+- **Consequence**: as the summary box above shows, raising `T1`'s user-level priority helps `T1` beat `T2` and `T3`, yet it never alters how much CPU time Process A receives compared to Process B. That depends on how many LWPs Process A owns in the kernel.
 
 ## System-contention scope (SCS)
 
-Under <Term id="scs" /> (SCS), every runnable kernel thread competes **globally across all processes** on the machine. On `1:1` systems (where each `pthread_create()` creates one kernel thread), there is no user-level scheduler at all — every thread schedules strictly with SCS.
+- **Competition**: under <Term id="scs" /> (SCS), every runnable kernel thread competes **globally across all processes** on the machine.
+- **Mechanism**: on `1:1` systems (where each `pthread_create()` creates one kernel thread), there is no user-level scheduler at all. Every thread schedules strictly with SCS.
+- **Consequence**: because the kernel schedules individual threads rather than processes in default `1:1` mode, spawning more runnable threads (`3` in Process A vs `1` in Process B) directly increases Process A’s share from `50%` to `75%` unless group fair-share policies (<LessonLink id="proportional-share">proportional-share scheduling</LessonLink>) or cgroups intervene.
 
-Because the kernel schedules individual threads rather than processes in default `1:1` mode, spawning more runnable threads (`3` in Process A vs `1` in Process B) directly increases Process A’s share from `50%` to `75%` unless group fair-share policies (<LessonLink id="proportional-share">proportional-share scheduling</LessonLink>) or cgroups intervene.
+### PCS vs SCS
+
+| | PCS | SCS |
+| --- | --- | --- |
+| Who competes | User threads inside one process | All runnable kernel threads in the system |
+| Who decides | Thread library (process-local ready queue) | Kernel scheduler |
+| Typical model | `M:1`, `M:M` | `1:1` |
+| Effect of more threads | Does not change the process’s CPU share (set by its LWP count) | Raises the process’s share (`50%` to `75%` in the example) |
+
+- **Takeaway**: PCS orders threads *within* a process; SCS decides how the CPU is split *between* processes.
 
 ## The POSIX `pthread_attr_setscope` API
 
 POSIX exposes contention scope via `pthread_attr_setscope(&attr, scope)` and `pthread_attr_getscope(&attr, &scope)` (<LessonLink id="pthreads">Pthreads</LessonLink>) with two constants:
 
-- `PTHREAD_SCOPE_PROCESS` — schedules with PCS (process-contention scope).
-- `PTHREAD_SCOPE_SYSTEM` — schedules with SCS.
+| Constant | Scope requested |
+| --- | --- |
+| `PTHREAD_SCOPE_PROCESS` | PCS (process-contention scope) |
+| `PTHREAD_SCOPE_SYSTEM` | SCS |
 
-POSIX only requires an implementation to support one of the two scopes (commonly SCS on `1:1` kernels), so calling `pthread_attr_setscope(&attr, PTHREAD_SCOPE_PROCESS)` may legally return `ENOTSUP`.
+- **Only one required**: POSIX only requires an implementation to support one of the two scopes (commonly SCS on `1:1` kernels).
+- **`ENOTSUP`**: calling `pthread_attr_setscope(&attr, PTHREAD_SCOPE_PROCESS)` may therefore legally return `ENOTSUP`.
 
 <Note kind="tip" title="Try this">
 In **PCS** mode, toggle Process A between **1 LWP (M:1)** and **2 LWPs (M:M)** and watch Process A’s estimated CPU share rise from `50%` to `66.7%`. Then switch to **SCS (1:1)** to see all 4 threads (`T1–T4`) enter the global kernel scheduler directly (`75%` vs `25%`), and click the `ENOTSUP` question in the **Questions** tab.

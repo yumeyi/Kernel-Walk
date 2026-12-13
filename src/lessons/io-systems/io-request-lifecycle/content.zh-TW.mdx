@@ -9,9 +9,29 @@
 
 ## 追蹤快取未命中、DMA 與行程阻塞
 
-當區塊 `42` 不在 page cache 時，`sys_read()` 先配置一塊 frame 與 `io_req_t` 描述子、呼叫 `driver_submit()`，接著把呼叫端 `P1` 放進<strong><Term id="wait-queue" first /></strong>，由 `wait_event()` 進入 `BLOCKED` 狀態。作業系統隨即執行第 1 次 <strong><Term id="context-switch" first /></strong>，把使用者模式（user mode）的 CPU 交給就緒中的 `P2`。
+### 送出請求
 
-與此同時，磁碟控制器讀出資料並啟動 DMA 經由記憶體匯流排直接寫入 RAM；完成後拉起 `IRQ 14`。這是舊式 IDE（Integrated Drive Electronics）磁碟的中斷線，這裡只當簡單範例；NVMe（Non-Volatile Memory Express）磁碟則使用 MSI-X（extended message-signaled interrupts）。這個非同步（asynchronous）中斷暫時打斷正在執行的 `P2`（它仍是目前的行程；中斷不是 context switch），跳進 `disk_isr()`：ISR 檢查狀態暫存器、對中斷控制器送出 **EOI**（end of interrupt，中斷結束；讀取狀態暫存器時已向裝置確認中斷）、把 `req.done` 設為 `1`，再透過 `wake_up()` 把 `P1` 放回就緒佇列（ready queue）。等排程器（scheduler）切換回 `P1` 後，`sys_read()` 把區塊 `42` 登錄進 page cache、複製 `4096` 位元組到使用者緩衝區，最後以 `sysret` 返回使用者空間。
+- **快取未命中**：當區塊 `42` 不在 page cache 時，`sys_read()` 先配置一塊 frame 與 `io_req_t` 描述子，再呼叫 `driver_submit()`。
+- **阻塞**：`sys_read()` 把呼叫端 `P1` 放進<strong><Term id="wait-queue" first /></strong>，由 `wait_event()` 進入 `BLOCKED` 狀態。
+- **Context switch**：作業系統隨即執行第 1 次 <strong><Term id="context-switch" first /></strong>，把使用者模式（user mode）的 CPU 交給就緒中的 `P2`。
+
+### 完成請求
+
+- **控制器與 DMA**：與此同時，磁碟控制器讀出資料並啟動 DMA 經由記憶體匯流排直接寫入 RAM；完成後拉起 `IRQ 14`。
+- **哪一條 IRQ**：這是舊式 IDE（Integrated Drive Electronics）磁碟的中斷線，這裡只當簡單範例；NVMe（Non-Volatile Memory Express）磁碟則使用 MSI-X（extended message-signaled interrupts）。
+- **進入中斷**：這個非同步（asynchronous）中斷暫時打斷正在執行的 `P2`（它仍是目前的行程；中斷不是 context switch），跳進 `disk_isr()`。
+- **`disk_isr()`**：ISR 檢查狀態暫存器、對中斷控制器送出 **EOI**（end of interrupt，中斷結束；讀取狀態暫存器時已向裝置確認中斷）、把 `req.done` 設為 `1`，再透過 `wake_up()` 把 `P1` 放回就緒佇列（ready queue）。
+- **返回使用者空間**：等排程器（scheduler）切換回 `P1` 後，`sys_read()` 把區塊 `42` 登錄進 page cache、複製 `4096` 位元組到使用者緩衝區，最後以 `sysret` 返回使用者空間。
+
+| 階段 | 誰在執行 | 發生什麼事 |
+|---|---|---|
+| 送出 | 核心中的 `P1` | 配置 frame 與 `io_req_t`，呼叫 `driver_submit()` |
+| 阻塞 | 排程器 | `P1` 睡在等待佇列；context switch 到 `P2` |
+| 傳輸 | 控制器（DMA）、CPU 上的 `P2` | 資料不經 CPU 由磁碟進入 RAM |
+| 完成 | `disk_isr()` | 讀狀態、送 EOI、`req.done = 1`、`wake_up()` |
+| 返回 | 核心中的 `P1` | 登錄區塊 `42`、複製 `4096` 位元組、`sysret` |
+
+- **重點導讀**：傳輸期間 CPU 持續有工作可做，控制器工作時由 `P2` 使用 CPU。
 
 ## 快速命中與硬體故障路徑比較
 
@@ -21,7 +41,9 @@
 | Page cache 命中（`blk 42`） | 2 | 0 | 0 | 1 | `4096` |
 | 永久硬體錯誤（`blk 99`） | 4 | 2（`P1 → P2 → P1`） | 0（中止） | 0 | `-1`（`errno = EIO`） |
 
-若區塊 `99` 遭遇無法更正的 ECC（error-correcting code，錯誤更正碼）媒體錯誤，控制器會中止 DMA 並帶著錯誤狀態位元 `ERR_BIT` 發出 `IRQ 14`。ISR 在請求描述子記下 `-EIO` 並喚醒 `P1`；`sys_read()` 檢查 `req.err != 0` 後立刻跳過 `page_cache_insert()` 與 `copy_to_user()`，確保損毀資料既不會污染 page cache，也不會寫壞 `P1` 的使用者緩衝區。
+- **重點導讀**：命中是最便宜的路徑（2 次模式切換、無 DMA）；硬體錯誤的代價與未命中相同，卻沒有回傳資料。
+- **媒體錯誤**：若區塊 `99` 遭遇無法更正的 ECC（error-correcting code，錯誤更正碼）媒體錯誤，控制器會中止 DMA 並帶著錯誤狀態位元 `ERR_BIT` 發出 `IRQ 14`。
+- **錯誤處理**：ISR 在請求描述子記下 `-EIO` 並喚醒 `P1`；`sys_read()` 檢查 `req.err != 0` 後立刻跳過 `page_cache_insert()` 與 `copy_to_user()`，確保損毀資料既不會污染 page cache，也不會寫壞 `P1` 的使用者緩衝區。
 
 <Note kind="tip" title="動手試試">
 在「**快取未命中＋DMA＋IRQ**」情境下按步驟播放，特別觀察第 5 步（`P1` 阻塞、CPU 切換跑 `P2`）與第 6 步（**DMA → RAM** 旁路傳輸）如何重疊；接著切換到「**Page cache 命中快速路徑**」，觀察模式切換次數從 `4` 降為 `2` 且 context switch 為 `0`；最後試試「**永久硬體錯誤 → EIO**」，確認返回時 page cache 仍維持 `MISS`。
@@ -29,7 +51,20 @@
 
 ## 從生命週期看效能瓶頸
 
-值得注意：即使使用了 DMA，傳統阻塞式 `read()` 在未命中時仍需在核心與使用者緩衝區之間進行 **1 次 CPU 複製**（`copy_to_user()`），外加 **4 次 User ↔ Kernel 模式切換**。其中只有 2 次屬於系統呼叫本身（進入與離開核心）；另外 2 次來自阻塞（CPU 這段時間改跑 P2）與磁碟中斷。（這裡假設被喚醒的 P1 在中斷返回時就搶占 P2；若 P2 先回到使用者模式，還會多 2 次切換。）`mmap()` 能省下這次複製；`sendfile()` 讓資料留在核心內並省下系統呼叫，但除非網路卡能以分散—聚集（scatter-gather）DMA 直接收集資料（真正的**零複製**，zero-copy），否則仍有一次 CPU 複製；**中斷合併**（interrupt coalescing）則減少中斷，這正是下一課 <LessonLink id="io-performance" /> 的重點；那一課只計算系統呼叫造成的切換。
+### 成本從哪裡來
+
+- **一次 CPU 複製**：即使使用了 DMA，傳統阻塞式 `read()` 在未命中時仍需在核心與使用者緩衝區之間進行 **1 次 CPU 複製**（`copy_to_user()`）。
+- **四次切換**：外加 **4 次 User ↔ Kernel 模式切換**。其中只有 2 次屬於系統呼叫本身（進入與離開核心）；另外 2 次來自阻塞（CPU 這段時間改跑 P2）與磁碟中斷。（這裡假設被喚醒的 P1 在中斷返回時就搶占 P2；若 P2 先回到使用者模式，還會多 2 次切換。）
+
+### 降低成本的方法
+
+| 技術 | 省下什麼 | 注意事項 |
+|---|---|---|
+| `mmap()` | CPU 複製 | |
+| `sendfile()` | 資料留在核心內，省下系統呼叫 | 除非網路卡能以分散—聚集（scatter-gather）DMA 直接收集資料（真正的**零複製**，zero-copy），否則仍有一次 CPU 複製 |
+| **中斷合併**（interrupt coalescing） | 中斷次數 | 這正是下一課 <LessonLink id="io-performance" /> 的重點；那一課只計算系統呼叫造成的切換 |
+
+- **重點導讀**：每種技術針對不同的成本：複製、系統呼叫或中斷。
 
 ## 實際系統
 

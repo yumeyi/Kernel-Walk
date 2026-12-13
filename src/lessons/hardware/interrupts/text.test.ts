@@ -37,11 +37,11 @@ describe('interrupts lesson text', () => {
   });
 
   it('Fix11 L: bottom halves include threaded IRQs; tasklets give way to BH workqueues', () => {
-    expect(content_en).toContain(
-      'the <Term id="softirq" /> mechanism, workqueues, and threaded IRQs',
-    );
+    expect(content_en).toContain('| The <Term id="softirq" /> mechanism |');
+    expect(content_en).toContain('| Workqueues |');
+    expect(content_en).toContain('| Threaded IRQs |');
     expect(content_en).toContain('bottom-half (BH) workqueues, added in Linux 6.9');
-    expect(content_zh).toContain('執行處理常式的 threaded IRQ');
+    expect(content_zh).toContain('| threaded IRQ | 處理常式在核心執行緒中執行 |');
     expect(content_zh).toContain('Linux 6.9 加入的 BH（bottom half）workqueue');
   });
   it('Fix13 L-interrupts-01: the cascaded 8259 pair orders IRQs 0, 1, 8–15, 3–7', () => {
@@ -69,8 +69,10 @@ describe('interrupts lesson text', () => {
   });
   it('Fix14 L-interrupts-01: only exceptions the kernel cannot fix become signals', () => {
     expect(content_en).not.toContain('the kernel usually sends a signal');
-    expect(content_en).toContain('For a user-mode exception the kernel cannot fix');
+    expect(content_en).toContain(
+      '**Unfixable user-mode exception**: for one the kernel cannot fix',
+    );
     expect(content_zh).not.toContain('核心通常會送出訊號');
-    expect(content_zh).toContain('若核心無法排除使用者模式的例外');
+    expect(content_zh).toContain('若核心無法排除（例如除以零');
   });
 });

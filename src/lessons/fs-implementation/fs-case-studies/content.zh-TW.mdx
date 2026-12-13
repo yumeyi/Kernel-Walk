@@ -1,18 +1,56 @@
 ## 同樣的問題，不同的答案
 
-每個檔案系統（file system）都必須回答同樣的問題：磁碟區（volume）的描述放在哪裡、如何找到檔案的區塊、空閒空間在哪裡追蹤、如何查找名稱、當機之後會怎樣？三種廣泛使用的設計，展示了答案可以多麼不同。分別選擇每一種，依它們在磁碟上出現的順序點選各個區域；用**並排比較**看摘要。
+每個檔案系統（file system）都必須回答同樣的五個問題。三種廣泛使用的設計，展示了答案可以多麼不同。
+
+- **磁碟區描述**：磁碟區（volume）的描述放在哪裡？
+- **區塊查找**：如何找到檔案的區塊？
+- **空閒空間**：空閒空間在哪裡追蹤？
+- **名稱**：如何查找名稱？
+- **當機**：當機之後會怎樣？
+
+使用方式：分別選擇每一種設計，依它們在磁碟上出現的順序點選各個區域；用**並排比較**看摘要。
 
 ## ext4：UNIX 的傳承
 
-ext4 經由 ext2／ext3 承襲自 UNIX 檔案系統。磁碟區被切成**區塊群組**，每個群組有自己的區塊 bitmap（位元圖）、inode bitmap 與 inode 表，使檔案的 inode、區塊與目錄彼此靠近（<LessonLink id="fs-structures">檔案系統結構</LessonLink>）。檔案以 **extent** 描述，取代較舊的區塊指標樹（<LessonLink id="inode">UNIX inode</LessonLink>）；目錄可用雜湊（hash）樹索引（<LessonLink id="directory-implementation">目錄實作</LessonLink>）；當機則由 <Term id="metadata" first />**日誌**處理（<LessonLink id="journaling">日誌</LessonLink>）。它保留 UNIX 權限、硬連結（hard link）與符號連結（symbolic link）。
+ext4 經由 ext2／ext3 承襲自 UNIX 檔案系統。
+
+- **區塊群組**：磁碟區被切成多個群組，每個群組有自己的區塊 bitmap（位元圖）、inode bitmap 與 inode 表，使檔案的 inode、區塊與目錄彼此靠近（<LessonLink id="fs-structures">檔案系統結構</LessonLink>）。
+- **Extent**：檔案以 extent 描述，取代較舊的區塊指標樹（<LessonLink id="inode">UNIX inode</LessonLink>）。
+- **雜湊目錄**：目錄可用雜湊（hash）樹索引（<LessonLink id="directory-implementation">目錄實作</LessonLink>）。
+- **日誌**：當機由 <Term id="metadata" first />**日誌**處理（<LessonLink id="journaling">日誌</LessonLink>）。
+- **UNIX 語意**：它保留 UNIX 權限、硬連結（hard link）與符號連結（symbolic link）。
 
 ## FAT：簡單而可攜
 
-FAT（File Allocation Table）是三者中最古老的，至今仍普遍用於隨身碟、SD 卡與開機分割區（partition）。開機磁區（boot sector）之後是 **FAT 本身**：每個叢集（cluster）一個項目，存放檔案的下一個叢集，也就是把指標移到一張表裡的鏈結配置（<LessonLink id="allocation-methods">配置方法</LessonLink>）。目錄項目（directory entry）存放檔案的名稱、屬性、第一個叢集與大小；沒有 inode、沒有權限、沒有日誌。這種簡單讓它在各處都容易實作，代價是脆弱與限制（FAT32 單一檔案最大 4 GiB − 1 位元組）。
+FAT（File Allocation Table）是三者中最古老的，至今仍普遍用於隨身碟、SD 卡與開機分割區（partition）。
+
+- **FAT 本身**：開機磁區（boot sector）之後，每個叢集（cluster）有一個項目，存放檔案的下一個叢集，也就是把指標移到一張表裡的鏈結配置（<LessonLink id="allocation-methods">配置方法</LessonLink>）。
+- **目錄項目**：目錄項目（directory entry）存放檔案的名稱、屬性、第一個叢集與大小。
+- **缺少的東西**：沒有 inode、沒有權限、沒有日誌。
+- **取捨**：這種簡單讓它在各處都容易實作，代價是脆弱與限制（FAT32 單一檔案最大 4 GiB − 1 位元組）。
 
 ## NTFS：一切都是檔案
 
-NTFS 維護一份**主檔案表（MFT）**，每個檔案與目錄都是其中一筆由**屬性**組成的記錄。小檔案完全存放在自己的 MFT 記錄裡；大檔案則保存一串 run（extent）。連檔案系統自己的 metadata，像配置 bitmap 與日誌（`$LogFile`），也都是一般的檔案。目錄是 **B-tree**，每個物件都有 <Term id="acl" first />，額外的屬性提供 alternate data stream（替代資料流）、壓縮與加密（encryption）。Metadata 日誌保護一致性。
+NTFS 用同一種結構存放一切，連自己的簿記也不例外。
+
+- **主檔案表**：master file table（MFT）把每個檔案與目錄存成一筆由**屬性**組成的記錄。
+- **小檔案與大檔案**：小檔案完全存放在自己的 MFT 記錄裡；大檔案則保存一串 run（extent）。
+- **Metadata 也是檔案**：連檔案系統自己的 metadata，像配置 bitmap 與日誌（`$LogFile`），也都是一般的檔案。
+- **目錄與安全**：目錄是 **B-tree**，每個物件都有 <Term id="acl" first />。
+- **額外屬性**：提供 alternate data stream（替代資料流）、壓縮與加密（encryption）。
+- **日誌**：Metadata 日誌保護一致性。
+
+### 三種設計的比較
+
+| 問題 | ext4 | FAT | NTFS |
+| --- | --- | --- | --- |
+| 檔案的區塊 | extent | 經由 FAT 串起的叢集鏈 | MFT 記錄中的屬性；大檔案用 run |
+| 目錄查找 | 可用雜湊樹 | 目錄項目（名稱、屬性、第一個叢集、大小） | B-tree |
+| 當機安全 | metadata 日誌 | 沒有日誌 | metadata 日誌 |
+| 權限 | UNIX 權限 | 沒有 | 每個物件都有 ACL |
+| inode | 有 | 沒有 | 沒有（改用 MFT 記錄） |
+
+重點導讀：每種設計落在本章各種技術的不同組合上；只有 FAT 完全放棄當機保護與權限。
 
 <Note kind="tip" title="動手試試">
 開啟「問題」頁籤，再比較「並排比較」中的「配置方法」、「空閒空間」與「當機安全」列：每種設計都落在本章各種技術的不同組合上。

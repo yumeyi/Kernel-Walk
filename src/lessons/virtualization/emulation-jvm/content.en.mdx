@@ -1,10 +1,20 @@
 ## Two other meanings of “virtual machine”
 
-Virtualization (<LessonLink id="vm-concepts" />) gives a guest operating system a copy of the *same kind* of computer. Two related ideas run code that was not written for the machine at hand: **emulation** (a different CPU) and **application virtual machines** (a made-up machine designed for portability). Both rely on the same techniques of interpretation and translation.
+- **Virtualization** (<LessonLink id="vm-concepts" />): gives a guest operating system a copy of the *same kind* of computer.
+- **Two related ideas**: both run code that was not written for the machine at hand.
+  - **Emulation**: runs code for a different CPU.
+  - **Application virtual machines**: a made-up machine designed for portability.
+- **Shared techniques**: both rely on interpretation and translation.
 
 ## Emulation
 
-Open **Emulation** in the explorer. An emulator reproduces a CPU (and possibly its devices) in software so that code for another instruction set runs. The simplest approach is **interpretation**: fetch, decode and execute each guest instruction in a loop — exact and portable, but tens of times slower than native. **Dynamic binary translation** converts blocks of guest code into host code at run time and caches it, the same trick as in <LessonLink id="trap-and-emulate" /> but across instruction sets; **ahead-of-time translation** (Apple’s Rosetta 2, for example) translates the whole program once. A **user-mode** emulator translates only one program and forwards its system calls to the host kernel (<LessonLink id="system-call-path" />); a **full-system** emulator also models MMU (memory-management unit), interrupts and devices, so a foreign operating system can boot.
+Open **Emulation** in the explorer. An emulator reproduces a CPU (and possibly its devices) in software so that code for another instruction set runs.
+
+### Translation techniques
+
+- **Interpretation**: fetch, decode and execute each guest instruction in a loop. Exact and portable, but tens of times slower than native.
+- **Dynamic binary translation**: converts blocks of guest code into host code at run time and caches it. It is the same trick as in <LessonLink id="trap-and-emulate" /> but across instruction sets.
+- **Ahead-of-time translation**: translates the whole program once (Apple’s Rosetta 2, for example).
 
 | Technique | Speed | Typical use |
 |---|---|---|
@@ -12,20 +22,41 @@ Open **Emulation** in the explorer. An emulator reproduces a CPU (and possibly i
 | Dynamic binary translation | within a small factor of native | QEMU TCG (Tiny Code Generator), console emulators |
 | Ahead-of-time translation | near native after translation | Apple Rosetta 2 |
 
+- **Takeaway**: the faster techniques pay a translation cost up front and reuse the result; interpretation pays on every instruction.
+
+### Scope of emulation
+
+- **User-mode emulator**: translates only one program and forwards its system calls to the host kernel (<LessonLink id="system-call-path" />).
+- **Full-system emulator**: also models MMU (memory-management unit), interrupts and devices, so a foreign operating system can boot.
+
 ## The Java virtual machine
 
-Open **The Java virtual machine** (JVM). It is an **application** virtual machine: it virtualizes a *runtime environment* rather than a computer. A program compiled to **bytecode** runs on any host that has a JVM. The JVM looks much like a small operating system:
+Open **The Java virtual machine** (JVM).
 
-- the **class loader** brings classes in on demand and links them, as a dynamic loader does for shared libraries (<LessonLink id="linking-loading" />);
-- the **bytecode verifier** checks type safety before the code runs — protection provided by the *language runtime* rather than by hardware, and together with the run-time array bounds check (`ArrayIndexOutOfBoundsException`) it is why Java code cannot overflow a buffer (<LessonLink id="buffer-overflow" />);
-- an **interpreter** and a **JIT** (just-in-time) **compiler** execute the code, compiling what is hot, which **profiling** finds by counting how often each method and loop runs — emulation techniques applied to an abstract machine;
-- a **garbage collector** manages the heap on top of the operating system’s virtual memory.
+- **Application virtual machine**: it virtualizes a *runtime environment* rather than a computer.
+- **Bytecode**: a program compiled to **bytecode** runs on any host that has a JVM.
+
+The JVM looks much like a small operating system:
+
+- **Class loader**: brings classes in on demand and links them, as a dynamic loader does for shared libraries (<LessonLink id="linking-loading" />).
+- **Bytecode verifier**: checks type safety before the code runs. This protection is provided by the *language runtime* rather than by hardware, and together with the run-time array bounds check (`ArrayIndexOutOfBoundsException`) it is why Java code cannot overflow a buffer (<LessonLink id="buffer-overflow" />).
+- **Interpreter and JIT** (just-in-time) **compiler**: execute the code, compiling what is hot. **Profiling** finds the hot parts by counting how often each method and loop runs. These are emulation techniques applied to an abstract machine.
+- **Garbage collector**: manages the heap on top of the operating system’s virtual memory.
+
+| JVM component | Job | Operating-system analogue |
+|---|---|---|
+| Class loader | Load and link classes on demand | Dynamic loader |
+| Bytecode verifier | Check type safety before running | Language-level protection (instead of hardware) |
+| Interpreter and JIT compiler | Execute, compile hot code | Emulation techniques |
+| Garbage collector | Manage the heap | Virtual memory (underneath) |
+
+- **Takeaway**: each JVM part does at the language level what an operating system or an emulator does at the machine level.
 
 ## Rules of thumb
 
-- Virtualization needs the *same* instruction set; otherwise it is emulation.
-- Portability through a virtual machine costs start-up time and memory, but gains safety and “write once, run anywhere”.
-- A language-based sandbox is only as strong as its runtime; combine it with OS isolation (<LessonLink id="sandboxing" />) when running untrusted code.
+- **Same instruction set**: virtualization needs the *same* instruction set; otherwise it is emulation.
+- **Portability**: a virtual machine costs start-up time and memory, but gains safety and “write once, run anywhere”.
+- **Language-based sandbox**: only as strong as its runtime; combine it with OS isolation (<LessonLink id="sandboxing" />) when running untrusted code.
 
 <Note kind="tip" title="Try this">
 Open the **Questions** tab: the QEMU question and the JIT question have the same answer in different clothes — translate once and cache. Compare **Dynamic binary translation** with **Interpreter and JIT compiler**.
@@ -33,4 +64,8 @@ Open the **Questions** tab: the QEMU question and the JIT question have the same
 
 ## On real systems
 
-QEMU can emulate dozens of architectures and, on the same architecture, uses KVM instead of translation. Apple’s Rosetta 2 translates x86-64 applications for Apple Silicon; Windows on Arm translates x86 and x64 applications; Android originally used the Dalvik virtual machine and now compiles apps ahead of time and with JIT in the Android Runtime (ART). Beyond Java, WebAssembly is a portable bytecode with a strict verifier, run by browsers and by standalone runtimes.
+- **QEMU**: can emulate dozens of architectures and, on the same architecture, uses KVM instead of translation.
+- **Apple’s Rosetta 2**: translates x86-64 applications for Apple Silicon.
+- **Windows on Arm**: translates x86 and x64 applications.
+- **Android**: originally used the Dalvik virtual machine and now compiles apps ahead of time and with JIT in the Android Runtime (ART).
+- **WebAssembly**: beyond Java, a portable bytecode with a strict verifier, run by browsers and by standalone runtimes.

@@ -1,10 +1,18 @@
 ## The problem
 
-A guest operating system is written to run in kernel mode with full control of the CPU (<LessonLink id="dual-mode" />). The hypervisor cannot let it: the guest could disable interrupts, rewrite page tables or touch devices that belong to other guests. So the hypervisor runs the guest kernel *deprivileged* — in the CPU’s user mode — and keeps a virtual copy of the CPU’s privileged state for it. The question is what happens when the guest kernel tries to do something privileged.
+- **Guest kernel**: a guest operating system is written to run in kernel mode with full control of the CPU (<LessonLink id="dual-mode" />).
+- **Why the hypervisor cannot allow it**: the guest could disable interrupts, rewrite page tables or touch devices that belong to other guests.
+- **Deprivileging**: so the hypervisor runs the guest kernel *deprivileged* — in the CPU’s user mode — and keeps a virtual copy of the CPU’s privileged state for it.
+- **The question**: what happens when the guest kernel tries to do something privileged?
 
 ## Trap and emulate
 
-Open **Trap and emulate**. The guest’s ordinary instructions run directly on the real CPU at full speed. A privileged instruction such as `cli` (clear the interrupt flag, which disables interrupts) is illegal in user mode, so the CPU raises an exception — the **trap** — and enters the hypervisor in kernel mode. The hypervisor **emulates** the instruction on the guest’s *virtual* CPU state, then **resumes** the guest after it. The guest cannot tell the difference. This is how the first hypervisors worked.
+Open **Trap and emulate**.
+
+- **Ordinary instructions**: the guest’s ordinary instructions run directly on the real CPU at full speed.
+- **Trap**: a privileged instruction such as `cli` (clear the interrupt flag, which disables interrupts) is illegal in user mode, so the CPU raises an exception — the **trap** — and enters the hypervisor in kernel mode.
+- **Emulate**: the hypervisor **emulates** the instruction on the guest’s *virtual* CPU state.
+- **Resume**: the hypervisor then **resumes** the guest after the instruction. The guest cannot tell the difference. This is how the first hypervisors worked.
 
 | Stage | Who runs | Real CPU mode |
 |---|---|---|
@@ -13,13 +21,45 @@ Open **Trap and emulate**. The guest’s ordinary instructions run directly on t
 | Emulation | hypervisor | kernel |
 | Resume | guest | user |
 
+- **Takeaway**: the real CPU is in user mode except while the hypervisor emulates; the guest never runs in kernel mode.
+
 ## When it breaks
 
-Popek and Goldberg proved that this works if every **sensitive** instruction — one whose behavior depends on or changes privileged state — is also **privileged**, so that it traps. Open **Sensitive, not privileged: it breaks**. On x86 some sensitive instructions (`pushf`/`popf`, `smsw`, and others) are not privileged: in user mode they run without a trap. `pushf`/`popf` still are not; `smsw` faults outside ring 0 only once the OS enables UMIP (User-Mode Instruction Prevention) on newer CPUs. `pushf` *reads* the real flags, so it returns real state; `popf` *writes* them but silently ignores a change to IF (the interrupt flag) instead of trapping. In the demo the guest’s `cli` traps and the hypervisor records IF = 0 only in the virtual CPU, so the following `pushf` reads the real IF = 1 right after the guest disabled interrupts. The hypervisor never even sees it.
+### The condition
+
+- **Popek and Goldberg**: they proved that trap and emulate works if every **sensitive** instruction — one whose behavior depends on or changes privileged state — is also **privileged**, so that it traps.
+
+### The x86 gap
+
+Open **Sensitive, not privileged: it breaks**. On x86 some sensitive instructions (`pushf`/`popf`, `smsw`, and others) are not privileged: in user mode they run without a trap.
+
+| Instruction | In user mode | Why it matters |
+|---|---|---|
+| `cli` | Traps | The hypervisor records IF = 0 only in the virtual CPU |
+| `pushf` | No trap | *Reads* the real flags, so it returns real state |
+| `popf` | No trap | *Writes* the flags but silently ignores a change to IF (the interrupt flag) instead of trapping |
+| `smsw` | No trap, unless the OS enables a newer-CPU protection | Faults outside ring 0 only once that protection is on (see the next bullet) |
+
+- **Still true today**: `pushf`/`popf` still are not; `smsw` faults outside ring 0 only once the OS enables UMIP (User-Mode Instruction Prevention) on newer CPUs.
+- **In the demo**: the guest’s `cli` traps and the hypervisor records IF = 0 only in the virtual CPU, so the following `pushf` reads the real IF = 1 right after the guest disabled interrupts.
+- **Result**: the hypervisor never even sees it.
 
 ## Binary translation
 
-Open **Binary translation**. Instead of waiting for traps, the hypervisor *rewrites* the guest kernel’s code before it runs. It scans each basic block, replaces every sensitive instruction with ordinary code that works on the virtual CPU state, and stores the result in a **translation cache**. Translated code runs directly; no trap is needed even for `cli`. Guest *user* programs do not need it and run unchanged. VMware used this approach starting in 1999.
+Open **Binary translation**.
+
+- **Rewrite ahead of time**: instead of waiting for traps, the hypervisor *rewrites* the guest kernel’s code before it runs.
+- **Method**: it scans each basic block, replaces every sensitive instruction with ordinary code that works on the virtual CPU state, and stores the result in a **translation cache**.
+- **No trap needed**: translated code runs directly, even for `cli`.
+- **Guest user programs**: they do not need it and run unchanged.
+- **History**: VMware used this approach starting in 1999.
+
+| Approach | When the hypervisor acts | Sensitive but unprivileged instruction |
+|---|---|---|
+| Trap and emulate | On a trap, at run time | Never seen: it breaks |
+| Binary translation | Before the code runs, once per block | Already replaced: handled |
+
+- **Takeaway**: binary translation fixes the x86 gap by removing the need for a trap, at the cost of translating code first.
 
 <Note kind="tip" title="Try this">
 Run all three scenarios and compare the “Real CPU” panel: in the first two the hypervisor takes over through a trap; in the third it appears only once, as the translator, and not at all while the translated code runs. The middle scenario ends in red — that is the problem the third solves.
@@ -27,4 +67,10 @@ Run all three scenarios and compare the “Real CPU” panel: in the first two t
 
 ## On real systems
 
-Early IBM mainframes were designed for trap-and-emulate (VM/370). After 2005, Intel VT-x and AMD-V (<LessonLink id="hardware-virtualization" />) made x86 classically virtualizable in hardware, and binary translation fell out of use for most workloads. The same idea lives on elsewhere: emulators and dynamic binary translators such as QEMU’s TCG (Tiny Code Generator) and Apple’s Rosetta 2 (<LessonLink id="emulation-jvm" />) translate code of one instruction set to another and cache it.
+| System | Approach |
+|---|---|
+| Early IBM mainframes (VM/370) | Designed for trap-and-emulate |
+| Intel VT-x and AMD-V, after 2005 (<LessonLink id="hardware-virtualization" />) | Made x86 classically virtualizable in hardware; binary translation fell out of use for most workloads |
+| QEMU’s TCG (Tiny Code Generator) and Apple’s Rosetta 2 (<LessonLink id="emulation-jvm" />) | Emulators and dynamic binary translators that translate code of one instruction set to another and cache it |
+
+- **Takeaway**: the same idea is still used outside x86 hypervisors.

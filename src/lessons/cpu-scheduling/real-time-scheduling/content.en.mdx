@@ -1,21 +1,38 @@
 ## Soft vs. hard real time and event latency
 
-Real-time systems care about **meeting deadlines**, not maximizing average throughput:
+Real-time systems care about **meeting deadlines**, not maximizing average throughput.
 
-- **Soft real-time** (e.g., audio playback, video conferencing): missing an occasional deadline degrades quality but is tolerated; the system still gives critical tasks priority over background work.
-- **Hard real-time** (e.g., airbag controllers, avionics): missing a single deadline is a system failure; every task must be guaranteed to finish on time.
+| Type | Examples | Missing a deadline | What the system promises |
+| --- | --- | --- | --- |
+| Soft real-time | Audio playback, video conferencing | Degrades quality but is tolerated occasionally | Critical tasks get priority over background work |
+| Hard real-time | Airbag controllers, avionics | A single miss is a system failure | Every task is guaranteed to finish on time |
 
-When an external event triggers a real-time handler, total **event latency** equals **interrupt latency** (time from interrupt arrival to entering the <Term id="isr" />) plus **dispatch latency** (time for the scheduler and dispatcher to stop the running task and start the real-time thread, <LessonLink id="interrupts">interrupts & exceptions</LessonLink>). Minimizing both requires a preemptible kernel and bounded lock-hold times.
+- **Takeaway**: the difference is what a miss costs, not how fast the system is.
+
+### Event latency
+
+- **Event latency**: when an external event triggers a real-time handler, the total delay equals interrupt latency plus dispatch latency.
+- **Interrupt latency**: time from interrupt arrival to entering the <Term id="isr" />.
+- **Dispatch latency**: time for the scheduler and dispatcher to stop the running task and start the real-time thread (<LessonLink id="interrupts">interrupts & exceptions</LessonLink>).
+- **Minimizing both**: requires a preemptible kernel and bounded lock-hold times.
 
 ## Rate-monotonic (RM) scheduling
 
-<Term id="rate-monotonic" cap /> (RM) assigns **static** priorities to periodic tasks based purely on period `pᵢ` (rate `1 / pᵢ`): **shorter period = higher priority**. Whenever a higher-rate task becomes ready, it immediately preempts any lower-rate task.
+<Term id="rate-monotonic" cap /> (RM) assigns **static** priorities to periodic tasks.
+
+- **Priority rule**: based purely on period `pᵢ` (rate `1 / pᵢ`); **shorter period = higher priority**.
+- **Preemption**: whenever a higher-rate task becomes ready, it immediately preempts any lower-rate task.
 
 ## Earliest-deadline-first (EDF) scheduling
 
-<Term id="edf" cap /> (EDF) assigns **dynamic** priorities according to each job’s **current absolute deadline** `dᵢ`: whichever ready job has the earliest deadline runs first. Notice how priorities can swap at runtime as periodic instances release and deadlines advance.
+<Term id="edf" cap /> (EDF) assigns **dynamic** priorities.
+
+- **Priority rule**: each job’s **current absolute deadline** `dᵢ`; whichever ready job has the earliest deadline runs first.
+- **Runtime swaps**: notice how priorities can swap as periodic instances release and deadlines advance.
 
 ## Schedulability tests
+
+### Utilization bounds
 
 For `n` independent periodic tasks with execution time `cᵢ` and period `pᵢ`, total CPU utilization is `U = Σ (cᵢ / pᵢ)`:
 
@@ -25,17 +42,33 @@ For `n` independent periodic tasks with execution time `cᵢ` and period `pᵢ`,
 | RM (Liu–Layland sufficient bound) | `U ≤ n(2^(1/n) − 1)` | Guaranteed schedulable (`0.828` for `n=2`, `0.780` for `n=3`, `→ ln 2 ≈ 0.693`) |
 | EDF (necessary & sufficient, 1 CPU) | `U ≤ 1` | Schedulable if and only if `U ≤ 1` (assuming `deadline = period`, zero overhead) |
 
-Crucially, the RM Liu–Layland bound is **sufficient, not necessary**: task sets with `n(2^(1/n) − 1) < U ≤ 1` lie in a gray zone where RM *might* still succeed — simulating over the hyperperiod settles the question.
+- **Takeaway**: the RM Liu–Layland bound is **sufficient, not necessary**.
+- **Gray zone**: task sets with `n(2^(1/n) − 1) < U ≤ 1` may still succeed under RM; simulating over the hyperperiod settles the question.
 
-When `U > 1`, some deadlines must miss, and the two algorithms fail differently. RM keeps its fixed priorities, so the short-period tasks still meet their deadlines and the misses fall on the lowest-priority tasks — predictable, as long as the important tasks have the short periods. Under EDF a late job has the earliest deadline, so it keeps running and pushes later jobs past their deadlines as well; misses can cascade through every task (the *domino effect*). In the *Overloaded* preset only `T2` misses under RM, while under EDF both tasks do. (This simulator drops a job at its deadline, so a late job never keeps running here; the misses still reach both tasks because EDF keeps serving the nearest deadline: `T1` misses at 16 and `T2` at 20.)
+### Overload (`U > 1`)
+
+Some deadlines must miss, and the two algorithms fail differently.
+
+| Algorithm | Why | Who misses |
+| --- | --- | --- |
+| RM | Keeps its fixed priorities, so short-period tasks still meet their deadlines | The lowest-priority tasks; predictable, as long as the important tasks have the short periods |
+| EDF | A late job has the earliest deadline, so it keeps running and pushes later jobs past their deadlines as well | Misses can cascade through every task (the *domino effect*) |
+
+- **Overloaded preset**: In the *Overloaded* preset only `T2` misses under RM, while under EDF both tasks do.
+- **Simulator note**: (This simulator drops a job at its deadline, so a late job never keeps running here; the misses still reach both tasks because EDF keeps serving the nearest deadline: `T1` misses at 16 and `T2` at 20.)
 
 ## POSIX real-time classes (`SCHED_FIFO`, `SCHED_RR`)
 
-POSIX defines fixed-priority real-time policies alongside standard time-sharing:
-- **`SCHED_FIFO`**: first-in, first-out within each priority level; a thread runs until it blocks, yields, exits, or is preempted by a strictly higher-priority thread.
-- **`SCHED_RR`**: identical to `SCHED_FIFO`, except threads at the **same** priority share the CPU in round-robin time slices.
+POSIX defines fixed-priority real-time policies alongside standard time-sharing.
 
-Linux also offers **`SCHED_DEADLINE`** (since kernel 3.14), implementing EDF combined with Constant Bandwidth Server (CBS) reservation. It guards against overload: it admits a task only if the total reserved bandwidth fits, and throttles a task that overruns its reserved runtime, so one misbehaving task cannot start a domino effect.
+| Policy | Scheduling rule | Notes |
+| --- | --- | --- |
+| `SCHED_FIFO` | First-in, first-out within each priority level | A thread runs until it blocks, yields, exits, or is preempted by a strictly higher-priority thread |
+| `SCHED_RR` | Identical to `SCHED_FIFO`, except threads at the **same** priority share the CPU in round-robin time slices | Only the same-priority case differs |
+| `SCHED_DEADLINE` (Linux only, since kernel 3.14) | EDF combined with Constant Bandwidth Server (CBS) reservation | Admits a task only if the total reserved bandwidth fits |
+
+- **Takeaway**: `SCHED_FIFO` and `SCHED_RR` are fixed-priority, like RM; `SCHED_DEADLINE` is deadline-based, like EDF.
+- **Overload protection**: `SCHED_DEADLINE` throttles a task that overruns its reserved runtime, so one misbehaving task cannot start a domino effect.
 
 <Note kind="tip" title="Try this">
 Start with **RM succeeds despite U ≈ 0.92 > 0.780 bound** to verify that `T1=(3,1), T2=(4,1), T3=(12,4)` completes its 12-tick hyperperiod with zero misses. Then compare **RM misses deadline: (10, 5) + (16, 7)** against **EDF rescues (10, 5) + (16, 7)** to watch RM fail at `t = 16` while EDF runs `T2` first at `t = 10` (its deadline, 16, is earlier than the new `T1`’s, 20) and finishes it at `t = 12`.

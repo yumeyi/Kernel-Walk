@@ -1,10 +1,19 @@
 ## Errors are normal
 
-Bits flip. Magnetic and flash cells wear, cosmic rays hit memory, cables pick up noise. Storage and networks therefore add **redundancy** to every block: extra check bits computed from the data. When the data is read or received, the check is recomputed. A mismatch means an error. Choose a code at the top of the diagram, click bits of the codeword to flip them in transit, and step through what happens. (This is the same ECC (error-correcting code) mentioned for sectors in <LessonLink id="storage-management">storage device management</LessonLink>.)
+- **Why bits flip**: magnetic and flash cells wear, cosmic rays hit memory, cables pick up noise.
+- **Redundancy**: storage and networks add **redundancy** to every block, meaning extra check bits computed from the data.
+- **Detection**: when the data is read or received, the check is recomputed. A mismatch means an error.
+- **In the simulator**: choose a code at the top of the diagram, click bits of the codeword to flip them in transit, and step through what happens.
+- **Link to storage**: this is the same ECC (error-correcting code) mentioned for sectors in <LessonLink id="storage-management">storage device management</LessonLink>.
 
 ## Parity: detect one
 
-Add one **parity bit** so that the number of 1s in the word is even (*even parity*). The receiver counts the 1s: an odd count means an error. This detects every **odd** number of flipped bits (including one) and misses every **even** number: two flips cancel each other. Parity cannot say *which* bit is wrong. It is cheap, so it is used where errors are rare and a retry is possible, such as simple memory or buses.
+- **Parity bit**: add one **parity bit** so that the number of 1s in the word is even (*even parity*).
+- **Check**: the receiver counts the 1s. An odd count means an error.
+- **What it catches**: every **odd** number of flipped bits (including one).
+- **What it misses**: every **even** number, because two flips cancel each other.
+- **Limit**: parity cannot say *which* bit is wrong.
+- **Where it is used**: it is cheap, so it fits where errors are rare and a retry is possible, such as simple memory or buses.
 
 <Note kind="tip" title="Try this">
 Run “Parity: one flipped bit is detected”, then “two flipped bits slip through”. Click different bits: which pairs go unnoticed?
@@ -12,16 +21,73 @@ Run “Parity: one flipped bit is detected”, then “two flipped bits slip thr
 
 ## CRC: detect bursts
 
-A **cyclic redundancy check** treats the data as a polynomial over bits, with arithmetic modulo 2 in which addition is XOR (exclusive or), and appends the **remainder** of dividing it, followed by zeros, by a fixed **generator polynomial**. The receiver divides the whole word: a remainder of zero means no error detected. The division is a shift register that XORs in the generator whenever a 1 falls out (watch the register in the simulator).
+### How it works
 
-A CRC (cyclic redundancy check) with *r* check bits detects every single-bit error, every **burst** of up to *r* consecutive bad bits, and all but a fraction of 2⁻ʳ of other random errors. It cannot detect an error pattern that is itself a multiple of the generator: the “CRC: an error pattern equal to the generator slips through” example. The simulator uses 3- and 4-bit CRCs; real ones use 16 to 64 bits. Ethernet and many file formats use CRC-32 (a 32-bit cyclic redundancy check); iSCSI, NVMe (Non-Volatile Memory Express) over TCP, and file-system metadata such as ext4 and Btrfs use CRC-32C (CRC-32 with the Castagnoli polynomial). A CRC protects against accidents, not against an attacker: it is not a cryptographic hash.
+- **Idea**: a **cyclic redundancy check** treats the data as a polynomial over bits, with arithmetic modulo 2 in which addition is XOR (exclusive or).
+- **Sender**: appends the **remainder** of dividing the data, followed by zeros, by a fixed **generator polynomial**.
+- **Receiver**: divides the whole word. A remainder of zero means no error detected.
+- **Hardware view**: the division is a shift register that XORs in the generator whenever a 1 falls out (watch the register in the simulator).
+
+### What it guarantees
+
+- **Strength**: a CRC (cyclic redundancy check) with *r* check bits detects every single-bit error, every **burst** of up to *r* consecutive bad bits, and all but a fraction of 2⁻ʳ of other random errors.
+- **Blind spot**: it cannot detect an error pattern that is itself a multiple of the generator: the “CRC: an error pattern equal to the generator slips through” example.
+- **Sizes**: the simulator uses 3- and 4-bit CRCs; real ones use 16 to 64 bits.
+- **Not security**: a CRC protects against accidents, not against an attacker. It is not a cryptographic hash.
+
+### Where CRCs are used
+
+| Variant | Used by |
+| --- | --- |
+| CRC-32 (a 32-bit cyclic redundancy check) | Ethernet and many file formats |
+| CRC-32C (CRC-32 with the Castagnoli polynomial) | iSCSI, NVMe (Non-Volatile Memory Express) over TCP, and file-system metadata such as ext4 and Btrfs |
+
+- **Takeaway**: the same check is reused wherever a cheap burst detector is needed, from network frames to file-system metadata.
 
 ## Hamming code: correct one
 
-To **correct** an error the code must say *where* it is. **Hamming(7,4)** puts three parity bits at positions 1, 2 and 4 of a 7-bit word; the data sit at 3, 5, 6 and 7. Parity bit *p*₁ covers positions whose binary number has bit 0 set (1, 3, 5, 7), *p*₂ those with bit 1 set (2, 3, 6, 7), *p*₄ those with bit 2 set (4, 5, 6, 7). The receiver recomputes the three checks; adding the positions of the failed checks’ parity bits (1, 2, 4) gives the **<Term id="syndrome" />**, and for a single flipped bit the syndrome is **exactly the position** of that bit, so it is simply flipped back.
+### Single-error correction
 
-One extra overall parity bit gives **SEC-DED** (single-error correction, double-error detection, Hamming(8,4)): if the syndrome is not zero but the overall parity is fine, an even number of bits (two, or four) flipped, which the code can detect but not repair. Without it, a double error looks like a single error at the wrong position and is “corrected” wrongly: the data is silently corrupted (try “two errors are corrected wrongly”, then the SEC-DED example). Three flips look like one and are miscorrected, and four flips can also go unnoticed: SEC-DED guarantees only up to two errors. Classic ECC memory modules use SEC-DED over 64 data and 8 check bits; many servers now use stronger symbol-based codes (Chipkill). Reed–Solomon codes correct bursts in CDs and QR codes, and flash controllers use BCH (Bose–Chaudhuri–Hocquenghem) or LDPC (low-density parity-check) codes.
+- **Goal**: to **correct** an error the code must say *where* it is.
+- **Layout**: **Hamming(7,4)** puts three parity bits at positions 1, 2 and 4 of a 7-bit word; the data sit at 3, 5, 6 and 7.
+- **Coverage**: parity bit *p*₁ covers positions whose binary number has bit 0 set (1, 3, 5, 7), *p*₂ those with bit 1 set (2, 3, 6, 7), *p*₄ those with bit 2 set (4, 5, 6, 7).
+- **Syndrome**: the receiver recomputes the three checks; adding the positions of the failed checks’ parity bits (1, 2, 4) gives the **<Term id="syndrome" />**.
+- **Repair**: for a single flipped bit the syndrome is **exactly the position** of that bit, so it is simply flipped back.
+
+### SEC-DED
+
+- **Extra bit**: one extra overall parity bit gives **SEC-DED** (single-error correction, double-error detection, Hamming(8,4)).
+- **Even number of flips**: if the syndrome is not zero but the overall parity is fine, an even number of bits (two, or four) flipped, which the code can detect but not repair.
+- **Without it**: a double error looks like a single error at the wrong position and is “corrected” wrongly, so the data is silently corrupted (try “two errors are corrected wrongly”, then the SEC-DED example).
+- **Three and four flips**: three flips look like one and are miscorrected, and four flips can also go unnoticed: SEC-DED guarantees only up to two errors.
+
+### Stronger codes in practice
+
+- **ECC memory**: classic modules use SEC-DED over 64 data and 8 check bits.
+- **Servers**: many now use stronger symbol-based codes (Chipkill).
+- **Optical discs and QR codes**: Reed–Solomon codes correct bursts.
+- **Flash**: controllers use BCH (Bose–Chaudhuri–Hocquenghem) or LDPC (low-density parity-check) codes.
+
+### Comparison
+
+| Code | Detects | Corrects | Cost |
+| --- | --- | --- | --- |
+| Parity | Any odd number of flips | Nothing | 1 check bit |
+| CRC | Single-bit errors and bursts up to *r* bits | Nothing | *r* check bits |
+| Hamming(7,4) | Single errors | One flipped bit | 3 check bits per 4 data bits |
+| SEC-DED (Hamming(8,4)) | Up to two errors | One flipped bit | One more overall parity bit |
+
+- **How to read it**: moving down the table buys more power (locating, then repairing the error) for more check bits.
+- **The progression**: parity says that something is wrong, CRC finds bursts, Hamming says where, and SEC-DED also refuses to guess on double errors.
 
 ## What systems do
 
-Disks and flash add strong ECC to every sector or page, and the controller corrects what it can (see <LessonLink id="hdd">hard disks</LessonLink> and <LessonLink id="nvm-ssd">SSDs</LessonLink>). Networks use CRCs on frames and <Term id="checksum" />s in higher layers. When a block cannot be repaired, the system needs another copy: a mirror or parity in <LessonLink id="raid">RAID</LessonLink> (redundant array of independent disks), or retransmission. Some file systems keep checksums of their own data and metadata, so that corruption that the drive does not report (silent corruption) can still be found.
+| Layer | Mechanism |
+| --- | --- |
+| Disks and flash | Strong ECC on every sector or page; the controller corrects what it can (see <LessonLink id="hdd">hard disks</LessonLink> and <LessonLink id="nvm-ssd">SSDs</LessonLink>) |
+| Networks | CRCs on frames and <Term id="checksum" />s in higher layers |
+| Unrepairable block | Another copy: a mirror or parity in <LessonLink id="raid">RAID</LessonLink> (redundant array of independent disks), or retransmission |
+| File systems | Some keep checksums of their own data and metadata |
+
+- **Silent corruption**: file-system checksums let corruption that the drive does not report still be found.
+- **Takeaway**: each layer detects or corrects what it can, and falls back on a redundant copy when it cannot.

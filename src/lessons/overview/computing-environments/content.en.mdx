@@ -1,21 +1,67 @@
 ## One OS idea, many settings
 
-The same ideas — processes, memory, files, protection — are applied in very different machines. What changes is what the OS optimizes for. This lesson looks at systems from three viewpoints; use the tabs in the explorer.
+- **Core idea**: the same ideas — processes, memory, files, protection — are applied in very different machines. What changes is what the OS optimizes for.
+- **Three viewpoints**: this lesson looks at systems by hardware organization, timing needs and deployment; use the tabs in the explorer.
 
 ## Hardware organization
 
-- A **single-processor** system time-shares one CPU core (<LessonLink id="system-evolution">From Batch to Time-Sharing</LessonLink>).
-- **Multiprocessor / multicore** systems put several cores around one memory. In **symmetric multiprocessing (SMP)** every core runs both user and kernel code; the OS then needs locks and per-core scheduling (<LessonLink id="multiprocessor-architecture">Multiprocessor Architecture</LessonLink>).
-- A **cluster** joins whole computers by a fast network, either for **high availability** (another node takes over) or for **parallel computation** across nodes.
-- **Distributed systems** are loosely coupled computers cooperating over a network; each can fail independently and has its own clock, and the hard part is consistency (<LessonLink id="distributed-architectures">Distributed Architectures</LessonLink>).
+### Four organizations
+
+- **Single-processor**: a system that time-shares one CPU core (<LessonLink id="system-evolution">From Batch to Time-Sharing</LessonLink>).
+- **Multiprocessor / multicore**: several cores around one memory. In **symmetric multiprocessing (SMP)** every core runs both user and kernel code; the OS then needs locks and per-core scheduling (<LessonLink id="multiprocessor-architecture">Multiprocessor Architecture</LessonLink>).
+- **Cluster**: whole computers joined by a fast network, either for **high availability** (another node takes over) or for **parallel computation** across nodes.
+- **Distributed system**: loosely coupled computers cooperating over a network; each can fail independently and has its own clock, and the hard part is consistency (<LessonLink id="distributed-architectures">Distributed Architectures</LessonLink>).
+
+### Comparison
+
+| Organization | What is shared | Purpose | Main OS concern |
+| --- | --- | --- | --- |
+| Single-processor | One core, one memory | Time-sharing | Context switching |
+| Multiprocessor / multicore (SMP) | One memory, several cores | Run more work at once | Locks, per-core scheduling |
+| Cluster | Nothing but a fast network | High availability or parallel computation | Node takeover, work split across nodes |
+| Distributed system | Nothing but a network | Cooperation of loosely coupled computers | Independent failure, own clocks, consistency |
+
+- **How to read it**: moving down the table, less is shared, so the OS problem shifts from locking shared memory to keeping separate machines consistent.
 
 ## Timing needs
 
-A **general-purpose** OS optimizes average throughput and responsiveness. **Real-time** systems care about meeting deadlines. In a **soft** real-time system a miss degrades quality (a dropped video frame). In a **hard** real-time system a miss is a failure (an airbag firing late), so worst-case behavior is analyzed and the OS avoids unbounded delays (<LessonLink id="real-time-scheduling">Real-Time Scheduling</LessonLink>). “Real-time” means *predictable*, not *fast*.
+### Three kinds of systems
+
+- **General-purpose**: the OS optimizes average throughput and responsiveness.
+- **Soft real-time**: a missed deadline degrades quality (a dropped video frame).
+- **Hard real-time**: a missed deadline is a failure (an airbag firing late), so worst-case behavior is analyzed and the OS avoids unbounded delays (<LessonLink id="real-time-scheduling">Real-Time Scheduling</LessonLink>).
+
+### Comparison
+
+| Kind | Cares about | Effect of a missed deadline | Example |
+| --- | --- | --- | --- |
+| General-purpose | Average throughput and responsiveness | Not applicable | Desktop OS |
+| Soft real-time | Meeting deadlines | Quality degrades | A dropped video frame |
+| Hard real-time | Meeting every deadline | Failure | An airbag firing late |
+
+- **Takeaway**: “real-time” means *predictable*, not *fast*.
 
 ## Deployment
 
-**Embedded** systems are computers inside devices, with tight resources. **Mobile** systems add touch, sensors, radios and a battery. **Client–server** systems centralize services; **peer-to-peer** systems make every node both client and server. **Cloud computing** rents virtualized resources on demand (<LessonLink id="vm-concepts">Virtual Machines</LessonLink>, <LessonLink id="containers">Containers</LessonLink>).
+### Five deployment styles
+
+- **Embedded**: computers inside devices, with tight resources.
+- **Mobile**: adds touch, sensors, radios and a battery.
+- **Client–server**: services are centralized.
+- **Peer-to-peer**: every node is both client and server.
+- **Cloud computing**: rents virtualized resources on demand (<LessonLink id="vm-concepts">Virtual Machines</LessonLink>, <LessonLink id="containers">Containers</LessonLink>).
+
+### Comparison
+
+| Style | Defining trait | Where services live |
+| --- | --- | --- |
+| Embedded | Tight resources | Inside the device |
+| Mobile | Touch, sensors, radios, battery | On the device |
+| Client–server | Centralized services | On the server |
+| Peer-to-peer | Every node is client and server | On every node |
+| Cloud computing | Virtualized resources rented on demand | In rented virtual resources |
+
+- **How to read it**: each style is defined by one constraint or arrangement; ask which one decides a given scenario.
 
 <Note kind="tip" title="Try this">
 Open the **Pick a system** tab and read each scenario before looking at the answer: which property (deadline, scale, resources, elasticity) decides the choice?
@@ -23,4 +69,6 @@ Open the **Pick a system** tab and read each scenario before looking at the answ
 
 ## On real systems
 
-The categories overlap. A phone is a multicore, mobile, client of cloud services. A cloud data center is a huge cluster of SMP machines running virtual machines. Linux alone runs on supercomputers, phones (Android) and microcontroller-class boards, which is why it is configurable in so many directions. Real-time variants exist too: Linux with the `PREEMPT_RT` patches (merged into mainline in 6.12), and dedicated real-time operating systems (RTOSes) such as FreeRTOS and VxWorks.
+- **Categories overlap**: a phone is a multicore, mobile, client of cloud services. A cloud data center is a huge cluster of SMP machines running virtual machines.
+- **Linux covers many settings**: it runs on supercomputers, phones (Android) and microcontroller-class boards, which is why it is configurable in so many directions.
+- **Real-time variants**: Linux with the `PREEMPT_RT` patches (merged into mainline in 6.12), and dedicated real-time operating systems (RTOSes) such as FreeRTOS and VxWorks.

@@ -1,16 +1,30 @@
 ## One interface, many file systems
 
-A modern computer mounts several file systems at once: ext4 on the system disk, FAT (File Allocation Table) on a USB stick, NFS from a server, `/proc` with no disk at all (see <LessonLink id="mounting">Mounting</LessonLink>). Programs should not care. The **virtual file system (VFS)** layer provides one generic interface — `open`, `read`, `write`, `stat` — and forwards each call to the file system that owns the file.
+A modern computer mounts several file systems at once: ext4 on the system disk, FAT (File Allocation Table) on a USB stick, NFS from a server, `/proc` with no disk at all (see <LessonLink id="mounting">Mounting</LessonLink>). Programs should not care.
+
+- **Virtual file system (VFS)**: a layer that provides one generic interface — `open`, `read`, `write`, `stat`.
+- **Forwarding**: it passes each call to the file system that owns the file.
 
 ## Dispatch through function pointers
 
-The VFS defines, for each kind of object, a table of **operations** that every file-system type must fill in. The `file` object holds a pointer `f_op` to the table for its file system, chosen when the file was opened. `vfs_read()` therefore does not test the type; it just calls `f->f_op->read(...)`. This is object-oriented programming in C: the table is a vtable and the call is a virtual method.
+### The operations table
 
-Below the dispatch, the implementations differ completely:
+- **Operations table**: for each kind of object the VFS defines a table of **operations** that every file-system type must fill in.
+- **`f_op`**: the `file` object holds this pointer to the table for its file system, chosen when the file was opened.
+- **No type test**: `vfs_read()` does not test the type; it just calls `f->f_op->read(...)`.
+- **Object-oriented C**: the table is a vtable and the call is a virtual method.
 
-- **ext4** maps the offset through an extent tree to a disk block and uses the page cache.
-- **FAT** follows the cluster chain in the FAT table (see <LessonLink id="allocation-methods">Allocation Methods</LessonLink>) and has to invent permissions and inode numbers.
-- **NFS** sends a network request to a server.
+### Below the dispatch
+
+The implementations differ completely:
+
+| File system | What `read` does | Note |
+|---|---|---|
+| **ext4** | maps the offset through an extent tree to a disk block | uses the page cache |
+| **FAT** | follows the cluster chain in the FAT table (see <LessonLink id="allocation-methods">Allocation Methods</LessonLink>) | has to invent permissions and inode numbers |
+| **NFS** | sends a network request to a server | no local disk blocks involved |
+
+- **How to read it**: the caller sees the same `read`; only the column "What `read` does" changes with the file system.
 
 ## The four objects
 
@@ -21,7 +35,7 @@ Below the dispatch, the implementations differ completely:
 | **<Term id="dentry" />** | a name tied to an inode (path component) | cached for lookups |
 | **file** | an open file: position, mode, `f_op` | one per `open()` |
 
-Each has its own operations table (`super_operations`, `inode_operations` — create, lookup, link, unlink — `dentry_operations`, `file_operations`).
+- **Takeaway**: each object has its own operations table (`super_operations`, `inode_operations` — create, lookup, link, unlink — `dentry_operations`, `file_operations`).
 
 <Note kind="tip" title="Try this">
 Switch between ext4, FAT and NFS and compare the steps: the opening steps and the final return are identical; only the two file-system-specific steps in the middle change. (Modern Linux enters through `read_iter`; this lesson calls it `read`.)
@@ -29,4 +43,7 @@ Switch between ext4, FAT and NFS and compare the steps: the opening steps and th
 
 ## On real systems
 
-Linux, the BSDs and Solaris all use this design (the idea came from Sun’s vnode interface). It is how a new file system is added without touching the rest of the kernel, and how FUSE lets a user-space program implement the operations. The price is the least-common-denominator problem: features like FAT’s lack of permissions must be mapped onto the generic model. Distributed variants are discussed in <LessonLink id="distributed-file-systems">Distributed File Systems</LessonLink>.
+- **Who uses it**: Linux, the BSDs and Solaris all use this design (the idea came from Sun’s vnode interface).
+- **Benefit**: a new file system is added without touching the rest of the kernel, and FUSE lets a user-space program implement the operations.
+- **Price**: the least-common-denominator problem — features like FAT’s lack of permissions must be mapped onto the generic model.
+- **Distributed variants**: discussed in <LessonLink id="distributed-file-systems">Distributed File Systems</LessonLink>.

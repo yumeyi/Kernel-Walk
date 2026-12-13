@@ -1,27 +1,64 @@
 ## Why hardware help is needed
 
-Software algorithms such as Peterson’s (<LessonLink id="software-mutual-exclusion">Software Solutions</LessonLink>) work with ordinary loads and stores, but they are slow, limited to a known number of threads, and need memory barriers on modern CPUs. The simpler fix is an instruction that does a read and a write to the same memory location **as one indivisible step**. No other CPU can sneak in between. Every mainstream architecture provides one.
-
-The failed attempt that motivates them is `while (lock) ; lock = 1;`. The test and the set are two steps. Try the **Test, then set** preset: both threads read `lock == 0` before either writes, and both enter. The banner shows the violation, and the **Verifier** finds the same schedule automatically.
+- **Software algorithms**: Peterson’s (<LessonLink id="software-mutual-exclusion">Software Solutions</LessonLink>) works with ordinary loads and stores, but it is slow, limited to a known number of threads, and needs memory barriers on modern CPUs.
+- **Hardware fix**: an instruction that does a read and a write to the same memory location **as one indivisible step**. No other CPU can sneak in between. Every mainstream architecture provides one.
+- **The failed attempt**: `while (lock) ; lock = 1;` makes the test and the set two steps.
+- **See it**: try the **Test, then set** preset. Both threads read `lock == 0` before either writes, and both enter. The banner shows the violation, and the **Verifier** finds the same schedule automatically.
 
 ## The instructions
 
+### The basic instructions
+
 - **<Term id="test-and-set" />**: atomically read the old value of a flag and set it to 1, returning the old value. If it returns 0 you have the lock; if it returns 1 somebody else has it. The lock is released by writing 0.
 - **swap** (exchange): atomically swap a register with a memory word. Put 1 in the register and swap: you got the lock if you receive a 0 (x86 `xchg`).
-- **<Term id="compare-and-swap" /> (CAS)**: atomically compare a memory word with an expected value and, only if they are equal, replace it with a new one. It returns the old value (or whether it succeeded). `compare_and_swap(&lock, 0, 1)` acquires the lock. CAS is more general than test-and-set: it is the building block of lock-free structures (see <LessonLink id="lock-free">Lock-Free Programming</LessonLink>). Some architectures (ARM before v8.1, POWER, and RISC-V without the Zacas extension, ratified 2023) offer **load-linked / store-conditional** instead, from which CAS can be built.
+- **<Term id="compare-and-swap" /> (CAS)**: atomically compare a memory word with an expected value and, only if they are equal, replace it with a new one. It returns the old value (or whether it succeeded). `compare_and_swap(&lock, 0, 1)` acquires the lock.
+  - **More general**: CAS is more general than test-and-set; it is the building block of lock-free structures (see <LessonLink id="lock-free">Lock-Free Programming</LessonLink>).
+  - **Alternative on some architectures**: some architectures (ARM before v8.1, POWER, and RISC-V without the Zacas extension, ratified 2023) offer **load-linked / store-conditional** instead, from which CAS can be built.
 - **fetch-and-add**: atomically add to a word and return the old value. It also lets threads take distinct numbers.
+
+### Language-level atomics
+
 - **Atomic variables**: when only a single counter, flag, or reference count needs protection, standard types such as C11 `<stdatomic.h>` (`atomic_int`, `atomic_bool`) and C++11 `std::atomic<T>` wrap hardware atomic operations directly, giving race-free updates on one variable without acquiring a mutex.
 
-All of these must also act as memory barriers, or at least be used with the right ordering, so that the critical section’s accesses cannot move out of the lock (<LessonLink id="memory-barriers">Memory Models and Barriers</LessonLink>).
+### Comparison
+
+| Instruction | What it does atomically | Lock acquired when | Typical use |
+| --- | --- | --- | --- |
+| test-and-set | Read old flag, set it to 1 | Returns 0 | Simple spin lock |
+| swap | Exchange a register with a memory word | Receives 0 | Simple spin lock (x86 `xchg`) |
+| CAS | Compare with expected value, replace only if equal | Old value was 0 (`compare_and_swap(&lock, 0, 1)`) | Locks and lock-free structures |
+| fetch-and-add | Add to a word, return the old value | Not a lock by itself | Taking distinct numbers (ticket lock) |
+| Atomic variables | Wrap the hardware operations above | Not needed | One counter, flag or reference count without a mutex |
+
+- **How to read it**: the first three read-and-write a lock word; fetch-and-add hands out numbers; atomic variables are the language-level wrapper.
+- **Memory ordering**: all of these must also act as memory barriers, or at least be used with the right ordering, so that the critical section’s accesses cannot move out of the lock (<LessonLink id="memory-barriers">Memory Models and Barriers</LessonLink>).
 
 ## From spin locks to fair locks
 
-A **spin lock** built on test-and-set, swap or CAS guarantees mutual exclusion and progress, but not **bounded waiting**: when the lock is released, whichever thread executes its instruction first wins, so a thread can be passed over indefinitely. The simulator counts how often other threads enter while T1 spins; the Verifier shows the worst case.
+### The fairness gap
 
-Two textbook designs restore **bounded waiting**:
+- **Spin lock**: one built on test-and-set, swap or CAS guarantees mutual exclusion and progress, but not **bounded waiting**.
+- **Why**: when the lock is released, whichever thread executes its instruction first wins, so a thread can be passed over indefinitely.
+- **In the simulator**: it counts how often other threads enter while T1 spins; the Verifier shows the worst case.
 
-- **Bounded-waiting test-and-set**: threads share a `waiting[n]` array alongside `lock`. Thread `i` sets `waiting[i] = true`, loops `while (waiting[i] && test_and_set(&lock)) ;`, and on getting in sets `waiting[i] = false` (otherwise a later exit could hand the lock to a thread that is no longer waiting, and nobody would ever release it). On exit, the leaving thread scans cyclically (`j = (i + 1) % n`) for the next waiting thread and sets `waiting[j] = false` to hand the lock directly to it (clearing `lock = false` only if nobody waits), bounding wait time to at most *n* − 1 turns.
-- **Ticket lock**: uses fetch-and-add so each arriving thread takes the next ticket number and waits until `serving` equals its ticket, guaranteeing strict arrival order. Its weakness is that every waiter spins on the same variable, bouncing the cache line between CPUs under contention; queue-based locks (the MCS lock, named after Mellor-Crummey and Scott) let each waiter spin on its own variable.
+### Two textbook designs for bounded waiting
+
+- **Bounded-waiting test-and-set**: threads share a `waiting[n]` array alongside `lock`.
+  - **Entry**: thread `i` sets `waiting[i] = true`, loops `while (waiting[i] && test_and_set(&lock)) ;`, and on getting in sets `waiting[i] = false` (otherwise a later exit could hand the lock to a thread that is no longer waiting, and nobody would ever release it).
+  - **Exit**: the leaving thread scans cyclically (`j = (i + 1) % n`) for the next waiting thread and sets `waiting[j] = false` to hand the lock directly to it (clearing `lock = false` only if nobody waits).
+  - **Bound**: wait time is at most *n* − 1 turns.
+- **Ticket lock**: uses fetch-and-add so each arriving thread takes the next ticket number and waits until `serving` equals its ticket, guaranteeing strict arrival order.
+  - **Weakness**: every waiter spins on the same variable, bouncing the cache line between CPUs under contention.
+  - **Remedy**: queue-based locks (the MCS lock, named after Mellor-Crummey and Scott) let each waiter spin on its own variable.
+
+| Lock | Fairness mechanism | Waiting guarantee | Weakness |
+| --- | --- | --- | --- |
+| Plain spin lock (test-and-set, swap, CAS) | None: first to execute wins | No bounded waiting | A thread can be passed over indefinitely |
+| Bounded-waiting test-and-set | `waiting[n]` array, direct hand-off on exit | At most *n* − 1 turns | Needs a shared array sized to the thread count |
+| Ticket lock | fetch-and-add ticket and `serving` counter | Strict arrival order | All waiters spin on one variable (cache-line bouncing) |
+| Queue-based (MCS) | Each waiter spins on its own variable | Queue order | More complex to build |
+
+- **Takeaway**: fairness costs extra state; the progression runs from no guarantee, to a bound, to strict order, to order without cache-line bouncing.
 
 <Note kind="tip" title="Try this">
 Run *Test-and-set gives no fairness* and watch T1 spin while T2 and T3 keep getting in: three entries happen after T1 starts spinning (T2’s first entry came before). Then switch to the ticket lock and compare the Verifier’s “most entries by others while T1 spins”.
@@ -29,4 +66,11 @@ Run *Test-and-set gives no fairness* and watch T1 spin while T2 and T3 keep gett
 
 ## On real systems
 
-Linux’s x86 spin locks were simple unfair locks — a `lock btsl` test-and-set in 2.2, an atomic decrement of the lock byte from 2.4 — until **ticket spinlocks** arrived in 2.6.25 (2008), which made them fair; since Linux 4.2 the x86 kernel uses **queued spinlocks** (an MCS-style design): the waiter at the head spins on the lock word and the others each spin on their own per-CPU queue node. User-space mutexes such as the glibc `pthread_mutex_t` use a CAS on a futex (fast userspace mutex) word on the fast path and only call the kernel when contended. Spin locks are right for short critical sections in the kernel (with preemption or interrupts disabled), and wasteful otherwise; see <LessonLink id="mutex-spinlock">Mutex and Spinlock</LessonLink>.
+| Layer | Mechanism | Detail |
+| --- | --- | --- |
+| Linux x86 spin locks, before 2.6.25 | Simple unfair locks | a `lock btsl` test-and-set in 2.2, an atomic decrement of the lock byte from 2.4 |
+| Linux 2.6.25 (2008) | **Ticket spinlocks** | Made spin locks fair |
+| Linux 4.2 onward (x86) | **Queued spinlocks** (an MCS-style design) | the waiter at the head spins on the lock word and the others each spin on their own per-CPU queue node |
+| User-space mutexes (e.g. glibc `pthread_mutex_t`) | CAS on a futex (fast userspace mutex) word | Fast path stays in user space; calls the kernel only when contended |
+
+- **When spin locks fit**: short critical sections in the kernel (with preemption or interrupts disabled); wasteful otherwise. See <LessonLink id="mutex-spinlock">Mutex and Spinlock</LessonLink>.

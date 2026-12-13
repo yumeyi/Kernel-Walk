@@ -36,7 +36,7 @@ describe('page-protection-sharing lesson text', () => {
       'raises a **protection fault** (on real CPUs, a page fault flagged as a protection violation)',
     );
     expect(contentZh).toContain('在真實 CPU 上是標記為保護違規的 page fault');
-    expect(contentEn).toContain('On x86-64 both cases are the same page-fault exception (#PF)');
+    expect(contentEn).toContain('both cases are the same page-fault exception (#PF)');
     expect(contentEn).toContain(
       'ARM64 takes the same abort exception and reports a translation fault or a permission fault in its fault status code',
     );

@@ -1,14 +1,21 @@
 ## From a name to a number
 
-In source code a variable has a name. On the CPU it has to be a number. **Address binding** is the mapping from one address representation to the next, and the interesting question is *when* the final physical address gets fixed. There are three possible moments. Pick one at the top of the diagram and follow the instruction `LOAD x` from left to right.
+- **Name versus number**: in source code a variable has a name; on the CPU it has to be a number.
+- **Address binding**: the mapping from one address representation to the next. The interesting question is *when* the final physical address gets fixed.
+- **Three possible moments**: compile time, load time and execution time. Pick one at the top of the diagram and follow the instruction `LOAD x` from left to right.
 
 ## Compile time
 
-If the compiler knows where the process will live in memory, it can emit **absolute code**: here the operand is 1014 because the module starts at 1000 and `x` is 14 bytes in. Nothing has to be done when the program is loaded, and no hardware is needed. But the program works only at that address. If something else occupies it, or the OS wants to load the program elsewhere, it must be recompiled. Firmware and boot code linked to fixed addresses still work this way (older textbooks also cite MS-DOS `.COM` files, which assumed a fixed offset within their segment); general-purpose programs do not.
+- **Absolute code**: if the compiler knows where the process will live in memory, it emits **absolute code**. Here the operand is 1014 because the module starts at 1000 and `x` is 14 bytes in.
+- **What you gain**: nothing has to be done when the program is loaded, and no hardware is needed.
+- **What you lose**: the program works only at that address. If something else occupies it, or the OS wants to load the program elsewhere, it must be recompiled.
+- **Where it survives**: firmware and boot code linked to fixed addresses still work this way (older textbooks also cite MS-DOS `.COM` files, which assumed a fixed offset within their segment); general-purpose programs do not.
 
 ## Load time
 
-If the compiler does not know the start address, it emits **relocatable code**: addresses are offsets from the start of the module, and the object file records which fields hold addresses. The **loader** adds the actual start address to each of them as it copies the program into memory. Change the load address to 2000 and watch the memory image change from 1014 to 2014. The CPU then uses physical addresses directly, no special hardware is needed, but the process cannot be moved while it runs without being loaded again.
+- **Relocatable code**: if the compiler does not know the start address, it emits **relocatable code**. Addresses are offsets from the start of the module, and the object file records which fields hold addresses.
+- **The loader**: the **loader** adds the actual start address to each of those fields as it copies the program into memory. Change the load address to 2000 and watch the memory image change from 1014 to 2014.
+- **Consequence**: the CPU then uses physical addresses directly and no special hardware is needed, but the process cannot be moved while it runs without being loaded again.
 
 <Note kind="tip" title="Try this">
 Select Compile time and set the load address to 2000: the Bus address box turns red. Then switch to Load time: the loader fixes the address. Finally switch to Execution time and compare the Memory image box.
@@ -16,8 +23,31 @@ Select Compile time and set the load address to 2000: the Bus address box turns 
 
 ## Execution time
 
-Binding can also be delayed until the instruction runs. The compiler and linker produce **logical addresses** starting at 0, the loader copies them unchanged, and the hardware adds a base (relocation) register on every access (see <LessonLink id="address-spaces">Address Spaces and the MMU</LessonLink>). Now the OS may move a running process, just by copying it and changing the register. It also lets a swapped-out process come back to a different place (see <LessonLink id="swapping">Swapping</LessonLink>) and is the basis of paging and virtual memory. The price is hardware support and a small cost on every access, which is why caches such as the TLB (translation look-aside buffer) matter.
+### How it works
+
+- **Delayed binding**: binding can be delayed until the instruction runs. The compiler and linker produce **logical addresses** starting at 0, and the loader copies them unchanged.
+- **Hardware step**: the hardware adds a base (relocation) register on every access (see <LessonLink id="address-spaces">Address Spaces and the MMU</LessonLink>).
+
+### What it enables and costs
+
+- **Moving a running process**: the OS may move it just by copying it and changing the register.
+- **Swapping**: a swapped-out process can come back to a different place (see <LessonLink id="swapping">Swapping</LessonLink>).
+- **Foundation**: it is the basis of paging and virtual memory.
+- **Price**: hardware support and a small cost on every access, which is why caches such as the TLB (translation look-aside buffer) matter.
+
+### Comparing the three moments
+
+| When bound | Code produced | Who fixes the address | Hardware needed | Can move while running? | Typical use |
+| --- | --- | --- | --- | --- | --- |
+| Compile time | Absolute code | Compiler | No | No (recompile) | Firmware and boot code at fixed addresses |
+| Load time | Relocatable code | Loader | No | No (reload) | Programs placed anywhere at start-up |
+| Execution time | Logical addresses from 0 | Hardware, on every access | Yes (base register) | Yes | Paging and virtual memory |
+
+- **How to read it**: moving down the table delays the decision, which buys flexibility.
+- **The trade-off**: each later moment needs more help (the loader, then hardware) and, at execution time, pays a small cost on every access.
 
 ## A fourth stage you meet in practice
 
-The names in your source are not the only thing bound late: calls into **shared libraries** are resolved by the dynamic linker when the program starts, or even on the first call. That is a different kind of binding (symbol to address) and is covered in <LessonLink id="linking-loading">linking and loading</LessonLink>. Modern operating systems also randomize where a program is placed in its virtual address space (address space layout randomization, ASLR). That needs position-independent or relocatable code, so the virtual layout is chosen at load time, not fixed at link time.
+- **Shared libraries**: calls into **shared libraries** are resolved by the dynamic linker when the program starts, or even on the first call. That is a different kind of binding (symbol to address) and is covered in <LessonLink id="linking-loading">linking and loading</LessonLink>.
+- **Randomized placement**: modern operating systems also randomize where a program is placed in its virtual address space (address space layout randomization, ASLR).
+- **Requirement**: ASLR needs position-independent or relocatable code, so the virtual layout is chosen at load time, not fixed at link time.

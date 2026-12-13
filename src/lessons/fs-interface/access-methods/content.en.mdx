@@ -1,18 +1,43 @@
 ## Reaching the data inside a file
 
-The <LessonLink id="file-concept">file concept</LessonLink> gives us a named container of bytes. **Access methods** describe how a program gets to a particular piece of it. The simulator fetches record *k* from a file of fixed-size records and counts block reads — the real cost, because the disk transfers whole blocks.
+The <LessonLink id="file-concept">file concept</LessonLink> gives us a named container of bytes. 
+
+- **Access method**: describes how a program gets to a particular piece of a file.
+- **What the simulator does**: it fetches record *k* from a file of fixed-size records and counts block reads.
+- **Why count blocks**: the disk transfers whole blocks, so block reads are the real cost.
 
 ## Sequential access
 
-The oldest and simplest method: records are processed in order, one after another. The file keeps a **current position**, `read` returns the next record and advances it, and `rewind` goes back to the start. This matches tape and is what pipes, logs and text processing do. To reach record *k* you must pass every record before it, so the cost grows linearly with *k*.
+- **Idea**: the oldest and simplest method; records are processed in order, one after another.
+- **Current position**: the file keeps one; `read` returns the next record and advances it, and `rewind` goes back to the start.
+- **Typical users**: this matches tape and is what pipes, logs and text processing do.
+- **Cost**: to reach record *k* you must pass every record before it, so the cost grows linearly with *k*.
 
 ## Direct (relative) access
 
-Treat the file as a numbered sequence of fixed-size records that can be read in **any order**. Record *k* starts at byte (*k* − 1) × *record size*, so the system can compute the block and jump straight to it: one block read, wherever *k* is. In UNIX this is just `lseek()` (or `pread()`) with a computed offset. `read()` and `lseek()` work on the same file position, so a sequential read is simply a direct read at the current position. Databases and large tables depend on it.
+- **Idea**: treat the file as a numbered sequence of fixed-size records that can be read in **any order**.
+- **Address**: record *k* starts at byte (*k* − 1) × *record size*, so the system can compute the block and jump straight to it: one block read, wherever *k* is.
+- **In UNIX**: this is just `lseek()` (or `pread()`) with a computed offset.
+- **Relation to sequential**: `read()` and `lseek()` work on the same file position, so a sequential read is simply a direct read at the current position.
+- **Typical users**: databases and large tables depend on it.
 
 ## Indexed access
 
-When you want a record by **key** rather than by number — or records vary in length — a separate **index** maps keys to locations, like the index of a book. The index is sorted, so a lookup can binary-search it; a huge index can itself be indexed (ISAM, the indexed sequential access method, and B-trees). A lookup costs a few index reads plus one data read, which is far fewer than scanning, but the index takes space and must be updated whenever records are added or removed.
+- **When to use**: you want a record by **key** rather than by number, or records vary in length.
+- **Index**: a separate structure that maps keys to locations, like the index of a book.
+- **Lookup**: the index is sorted, so a lookup can binary-search it; a huge index can itself be indexed (ISAM, the indexed sequential access method, and B-trees).
+- **Cost**: a lookup costs a few index reads plus one data read, which is far fewer than scanning.
+- **Price**: the index takes space and must be updated whenever records are added or removed.
+
+### Comparison
+
+| Method | Reaches record by | Block reads for record *k* | Main cost |
+| --- | --- | --- | --- |
+| Sequential | Passing every earlier record | Grows linearly with *k* | Slow for records far into the file |
+| Direct | Computed byte offset | One, wherever *k* is | Needs fixed-size, numbered records |
+| Indexed | Key, through a sorted index | A few index reads plus one data read | Index takes space and needs updating |
+
+- **How to read it**: each row removes the limit of the one above: direct access drops the scan, and indexing drops the need for numbered, fixed-size records.
 
 <Note kind="tip" title="Try this">
 On the **Inputs** tab, slide *k* from 1 to the last record, and look at the **Cost comparison** tab after each change to see the reads of all three methods (or step through one method on the stage). Sequential grows with *k*; direct stays at 1; indexed stays at a few reads, at most ⌊log₂ (index blocks)⌋ + 2 whichever *k* you pick (fewer when the search happens to land on the right index block early). What grows logarithmically is the indexed cost as the file size *n* grows: set 1 record per block and raise *n* to 512.
@@ -20,4 +45,10 @@ On the **Inputs** tab, slide *k* from 1 to the last record, and look at the **Co
 
 ## On real systems
 
-UNIX, Linux and Windows expose files as **byte streams** and leave record structure to applications; both sequential and direct access come from the same `read`/`write`/`lseek` calls. Indexed organizations are built in user space — SQLite and other databases use B-trees on top of ordinary files — and some mainframe file systems, such as IBM’s VSAM (Virtual Storage Access Method), provide indexed files in the operating system. Block size also matters: the demo counts blocks, and the kernel’s buffer cache and read-ahead (see <LessonLink id="fs-performance">File-System Performance</LessonLink>) turn sequential reads into large transfers.
+| Layer | What it provides |
+| --- | --- |
+| UNIX, Linux and Windows | Files as **byte streams**; record structure is left to applications. Sequential and direct access both come from the same `read`/`write`/`lseek` calls |
+| User space | Indexed organizations: SQLite and other databases use B-trees on top of ordinary files |
+| Some mainframe file systems | Indexed files in the operating system, such as IBM’s VSAM (Virtual Storage Access Method) |
+
+- **Block size**: it also matters. The demo counts blocks, and the kernel’s buffer cache and read-ahead (see <LessonLink id="fs-performance">File-System Performance</LessonLink>) turn sequential reads into large transfers.

@@ -1,6 +1,9 @@
 ## The problem
 
-A **producer** creates items and a **consumer** uses them. They communicate through a buffer of fixed size *N* shared in memory: the **bounded buffer**. This pattern is everywhere: a pipe between two programs, a network card queue, a print spooler, a logging thread. The two sides run at different speeds, so the buffer smooths the difference, but it also creates three rules that must always hold:
+- **Producer and consumer**: a **producer** creates items and a **consumer** uses them.
+- **Bounded buffer**: they communicate through a buffer of fixed size *N* shared in memory.
+- **Where it appears**: a pipe between two programs, a network card queue, a print spooler, a logging thread.
+- **Why a buffer**: the two sides run at different speeds, so the buffer smooths the difference. It also creates three rules that must always hold:
 
 1. The producer must **not** write into a full buffer (it would overwrite unread items).
 2. The consumer must **not** read from an empty buffer (it would consume garbage).
@@ -8,24 +11,47 @@ A **producer** creates items and a **consumer** uses them. They communicate thro
 
 ## The semaphore solution
 
+### Three semaphores
+
 Three semaphores (see <LessonLink id="semaphores">Semaphores</LessonLink>) enforce the rules:
 
-| Semaphore | Initial value | Meaning |
+| Semaphore | Initial value | Meaning | Enforces rule |
+|---|---|---|---|
+| `empty` | *N* | number of free slots; the producer waits on it | 1 |
+| `full` | 0 | number of filled slots; the consumer waits on it | 2 |
+| `mutex` | 1 | protects the buffer itself | 3 |
+
+- **Takeaway**: one counting semaphore per resource (free slots, filled slots) plus one mutex for the bookkeeping.
+
+### The two sides
+
+| Step | Producer | Consumer |
 |---|---|---|
-| `empty` | *N* | number of free slots; the producer waits on it |
-| `full` | 0 | number of filled slots; the consumer waits on it |
-| `mutex` | 1 | protects the buffer itself |
+| 1. Wait for the resource | `wait(empty)` | `wait(full)` |
+| 2. Take the mutex | `wait(mutex)` | `wait(mutex)` |
+| 3. Touch the buffer | inserts | removes |
+| 4. Release the mutex | `signal(mutex)` | `signal(mutex)` |
+| 5. Announce the result | `signal(full)` | `signal(empty)` |
 
-The producer runs `wait(empty)`, `wait(mutex)`, inserts, `signal(mutex)`, `signal(full)`. The consumer is the mirror image: `wait(full)`, `wait(mutex)`, removes, `signal(mutex)`, `signal(empty)`. Notice the symmetry: each side waits for what the other side produces and signals what it frees. When the buffer is full, `empty` is 0 and the producer sleeps; the consumer’s `signal(empty)` wakes it. When the buffer is empty, `full` is 0 and the consumer sleeps.
+- **Symmetry**: each side waits for what the other side produces and signals what it frees.
+- **Full buffer**: `empty` is 0 and the producer sleeps; the consumer’s `signal(empty)` wakes it.
+- **Empty buffer**: `full` is 0 and the consumer sleeps.
 
-The buffer is **circular**: `in` and `out` wrap around with `% N`, so slots are reused without moving data.
+### The circular buffer
+
+- **Circular**: `in` and `out` wrap around with `% N`, so slots are reused without moving data.
 
 ## Two classic mistakes
 
-- **Swapped waits.** If the producer does `wait(mutex)` *before* `wait(empty)`, a full buffer makes it sleep on `empty` while it still holds the mutex. The consumer cannot get the mutex to take an item out and free a slot. Both sleep forever: a deadlock. The order of the `signal`s does not matter, but the order of the `wait`s does: wait for the *resource* first, take the mutex last.
-- **Missing `empty`.** Without a counting semaphore for free slots, nothing stops the producer from overwriting unread data when the consumer is slow.
+| Mistake | What goes wrong | Rule of thumb |
+|---|---|---|
+| Swapped waits | Deadlock: both sides sleep forever | Wait for the *resource* first, take the mutex last |
+| Missing `empty` | Overflow: unread data is overwritten | Keep a counting semaphore for free slots |
 
-Open the **Verifier** tab: for a given buffer size it explores *every* interleaving and shows whether a deadlock or an overflow is reachable, with a schedule you can replay.
+- **Swapped waits**: if the producer does `wait(mutex)` *before* `wait(empty)`, a full buffer makes it sleep on `empty` while it still holds the mutex. The consumer cannot get the mutex to take an item out and free a slot. Both sleep forever: a deadlock.
+- **Order matters only for waits**: the order of the `signal`s does not matter, but the order of the `wait`s does.
+- **Missing `empty`**: without a counting semaphore for free slots, nothing stops the producer from overwriting unread data when the consumer is slow.
+- **Verifier**: open the **Verifier** tab. For a given buffer size it explores *every* interleaving and shows whether a deadlock or an overflow is reachable, with a schedule you can replay.
 
 <Note kind="tip" title="Try this">
 Run the first preset and watch `empty` become −1 when the producer sleeps. Then try *Waits swapped*, then use the Verifier to find a deadlocking schedule for a buffer of 1 slot. Is a bigger buffer safer? (Check with the Verifier.)
@@ -33,4 +59,11 @@ Run the first preset and watch `empty` become −1 when the producer sleeps. The
 
 ## On real systems
 
-The same structure is used by the Linux `pipe` (a ring buffer of pages; writers sleep when it is full, readers sleep when it is empty), by `kfifo`, and by lock-free ring buffers such as the network drivers' descriptor rings. In user programs the usual tool is a **condition variable** plus a mutex (<LessonLink id="monitors">Monitors</LessonLink>) or a thread-safe blocking queue (`java.util.concurrent.BlockingQueue`, Python’s `queue.Queue`).
+| Where | Form of the same structure |
+|---|---|
+| Linux `pipe` | A ring buffer of pages; writers sleep when it is full, readers sleep when it is empty |
+| `kfifo` | Kernel ring buffer with first-in, first-out (FIFO) order |
+| Network drivers | Lock-free ring buffers such as descriptor rings |
+| User programs | A **condition variable** plus a mutex (<LessonLink id="monitors">Monitors</LessonLink>), or a thread-safe blocking queue (`java.util.concurrent.BlockingQueue`, Python’s `queue.Queue`) |
+
+- **Takeaway**: the same structure is used everywhere from kernel pipes to user-level queues.

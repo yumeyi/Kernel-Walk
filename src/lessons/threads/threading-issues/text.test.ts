@@ -33,7 +33,7 @@ describe('threading-issues lesson text', () => {
     expect(content_en).toContain(
       'call only `pthread_cancel()`, `pthread_setcancelstate()` and `pthread_setcanceltype()`',
     );
-    expect(content_en).toContain('The example breaks this rule on purpose by taking a mutex.');
+    expect(content_en).toContain('it breaks this rule on purpose by taking a mutex.');
     expect(content_zh).toContain(
       '只能呼叫 `pthread_cancel()`、`pthread_setcancelstate()` 與 `pthread_setcanceltype()`',
     );

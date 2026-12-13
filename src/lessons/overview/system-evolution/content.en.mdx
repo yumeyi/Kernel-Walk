@@ -1,18 +1,39 @@
 ## Why systems evolved
 
-Early computers ran one program at a time, loaded by an operator. The CPU was expensive, and most programs spend much of their time waiting — for a card reader, a tape or a disk. Each generation of operating systems tried to waste less of the machine, and later to waste less of the *user’s* time.
+- **Early computers**: they ran one program at a time, loaded by an operator.
+- **The waste**: the CPU was expensive, and most programs spend much of their time waiting — for a card reader, a tape or a disk.
+- **The goal**: each generation of operating systems tried to waste less of the machine, and later to waste less of the *user’s* time.
 
 ## Batch systems
 
-Jobs with similar needs were collected into **batches** and run one after another by a simple **resident monitor** that loaded the next job when the previous one ended. There is no interaction. If the running job waits for I/O, **the CPU sits idle** — in the simulator, the gaps in the CPU row. CPU utilization is low and turnaround for any one job includes the waiting of all earlier ones.
+- **Batches**: jobs with similar needs were collected into **batches** and run one after another by a simple **resident monitor** that loaded the next job when the previous one ended.
+- **No interaction**: nobody can steer a job while it runs.
+- **Idle CPU**: if the running job waits for I/O, **the CPU sits idle** — in the simulator, the gaps in the CPU row.
+- **Consequence**: CPU utilization is low and turnaround for any one job includes the waiting of all earlier ones.
 
 ## Multiprogramming
 
-Keep several jobs **in memory** at once. When the running job blocks for I/O, the OS **switches** to another ready job, so the CPU stays busy and the device I/O of different jobs overlaps. This needs memory protection, a **job scheduler** (which jobs to load) and a **CPU scheduler** (which loaded job runs). A job still keeps the CPU until it blocks, so a CPU-bound job can delay everyone.
+- **Idea**: keep several jobs **in memory** at once. When the running job blocks for I/O, the OS **switches** to another ready job, so the CPU stays busy and the device I/O of different jobs overlaps.
+- **What it needs**: memory protection, a **job scheduler** (which jobs to load) and a **CPU scheduler** (which loaded job runs).
+- **Remaining weakness**: a job still keeps the CPU until it blocks, so a CPU-bound job can delay everyone.
 
 ## Time-sharing (multitasking)
 
-Add a **timer**: after a short **time slice** the OS takes the CPU back and gives it to the next ready job (<LessonLink id="timer-protection">Timer Protection</LessonLink>). Switches are so frequent that each of many interactive users feels they have a machine of their own, and **response time** — how long before a request gets attention — drops sharply. The costs: context-switch overhead (<LessonLink id="context-switch">Context Switch</LessonLink>), and a need for virtual memory (<LessonLink id="demand-paging">Demand Paging</LessonLink>) once more jobs are loaded than fit in RAM. Choosing the time slice is its own trade-off (<LessonLink id="quantum-tradeoff">Quantum Trade-off</LessonLink>).
+- **Timer**: after a short **time slice** the OS takes the CPU back and gives it to the next ready job (<LessonLink id="timer-protection">Timer Protection</LessonLink>).
+- **Benefit**: switches are so frequent that each of many interactive users feels they have a machine of their own, and **response time** — how long before a request gets attention — drops sharply.
+- **Cost, switching**: context-switch overhead (<LessonLink id="context-switch">Context Switch</LessonLink>).
+- **Cost, memory**: a need for virtual memory (<LessonLink id="demand-paging">Demand Paging</LessonLink>) once more jobs are loaded than fit in RAM.
+- **Tuning**: choosing the time slice is its own trade-off (<LessonLink id="quantum-tradeoff">Quantum Trade-off</LessonLink>).
+
+### Comparing the three modes
+
+| Mode | Jobs in memory | When the CPU is taken away | CPU while a job waits for I/O | Interaction |
+| --- | --- | --- | --- | --- |
+| Batch | One at a time | When the job ends | Idle | None |
+| Multiprogramming | Several | When the running job blocks | Switches to another ready job | Not the goal; a CPU-bound job can delay everyone |
+| Time-sharing | Several | When it blocks or its time slice ends | Switches to another ready job | Short response time |
+
+- **Takeaway**: each mode fixes the weakness of the one before it (idle CPU, then a job that keeps the CPU too long), at the cost of more mechanism.
 
 <Note kind="tip" title="Try this">
 Compare the three modes with **Three jobs that wait for I/O** and read the “All three” tab. Then switch to **One long job and two short interactive ones**: multiprogramming leaves B and C waiting for A’s 12 units, while time-sharing lets them run almost at once.
@@ -20,4 +41,6 @@ Compare the three modes with **Three jobs that wait for I/O** and read the “Al
 
 ## On real systems
 
-Every general-purpose OS today (Linux, Windows, macOS, Android) is time-sharing and multiprogrammed; pure batch survives as **batch processing** on clusters (Slurm and similar schedulers), where long jobs wait in a queue. Real-time systems (<LessonLink id="computing-environments">Computing Environments</LessonLink>) instead schedule so that deadlines are met, usually with fixed priorities (for example rate-monotonic) or earliest-deadline-first.
+- **General-purpose OS**: every one today (Linux, Windows, macOS, Android) is time-sharing and multiprogrammed.
+- **Batch**: pure batch survives as **batch processing** on clusters (Slurm and similar schedulers), where long jobs wait in a queue.
+- **Real-time systems** (<LessonLink id="computing-environments">Computing Environments</LessonLink>): they instead schedule so that deadlines are met, usually with fixed priorities (for example rate-monotonic) or earliest-deadline-first.

@@ -1,15 +1,33 @@
 ## Why a CPU needs a scheduler
 
-With only one CPU, a computer can run one instruction stream at a time, yet it hosts dozens of processes. Multiprogramming works because processes spend a lot of time *not* needing the CPU: while one waits for the disk, another can compute. The **CPU scheduler** is the kernel code that decides which of the ready processes runs next, and the **<Term id="dispatcher" cap />** is the code that actually hands the CPU over: it performs the <Term id="context-switch" />, returns to user mode and jumps to the saved instruction. The time this takes is the **dispatch latency**; the CPU does no useful work during it.
+- **One CPU, many processes**: with only one CPU, a computer can run one instruction stream at a time, yet it hosts dozens of processes.
+- **Multiprogramming**: it works because processes spend a lot of time *not* needing the CPU. While one waits for the disk, another can compute.
+
+| Component | Role | What it does |
+|---|---|---|
+| **CPU scheduler** | Decides | Kernel code that picks which of the ready processes runs next |
+| **<Term id="dispatcher" cap />** | Acts | Hands the CPU over: performs the <Term id="context-switch" />, returns to user mode and jumps to the saved instruction |
+
+- **Takeaway**: the scheduler chooses, the dispatcher carries out the choice.
+- **Dispatch latency**: the time the dispatcher takes. The CPU does no useful work during it.
 
 ## The CPU–I/O burst cycle
 
-Every process alternates between a **CPU burst** (executing instructions) and an **I/O wait**. What differs is the mix:
+Every process alternates between a **CPU burst** (executing instructions) and an **I/O wait**. What differs is the mix.
 
-- An **I/O-bound** process (an editor, a web server handling small requests) computes only briefly between I/O requests, so its CPU bursts are short and frequent.
-- A **CPU-bound** process (video encoding, a simulation) has a few long CPU bursts.
+### Two kinds of process
 
-The two kinds want different things. Giving the CPU to an I/O-bound process first costs little, because it quickly blocks again and lets the I/O device start working; delaying it leaves the device idle. A CPU-bound process, on the other hand, would keep the CPU as long as you let it, so a scheduler that cares about fairness must be able to take the CPU away.
+| Kind | Examples | CPU bursts | What it wants |
+|---|---|---|---|
+| **I/O-bound** | an editor, a web server handling small requests | short and frequent | the CPU quickly, so its I/O device can start working |
+| **CPU-bound** | video encoding, a simulation | a few long ones | the CPU for as long as it can get it |
+
+- **Takeaway**: the two kinds want different things, so one policy cannot serve both without trade-offs.
+
+### Why it matters for scheduling
+
+- **I/O-bound first is cheap**: giving the CPU to an I/O-bound process first costs little, because it quickly blocks again and lets the I/O device start working. Delaying it leaves the device idle.
+- **CPU-bound needs preemption**: a CPU-bound process would keep the CPU as long as you let it, so a scheduler that cares about fairness must be able to take the CPU away.
 
 ## The four decision points
 
@@ -20,9 +38,25 @@ A <Term id="scheduling" /> decision can be needed when a process
 3. goes from waiting to **ready** (its I/O finished), or
 4. **terminates**.
 
-In cases 1 and 4 the running process has given up the CPU, so a new choice is unavoidable. A scheduler that decides *only* there is **<Term id="non-preemptive" />** (cooperative): once a process has the CPU, it keeps it until it blocks or exits. A scheduler that also decides in cases 2 and 3 is **<Term id="preemptive" />**: the kernel can take the CPU away from a process that could still run. Every mainstream general-purpose OS today is preemptive; early Windows (3.x) and classic Mac OS were cooperative, so one misbehaving program could freeze the machine.
+### Non-preemptive versus preemptive
 
-Preemption is not free. If the CPU is taken at an arbitrary moment, the interrupted process may be in the middle of updating shared data — in user code, or even inside the kernel. That is the source of the problems studied in <LessonLink id="race-condition">Race Condition</LessonLink> and the later synchronization lessons.
+- **Cases 1 and 4**: the running process has given up the CPU, so a new choice is unavoidable.
+- **<Term id="non-preemptive" />** (cooperative): a scheduler that decides *only* in cases 1 and 4. Once a process has the CPU, it keeps it until it blocks or exits.
+- **<Term id="preemptive" />**: a scheduler that also decides in cases 2 and 3. The kernel can take the CPU away from a process that could still run.
+
+| | Non-preemptive | Preemptive |
+|---|---|---|
+| Decides in cases | 1 and 4 | 1, 2, 3 and 4 |
+| CPU taken from a runnable process? | No | Yes |
+| Examples | early Windows (3.x), classic Mac OS | every mainstream general-purpose OS today |
+| Risk | one misbehaving program can freeze the machine | the process may be interrupted while updating shared data |
+
+- **Takeaway**: preemption buys responsiveness and fairness, and costs the synchronization problems below.
+
+### The price of preemption
+
+- **Not free**: if the CPU is taken at an arbitrary moment, the interrupted process may be in the middle of updating shared data, in user code or even inside the kernel.
+- **Where it leads**: that is the source of the problems studied in <LessonLink id="race-condition">Race Condition</LessonLink> and the later synchronization lessons.
 
 ## How to judge a schedule
 
@@ -34,7 +68,10 @@ Preemption is not free. If the CPU is taken at an arbitrary moment, the interrup
 | <Term id="waiting-time" cap /> | total time spent in the ready queue (turnaround − CPU time, if there is no I/O) | low |
 | <Term id="response-time" cap /> | arrival (or request) until the first time on the CPU | low |
 
-A scheduling algorithm can only change the *waiting* part of a process’s life; it cannot make the CPU burst or the I/O shorter. Different systems optimize different criteria: a batch system cares about throughput, an interactive system about response time. Often it is the **average** that is minimized, but sometimes the **variance** or the worst case matters more — a system with a predictable response time may be preferable to one that is faster on average but occasionally stalls.
+- **Takeaway**: utilization and throughput measure the system; turnaround, waiting and response time measure each process.
+- **What a scheduler can change**: a scheduling algorithm can only change the *waiting* part of a process’s life. It cannot make the CPU burst or the I/O shorter.
+- **Different goals**: a batch system cares about throughput, an interactive system about response time.
+- **Average versus variance**: often it is the **average** that is minimized, but sometimes the **variance** or the worst case matters more. A system with a predictable response time may be preferable to one that is faster on average but occasionally stalls.
 
 <Note kind="tip" title="Try this">
 Open **Questions** and pick *“A process never waits for I/O. What takes the CPU away from it?”* — then switch the scheduler type to non-preemptive and see which transitions lose their scheduling decision. Then play with the **Timing metrics** view: check that waiting time + CPU time equals turnaround time.
@@ -42,4 +79,17 @@ Open **Questions** and pick *“A process never waits for I/O. What takes the CP
 
 ## On real systems
 
-Linux, Windows and macOS are all preemptive, and Linux kernels have been preemptible since version 2.6. How much of the kernel may be preempted is a build option: none, voluntary, full, or lazy (since 6.13). Since 7.0, architectures that support lazy (x86, arm64, RISC-V and others) offer only full and lazy, with lazy as the default. Since 5.12 a kernel built with `PREEMPT_DYNAMIC` picks the model at boot with the `preempt=` parameter, and since 6.12 mainline can be built with `PREEMPT_RT`, which turns most spinlocks into sleeping locks and runs interrupt handlers in threads so that nearly all kernel code is preemptible. The scheduler runs on the timer tick *and* whenever a task blocks, wakes up or exits, which are exactly the four points above. How the next process is chosen is the subject of the rest of this chapter, starting with the <LessonLink id="cpu-scheduler">CPU scheduling simulator</LessonLink>.
+- **Preemptive everywhere**: Linux, Windows and macOS are all preemptive, and Linux kernels have been preemptible since version 2.6.
+- **Build option**: how much of the kernel may be preempted is a build option: none, voluntary, full, or lazy (since 6.13). Since 7.0, architectures that support lazy (x86, arm64, RISC-V and others) offer only full and lazy, with lazy as the default.
+
+| Linux version | Change |
+|---|---|
+| 2.6 | kernel is preemptible |
+| 5.12 | a kernel built with `PREEMPT_DYNAMIC` picks the model at boot with the `preempt=` parameter |
+| 6.12 | mainline can be built with `PREEMPT_RT`, which turns most spinlocks into sleeping locks and runs interrupt handlers in threads so that nearly all kernel code is preemptible |
+| 6.13 | lazy preemption model added |
+| 7.0 | architectures that support lazy offer only full and lazy; lazy is the default |
+
+- **Takeaway**: Linux preemption became selectable at boot (5.12), then fully real-time capable (6.12), and recent kernels default to lazy preemption.
+- **When the scheduler runs**: on the timer tick *and* whenever a task blocks, wakes up or exits, which are exactly the four points above.
+- **What comes next**: how the next process is chosen is the subject of the rest of this chapter, starting with the <LessonLink id="cpu-scheduler">CPU scheduling simulator</LessonLink>.

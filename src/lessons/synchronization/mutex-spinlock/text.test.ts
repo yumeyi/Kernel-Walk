@@ -53,7 +53,7 @@ describe('mutex-spinlock lesson text', () => {
     const text = [content_en, content_zh, JSON.stringify(quiz)].join('\n');
     expect(text).not.toContain('just above the threshold');
     expect(text).not.toContain('剛好超過門檻');
-    expect(content_en).toContain('The worst case is any wait longer than the threshold');
+    expect(content_en).toContain('the worst case is any wait longer than the threshold');
     expect(content_zh).toContain('只要等待超過門檻就是最壞情況');
   });
 });

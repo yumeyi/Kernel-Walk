@@ -1,10 +1,20 @@
 ## Tools, not tricks
 
-Cryptography gives an operating system a small set of dependable tools: keep data secret, detect changes, and prove who produced something. The math is deep, but using it well is mostly about picking the right tool and keeping keys safe. Open the explorer and look at each box.
+- **Goal**: cryptography gives an operating system a small set of dependable tools: keep data secret, detect changes, and prove who produced something.
+- **In practice**: the math is deep, but using it well is mostly about picking the right tool and keeping keys safe. Open the explorer and look at each box.
 
 ## Building blocks
 
-Open **Building blocks**. **Symmetric encryption** uses one shared key and is fast, so it protects the actual data. **Public-key encryption** uses a key pair, which solves the problem of agreeing on a key in advance but is much slower. Real protocols use both: **key exchange** with public-key methods to create a fresh session key, then symmetric encryption for the traffic. **Hashes** and **MACs** (message authentication codes, not the mandatory access control of <LessonLink id="rbac-mac" />) give short fingerprints of data to detect tampering; a hash cannot be reversed and is not encryption.
+Open **Building blocks**.
+
+### The four tools
+
+- **Symmetric encryption**: uses one shared key and is fast, so it protects the actual data.
+- **Public-key encryption**: uses a key pair, which solves the problem of agreeing on a key in advance but is much slower.
+- **Key exchange**: real protocols use both kinds of encryption. A public-key method creates a fresh session key, then symmetric encryption carries the traffic.
+- **Hashes and MACs**: MACs (message authentication codes, not the mandatory access control of <LessonLink id="rbac-mac" />) and hashes both give short fingerprints of data to detect tampering. A hash cannot be reversed and is not encryption.
+
+### Which tool for which goal
 
 | Goal | Tool |
 |---|---|
@@ -13,16 +23,32 @@ Open **Building blocks**. **Symmetric encryption** uses one shared key and is fa
 | Detect changes | hash (SHA-256) compared with a value from a trusted source; a MAC such as HMAC (hash-based MAC) when the attacker could also replace the hash |
 | Prove who made it | digital signature |
 
+- **How to read it**: pick the row by the goal, not by the algorithm name.
+- **Hash vs MAC**: a plain hash is enough only when the reference value comes from a trusted source; a MAC also resists an attacker who can replace the hash.
+
 ## Establishing trust
 
-Open **Establishing trust**. Encryption to “Bob’s public key” helps only if the key really is Bob’s — otherwise a man in the middle can substitute their own. A **digital signature** binds a message to a private key. A **certificate** is a signature over “this name ↔ this public key”, made by an authority. The client trusts a small set of root authorities shipped with the system; a **chain of trust** of signatures leads from the server’s certificate up to one of them.
+Open **Establishing trust**.
+
+- **The problem**: encryption to “Bob’s public key” helps only if the key really is Bob’s. Otherwise a man in the middle can substitute their own.
+- **Digital signature**: binds a message to a private key.
+- **Certificate**: a signature over “this name ↔ this public key”, made by an authority.
+- **Root authorities**: the client trusts a small set of them, shipped with the system.
+- **Chain of trust**: a chain of signatures leads from the server’s certificate up to one of the roots.
 
 ## What the OS contributes
 
-The operating system carries the trust anchors (root certificates, signing keys for updates), supplies cryptographically strong random numbers, protects private keys in files (<LessonLink id="file-permissions" />) and in hardware such as TPMs (Trusted Platform Modules), and uses encryption for disks and network traffic. Secure boot extends the chain of trust down to the firmware: each stage verifies the signature of the next before running it.
+- **Trust anchors**: the OS carries root certificates and signing keys for updates.
+- **Randomness**: it supplies cryptographically strong random numbers.
+- **Key protection**: it protects private keys in files (<LessonLink id="file-permissions" />) and in hardware such as TPMs (Trusted Platform Modules).
+- **Encryption in use**: it uses encryption for disks and network traffic.
+- **Secure boot**: extends the chain of trust down to the firmware. Each stage verifies the signature of the next before running it.
 
 <Note kind="warn" title="Rules of thumb">
-Use well-reviewed libraries and current algorithms; never invent your own. Use *authenticated* encryption so tampering is detected. Keep private keys private, and use a cryptographically secure random number generator (on Linux, `getrandom()` or `/dev/urandom`).
+- Use well-reviewed libraries and current algorithms; never invent your own.
+- Use *authenticated* encryption so tampering is detected.
+- Keep private keys private.
+- Use a cryptographically secure random number generator (on Linux, `getrandom()` or `/dev/urandom`).
 </Note>
 
 <Note kind="tip" title="Try this">
@@ -31,4 +57,8 @@ Use the **Questions** tab in order: the key Alice encrypts with, why TLS (Transp
 
 ## On real systems
 
-TLS 1.3 (RFC 8446) is the protocol behind HTTPS: an ephemeral key exchange, a certificate chain checked against the system’s trust store, and authenticated symmetric encryption for the data. Linux provides `dm-crypt/LUKS` for disk encryption and the kernel crypto API; Windows has BitLocker and CryptoAPI with its successor CNG (Cryptography Next Generation); macOS has FileVault. Quantum computers could break today’s public-key algorithms (RSA and elliptic curves), and standardized post-quantum algorithms are being deployed alongside them.
+- **TLS 1.3 (RFC 8446)**: the protocol behind HTTPS. It uses an ephemeral key exchange, a certificate chain checked against the system’s trust store, and authenticated symmetric encryption for the data.
+- **Linux**: `dm-crypt/LUKS` for disk encryption and the kernel crypto API.
+- **Windows**: BitLocker and CryptoAPI with its successor CNG (Cryptography Next Generation).
+- **macOS**: FileVault.
+- **Quantum computers**: they could break today’s public-key algorithms (RSA and elliptic curves), and standardized post-quantum algorithms are being deployed alongside them.

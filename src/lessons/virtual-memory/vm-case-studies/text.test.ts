@@ -21,7 +21,7 @@ describe('vm-case-studies lesson text', () => {
   });
   it('Fix8: standby pages are repurposed directly, not demoted to the free list', () => {
     expect(content_en).not.toContain('oldest standby pages are repurposed as **free** pages');
-    expect(content_en).toContain('Standby pages are not moved to the free list');
+    expect(content_en).toContain('standby pages are not moved to the free list');
     expect(content_zh).toContain('standby page 不會被移到空閒串列');
     expect(JSON.stringify(NODES)).not.toContain('When a free page is needed');
   });
@@ -36,20 +36,18 @@ describe('vm-case-studies lesson text', () => {
   });
 
   it('Fix11 Gap: reverse mapping for shared pages, and overcommit vs. commit limit', () => {
-    expect(content_en).toContain('Linux keeps a **reverse map** (rmap)');
-    expect(content_en).toContain(
-      'one page-table entry (PTE); for a shared page that is a **prototype PTE**',
-    );
-    expect(content_en).toContain('Linux **overcommits** by default');
-    expect(content_en).toContain('the **commit limit** (roughly RAM plus the page files)');
+    expect(content_en).toContain('| Linux | **Reverse map** (rmap) |');
+    expect(content_en).toContain('points at one PTE; for a shared page that is a single entry');
+    expect(content_en).toContain('| Linux | **Overcommits** by default |');
+    expect(content_en).toContain('**commit limit** (roughly RAM plus the page files)');
     expect(content_zh).toContain('**反向映射**（reverse map，rmap）');
-    expect(content_zh).toContain('**prototype PTE**（原型 PTE）');
-    expect(content_zh).toContain('Linux 預設會 **overcommit**（過度承諾）');
+    expect(content_zh).toContain('**prototype page-table entry**（原型頁表項目，PTE）');
+    expect(content_zh).toContain('預設會 **overcommit**（過度承諾）');
     expect(content_zh).toContain('**提交上限**（commit limit，大致是 RAM 加上 page file）');
   });
   it('Fix13 M-vm-case-studies-01: zswap keeps incompressible pages as-is since 6.18', () => {
-    expect(content_en).toContain('sent straight to swap on disk by zswap up to 6.17');
-    expect(content_en).toContain('since 6.18 zswap keeps it uncompressed in its pool');
+    expect(content_en).toContain('zswap up to 6.17 sends them straight to swap on disk');
+    expect(content_en).toContain('since 6.18 zswap keeps the page uncompressed in its pool');
     expect(content_en).toContain('with writeback disabled rejects it, leaving it in RAM');
     expect(content_zh).toContain(
       'zswap 在 6.17 以前直接送到磁碟上的交換空間（自 6.18 起以未壓縮形式留在池中',
@@ -72,7 +70,7 @@ describe('vm-case-studies lesson text', () => {
   });
   it('Fix13 L-vm-case-studies-02: Windows repurposes from the lowest-priority standby list first', () => {
     expect(content_en).toContain(
-      'the oldest page of the lowest-priority standby list repurposed directly',
+      'the oldest page of the lowest-priority standby list is repurposed directly',
     );
     expect(content_zh).toContain('才直接挪用最低優先權 standby 串列中最舊的 page');
   });

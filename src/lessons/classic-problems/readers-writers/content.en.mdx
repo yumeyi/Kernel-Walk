@@ -1,22 +1,50 @@
 ## The problem
 
-A database, a cache or a configuration table is read far more often than it is written. Many **readers** can look at the data at the same time without harm, but a **writer** must have it to itself: no other writer and no reader. Using one mutex for everything is correct but wasteful, because it also serializes the readers. The readers–writers problem asks for a protocol that allows maximum concurrency among readers while keeping writers exclusive.
+- **Typical data**: a database, a cache or a configuration table is read far more often than it is written.
+- **Readers**: many **readers** can look at the data at the same time without harm.
+- **Writers**: a **writer** must have the data to itself: no other writer and no reader.
+- **One mutex for everything**: correct but wasteful, because it also serializes the readers.
+- **The goal**: a protocol that allows maximum concurrency among readers while keeping writers exclusive.
 
 ## Readers-preference (the “first” problem)
 
+### The protocol
+
 The classic solution uses two semaphores and a counter:
 
-- `w` (initially 1) is the lock on the data itself. A writer takes it for the whole write.
-- `readcount` records how many readers are inside, protected by its own `mutex`.
-- The **first** reader to arrive takes `w` on behalf of *all* readers; the **last** reader to leave releases it. Readers in between only change the counter and walk straight in.
+- `w` (initially 1): the lock on the data itself. A writer takes it for the whole write.
+- `readcount`: records how many readers are inside, protected by its own `mutex`.
+- **First and last reader**: the **first** reader to arrive takes `w` on behalf of *all* readers; the **last** reader to leave releases it. Readers in between only change the counter and walk straight in.
 
-Safety holds: a writer cannot get `w` while any reader is inside. But look at the writer’s wait. As long as one reader is inside, new readers keep arriving and the group never empties, the writer waits and is **starved**. The simulator counts how many readers get in after the writer has started waiting; the **Verifier** shows that both readers arriving after the writer can overtake it.
+### Safety and starvation
+
+- **Safety holds**: a writer cannot get `w` while any reader is inside.
+- **Writer starvation**: as long as one reader is inside, new readers keep arriving and the group never empties, the writer waits and is **starved**.
+- **What the simulator shows**: it counts how many readers get in after the writer has started waiting; the **Verifier** shows that both readers arriving after the writer can overtake it.
 
 ## Writers-preference (the “second” problem)
 
-To prevent writer starvation, a waiting writer must close the door to new readers. The original solution (Courtois, Heymans and Parnas, 1971) needs five semaphores and two counters: the first waiting writer takes `r`, which every reader must pass through; the last writer to finish reopens it. The result is the mirror image: *readers* can now starve if writers keep arriving, and the protocol is much harder to read. Compare the two code listings.
+### The protocol
 
-There is no free lunch. Any fixed preference lets one side starve the other; the remaining option is a **fair** lock that serves requests in arrival order (consecutive readers are still admitted together), at the cost of less concurrency.
+- **Idea**: to prevent writer starvation, a waiting writer must close the door to new readers.
+- **Original solution** (Courtois, Heymans and Parnas, 1971): five semaphores and two counters. The first waiting writer takes `r`, which every reader must pass through; the last writer to finish reopens it.
+
+### The mirror-image problem
+
+- **Readers can starve**: if writers keep arriving, *readers* now wait forever.
+- **Harder to read**: the protocol is much more complex. Compare the two code listings.
+
+### Comparing the two preferences
+
+| | Readers-preference | Writers-preference |
+| --- | --- | --- |
+| Semaphores and counters | Two semaphores (`w`, `mutex`) and one counter (`readcount`) | Five semaphores and two counters |
+| Who gets priority | Readers walk straight in while any reader is inside | A waiting writer closes `r` to new readers |
+| Who can starve | Writers | Readers |
+| Complexity | Short and easy to read | Much harder to read |
+
+- **Takeaway**: each fixed preference trades one starvation for the other, and the writer-friendly version also costs much more code.
+- **Fair lock**: any fixed preference lets one side starve the other; the remaining option is a **fair** lock that serves requests in arrival order (consecutive readers are still admitted together), at the cost of less concurrency.
 
 <Note kind="tip" title="Try this">
 Run *Readers-preference*: after R1 enters, W blocks, yet R2 and R3 still get in. Then run *Writers-preference*: R2 gets stuck behind the writer instead. Use the Verifier to compare the “most readers that can get in after the writer started waiting” for both versions.

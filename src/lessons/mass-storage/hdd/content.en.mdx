@@ -1,10 +1,31 @@
 ## Inside a hard disk
 
-A **hard disk drive** (HDD) stores data on one or more spinning **platters** coated with magnetic material. Each platter surface is divided into concentric circles, the **tracks**, and each track into **sectors**, the smallest unit the drive reads or writes (traditionally 512 bytes, today often 4 KB). A **read-write head** on a moving arm floats just above each surface. All heads move together, so the same track on every surface forms a **cylinder**: data in one cylinder can be reached without moving the arm. Outer tracks are longer and, with zoned recording, hold more sectors, so more data passes under the head per revolution: the transfer rate is higher there.
+### Physical layout
 
-The operating system sees the disk as a long array of numbered **logical blocks**. The controller maps them to platters, tracks and sectors, usually so that neighboring block numbers are physically close, which is what makes sequential access fast.
+- **Hard disk drive (HDD)**: stores data on one or more spinning **platters** coated with magnetic material.
+- **Track**: each platter surface is divided into concentric circles, the **tracks**.
+- **Sector**: each track is divided into **sectors**, the smallest unit the drive reads or writes (traditionally 512 bytes, today often 4 KB).
+- **Read-write head**: a head on a moving arm floats just above each surface.
+- **Cylinder**: all heads move together, so the same track on every surface forms a **cylinder**; data in one cylinder can be reached without moving the arm.
+- **Zoned recording**: outer tracks are longer and hold more sectors, so more data passes under the head per revolution and the transfer rate is higher there.
+
+| Unit | What it is | Why it matters |
+| --- | --- | --- |
+| Platter | Spinning magnetic disk | Holds the data |
+| Track | Concentric circle on a surface | Arm positions to a track |
+| Sector | Smallest read/write unit on a track | Unit of transfer |
+| Cylinder | Same track on every surface | Reachable without moving the arm |
+
+- **How to read it**: going down the table, the units get smaller, from the whole disk to the unit actually transferred.
+
+### What the operating system sees
+
+- **Logical blocks**: the OS sees the disk as a long array of numbered **logical blocks**.
+- **Mapping**: the controller maps them to platters, tracks and sectors, usually so that neighboring block numbers are physically close, which is what makes sequential access fast.
 
 ## Why a random read takes milliseconds
+
+### The three steps
 
 To read a block, the drive must:
 
@@ -12,11 +33,23 @@ To read a block, the drive must:
 2. **Wait for rotation**: let the platter turn until the wanted sector is under the head. On average that is half a revolution: 0.5 × 60,000 / RPM ms (RPM: revolutions per minute), which is 4.17 ms at 7,200 RPM and 2 ms at 15,000 RPM.
 3. **Transfer** the data at the media rate: size / rate.
 
+| Step | Kind | Typical cost |
+| --- | --- | --- |
+| Seek | Mechanical | 3–12 ms on average |
+| Rotational latency | Mechanical | 4.17 ms at 7,200 RPM; 2 ms at 15,000 RPM |
+| Transfer | Electronic | 0.03 ms for 4 KB |
+
+- **How to read it**: the two mechanical steps dominate, and a faster spindle only shrinks the rotation part.
+
+### Putting it together
+
 ```
 access time = seek + rotational latency + (controller overhead) + transfer
 ```
 
-Steps 1 and 2 are mechanical and together are called **positioning time**. For a 4 KB read the transfer takes 0.03 ms, so a 150 MB/s disk delivers only about 0.3 MB/s when requests are random: it is the *positioning* that costs, not the data movement.
+- **Positioning time**: the seek and rotation steps are mechanical and together are called **positioning time**.
+- **Random 4 KB read**: the transfer takes 0.03 ms, so a 150 MB/s disk delivers only about 0.3 MB/s when requests are random.
+- **Takeaway**: it is the *positioning* that costs, not the data movement.
 
 <Note kind="tip" title="Try this">
 Start with “7200 RPM disk, random 4 KB read”, then switch to “Same disk, sequential 1 MB reads”. Throughput jumps by orders of magnitude. Then drag the request size in the Inputs panel: roughly how large must a random request be to reach half of the media rate?

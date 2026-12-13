@@ -1,36 +1,58 @@
 ## The assumption behind every proof
 
-Peterson’s algorithm (<LessonLink id="software-mutual-exclusion">Software Solutions</LessonLink>) and the other textbook proofs assume **sequential consistency** (SC): the result of any execution is as if all memory operations of all CPUs ran in *one* global order that respects each CPU’s program order. No real high-performance CPU gives you that for free.
+- **Sequential consistency** (SC): Peterson’s algorithm (<LessonLink id="software-mutual-exclusion">Software Solutions</LessonLink>) and the other textbook proofs assume that the result of any execution is as if all memory operations of all CPUs ran in *one* global order that respects each CPU’s program order. No real high-performance CPU gives you that for free.
 
-Why not? Waiting for every store to reach memory (or the shared cache) before going on would stall the CPU. So a CPU puts a store into a small private **store buffer** and carries on; the store drains to memory a little later. Compilers, too, move and merge accesses as long as a single thread cannot tell the difference.
+### Why real hardware breaks it
+
+- **Store buffer**: waiting for every store to reach memory (or the shared cache) before going on would stall the CPU. So a CPU puts a store into a small private store buffer and carries on; the store drains to memory a little later.
+- **Compilers**: they also move and merge accesses, as long as a single thread cannot tell the difference.
 
 ## The store buffer in the simulator
 
 In the *Store buffers (x86-TSO)* model (TSO, *total store order*, is x86’s memory model) each CPU has a FIFO (first in, first out) buffer:
 
-- a **store** goes into the CPU’s own buffer and reaches memory only when you press *Write back* (one store per press, oldest first);
-- a **load** first looks in its own buffer (*store forwarding*), otherwise reads memory;
-- *Sequentially consistent* mode writes stores directly to memory, for comparison.
+- **Store**: goes into the CPU’s own buffer and reaches memory only when you press *Write back* (one store per press, oldest first).
+- **Load**: first looks in its own buffer (*store forwarding*), otherwise reads memory.
+- **Sequentially consistent mode**: writes stores directly to memory, for comparison.
 
-The classic test is **store buffering**: `x = 1; r = y` on one CPU and `y = 1; r = x` on the other. Under SC at least one load must see 1. Load the first preset: both stores sit in their buffers, both loads read memory, and both get **0**: the loads have effectively moved before the stores. The Verifier lists all outcomes: three under SC, four with store buffers.
+### The store-buffering test
+
+- **The program**: `x = 1; r = y` on one CPU and `y = 1; r = x` on the other. Under SC at least one load must see 1.
+- **What happens with buffers**: load the first preset. Both stores sit in their buffers, both loads read memory, and both get **0**: the loads have effectively moved before the stores.
+- **Outcomes**: the Verifier lists all of them: three under SC, four with store buffers.
 
 ## Peterson’s algorithm breaks
 
-Peterson’s entry section is exactly this pattern: store `flag[i]`, store `turn`, then *load* the other flag. With store buffers, both threads can read the other’s old flag (still 0) and walk into the critical section. Load the *Peterson on a store-buffer CPU* preset and watch the banner; the Verifier finds this schedule by itself, and shows the algorithm is correct in the SC model.
+- **The pattern**: Peterson’s entry section is exactly store `flag[i]`, store `turn`, then *load* the other flag.
+- **The failure**: with store buffers, both threads can read the other’s old flag (still 0) and walk into the critical section.
+- **See it**: load the *Peterson on a store-buffer CPU* preset and watch the banner. The Verifier finds this schedule by itself, and shows the algorithm is correct in the SC model.
 
 ## Fences
 
-A **memory barrier** (fence) is an instruction that restricts reordering. `mfence` on x86 waits until the store buffer is empty, so every earlier store is visible before any later load. Switch the fence option on and the Verifier no longer finds a violation (and the 0/0 outcome disappears). Barriers come in different strengths, and the cheaper ones are enough in many cases:
+- **Memory barrier** (fence): an instruction that restricts reordering. `mfence` on x86 waits until the store buffer is empty, so every earlier store is visible before any later load.
+- **Effect in the simulator**: switch the fence option on and the Verifier no longer finds a violation (and the 0/0 outcome disappears).
 
-- **Full** barrier: no reordering across it (`mfence`, `dmb ish` on ARM, `smp_mb()` in Linux).
-- **Release / acquire**: a store with *release* makes all earlier accesses visible before it; a load with *acquire* happens before all later accesses. Message passing (publish data, then a flag) needs exactly this pair.
-- Lock and unlock operations contain the right barriers, so data protected by a mutex needs no extra ones.
+Barriers come in different strengths, and the cheaper ones are enough in many cases:
+
+| Barrier | What it guarantees | Examples |
+| --- | --- | --- |
+| Full | No reordering across it | `mfence`, `dmb ish` on ARM, `smp_mb()` in Linux |
+| Release / acquire | A store with *release* makes all earlier accesses visible before it; a load with *acquire* happens before all later accesses | Message passing (publish data, then a flag) needs exactly this pair |
+| Lock / unlock | Contain the right barriers | Data protected by a mutex needs no extra ones |
+
+- **How to read it**: the rows go from the strongest, most general barrier to cheaper ones that suffice for a specific pattern.
+- **Practical rule**: use release/acquire for publish-then-flag code, and rely on locks for mutex-protected data.
 
 ## Memory models of real CPUs
 
-- **x86-TSO** reorders only store → load (as simulated). Stores stay in order, loads stay in order.
-- **ARM and POWER** are *weakly ordered*: independent loads and stores may also be reordered, so even the message-passing test (`x = 1; y = 1` and `r1 = y; r2 = x`) can show r1 = 1 with r2 = 0. The simulator’s *Message passing* program shows that this cannot happen on x86; on ARM it can unless release/acquire is used.
-- **Compilers** reorder too. In C, `volatile` is not a memory barrier for threads. Use C11 atomics (`_Atomic`, `atomic_thread_fence`), or in the Linux kernel `READ_ONCE`/`WRITE_ONCE` and `smp_mb()`, `smp_rmb()`, `smp_wmb()`.
+| Model | What may be reordered | Notes |
+| --- | --- | --- |
+| x86-TSO | Only store → load (as simulated) | Stores stay in order, loads stay in order |
+| ARM and POWER | *Weakly ordered*: independent loads and stores too | Even the message-passing test (`x = 1; y = 1` and `r1 = y; r2 = x`) can show r1 = 1 with r2 = 0 |
+
+- **Message passing in the simulator**: the *Message passing* program shows that this cannot happen on x86; on ARM it can unless release/acquire is used.
+- **Compilers reorder too**: in C, `volatile` is not a memory barrier for threads. Use C11 atomics (`_Atomic`, `atomic_thread_fence`), or in the Linux kernel `READ_ONCE`/`WRITE_ONCE` and `smp_mb()`, `smp_rmb()`, `smp_wmb()`.
+- **Takeaway**: the weaker the hardware model, the more you depend on explicit barriers.
 
 <Note kind="tip" title="Try this">
 Run *Store buffering* with the SC model and see whether you can find 0/0 by hand. Then switch to store buffers and find it. Add `mfence` and try again: which button is disabled, and why?
@@ -38,4 +60,11 @@ Run *Store buffering* with the SC model and see whether you can find 0/0 by hand
 
 ## On real systems
 
-x86 CPUs implement TSO; the extra cost of a full barrier is why compilers and libraries use `lock`-prefixed instructions or `xchg` (which imply a full barrier) for sequentially consistent stores. ARM has release/acquire instructions (`stlr`/`ldar`) that are cheaper than full fences, and RISC-V expresses the same idea with `.aq`/`.rl` bits on its atomic instructions. The Linux kernel documents its rules in `Documentation/memory-barriers.txt` and the formal *Linux-kernel memory model*. `herd7` computes which outcomes a memory model allows for litmus tests like these, and `litmus7` runs them on real hardware.
+| Platform | What it does |
+| --- | --- |
+| x86 | Implements TSO; the extra cost of a full barrier is why compilers and libraries use `lock`-prefixed instructions or `xchg` (which imply a full barrier) for sequentially consistent stores |
+| ARM | Has release/acquire instructions (`stlr`/`ldar`) that are cheaper than full fences |
+| RISC-V | Expresses the same idea with `.aq`/`.rl` bits on its atomic instructions |
+| Linux kernel | Documents its rules in `Documentation/memory-barriers.txt` and the formal *Linux-kernel memory model* |
+
+- **Tools**: `herd7` computes which outcomes a memory model allows for litmus tests like these, and `litmus7` runs them on real hardware.

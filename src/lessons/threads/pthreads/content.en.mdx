@@ -1,22 +1,52 @@
 ## The Pthreads API
 
-**Pthreads** is the POSIX thread API: a specification, implemented on Linux (NPTL, the Native POSIX Thread Library in glibc), macOS and the BSDs as a one-to-one mapping (<LessonLink id="threading-models">threading models</LessonLink>). Compile with `gcc -pthread`. Three calls cover the life cycle:
+### What it is
+
+- **Pthreads**: the POSIX thread API, a specification.
+- **Implementations**: Linux (NPTL, the Native POSIX Thread Library in glibc), macOS and the BSDs, as a one-to-one mapping (<LessonLink id="threading-models">threading models</LessonLink>).
+- **Building**: compile with `gcc -pthread`.
+
+### The life-cycle calls
+
+Three calls cover the life cycle:
 
 - `pthread_create(&tid, attr, start_routine, arg)` starts a new thread that runs `start_routine(arg)`. It returns at once — the new thread is merely *ready*. The routine takes and returns a `void *`, which is how data gets in and out.
 - `pthread_join(tid, &result)` blocks the caller until `tid` ends, stores its return value, and releases the thread’s resources. If the thread already finished, it returns immediately.
 - `pthread_detach(tid)` says nobody will join; the thread cleans up after itself when it ends.
 
-A thread also ends by calling `pthread_exit(value)` or when its start routine returns. All threads of a process share the address space, so they can read each other’s data — which is what makes the next section necessary.
+| Call | Who calls it | Effect | Waits? |
+| --- | --- | --- | --- |
+| `pthread_create` | Parent | Starts a thread running `start_routine(arg)` | No: returns at once, new thread is *ready* |
+| `pthread_join` | Anyone who needs the thread to end | Gets the return value, releases resources | Blocks until `tid` ends (immediate if already finished) |
+| `pthread_detach` | Anyone | Thread cleans up after itself | No |
+
+- **How to read it**: `create` starts, `join` waits and collects, `detach` gives up the right to collect.
+
+### Ending a thread
+
+- **Two ways to end**: call `pthread_exit(value)`, or let the start routine return.
+- **Shared address space**: all threads of a process share it, so they can read each other’s data, which is what makes the next section necessary.
 
 ## Passing arguments safely
 
-Pick **Bug: passing &i**. The call `pthread_create(…, &i)` copies the *pointer*; every thread points at the same variable, so each prints whatever `i` holds at the moment it reads it — often 1 2 3, sometimes 2 2 3 or 3 3 3. The result depends on scheduling and differs from run to run; the simulation shows the extreme case. This is a <LessonLink id="race-condition">race condition</LessonLink>: the outcome depends on who gets to run first. Each thread needs its own copy of the data, which must stay valid until the thread has read it:
+### The bug
 
-- an element of an array that outlives the threads (**Fix: one argument each**),
-- a `malloc`ed struct per thread (the thread frees it),
-- a small integer passed by value, cast through `intptr_t`.
+- **Bug: passing &i**: pick this preset. `pthread_create(…, &i)` copies the *pointer*, so every thread points at the same variable.
+- **What gets printed**: each thread prints whatever `i` holds at the moment it reads it — often 1 2 3, sometimes 2 2 3 or 3 3 3. The result depends on scheduling and differs from run to run; the simulation shows the extreme case.
+- **Why**: this is a <LessonLink id="race-condition">race condition</LessonLink>, because the outcome depends on who gets to run first.
 
-Never pass the address of a local variable of a function that may return before the thread has read it.
+### The fixes
+
+Each thread needs its own copy of the data, which must stay valid until the thread has read it:
+
+| Way to pass | Who owns the data | Note |
+| --- | --- | --- |
+| An element of an array that outlives the threads (**Fix: one argument each**) | The array | The array must outlive the threads |
+| A `malloc`ed struct per thread | The thread frees it | One allocation per thread |
+| A small integer passed by value | Nobody; it is a copy | Cast through `intptr_t` |
+
+- **Takeaway**: all three give each thread data of its own that is still valid when the thread reads it.
+- **Never**: pass the address of a local variable of a function that may return before the thread has read it.
 
 <Note kind="tip" title="Try this">
 In **Create & join**, watch main block on the first join until the first thread has finished. The second thread finishes before main reaches its second join, so that join returns immediately.
@@ -24,10 +54,25 @@ In **Create & join**, watch main block on the first join until the first thread 
 
 ## Joining, detaching and exiting
 
-Every thread should be either joined or detached; a joinable thread that nobody joins keeps its stack and bookkeeping (a “zombie thread”) until the process ends. Detach fire-and-forget workers; join threads whose result you need or whose completion you must wait for.
+### Join or detach
 
-Watch the **Detach** example: `return` from `main` is equivalent to `exit()`, which ends the whole process — including detached threads that are still running. To let other threads finish, end `main` with `pthread_exit(NULL)` (only the main thread ends), or join them.
+- **Rule**: every thread should be either joined or detached.
+- **Cost of neither**: a joinable thread that nobody joins keeps its stack and bookkeeping (a “zombie thread”) until the process ends.
+
+| Choice | Use it for | Result |
+| --- | --- | --- |
+| Join | Threads whose result you need or whose completion you must wait for | Caller collects the result and resources are released |
+| Detach | Fire-and-forget workers | The thread cleans up after itself |
+
+- **How to read it**: pick by whether anyone needs to wait for the thread.
+
+### Ending `main`
+
+- **Detach example**: watch it. `return` from `main` is equivalent to `exit()`, which ends the whole process — including detached threads that are still running.
+- **To let others finish**: end `main` with `pthread_exit(NULL)` (only the main thread ends), or join them.
 
 ## Beyond the basics
 
-Pthreads also provides cancellation (<LessonLink id="threading-issues">see Threading Issues</LessonLink>), attributes (stack size, detach state), and the synchronization primitives — mutexes, condition variables, read-write locks — covered in the <LessonLink id="mutex-spinlock">synchronization chapters</LessonLink>. Windows has `CreateThread`, and Java has `Thread`/`ExecutorService`; the ideas are the same, while libraries that hide thread management are the subject of <LessonLink id="implicit-threading">implicit threading</LessonLink>.
+- **Also in Pthreads**: cancellation (<LessonLink id="threading-issues">see Threading Issues</LessonLink>), attributes (stack size, detach state), and the synchronization primitives — mutexes, condition variables, read-write locks — covered in the <LessonLink id="mutex-spinlock">synchronization chapters</LessonLink>.
+- **Other platforms**: Windows has `CreateThread`, and Java has `Thread`/`ExecutorService`; the ideas are the same.
+- **Hiding thread management**: libraries that do this are the subject of <LessonLink id="implicit-threading">implicit threading</LessonLink>.

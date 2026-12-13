@@ -1,20 +1,42 @@
 ## The disk is slow, memory is not
 
-A disk access takes milliseconds, or tens of microseconds on an SSD (solid-state drive); a memory access takes nanoseconds. The single most effective file-system optimization is to **keep recently used blocks in memory** and avoid the device. The simulator replays a short stream of block accesses through an LRU (least recently used) cache of adjustable size; time is counted as what the *program waits*: 1 unit for a hit, 10 for a disk access it has to wait for.
+- **Latency gap**: a disk access takes milliseconds, or tens of microseconds on an SSD (solid-state drive); a memory access takes nanoseconds.
+- **Main optimization**: the single most effective file-system optimization is to **keep recently used blocks in memory** and avoid the device.
+- **How the simulator counts**: it replays a short stream of block accesses through an LRU (least recently used) cache of adjustable size; time is counted as what the *program waits*: 1 unit for a hit, 10 for a disk access it has to wait for.
 
 ## Buffer cache and unified page cache
 
-A **buffer cache** holds disk blocks. Old UNIX systems kept it separate from virtual memory; if a file was also memory-mapped (<LessonLink id="memory-mapped-files">Memory-Mapped Files</LessonLink>), its data lived twice — in the page cache for `mmap` and in the buffer cache for `read()` — and the two copies had to be kept consistent. A **unified page cache** caches file data as virtual-memory pages, so `read()`, `write()` and `mmap()` all share one copy, and file pages compete with program memory for frames under the same replacement policy (<LessonLink id="page-replacement">Page Replacement</LessonLink>). Linux, modern BSDs and Windows all use unified caches.
+| | Buffer cache | Unified page cache |
+| --- | --- | --- |
+| What it holds | Disk blocks | File data as virtual-memory pages |
+| Relation to virtual memory | Separate (old UNIX systems) | Same pool and same replacement policy (<LessonLink id="page-replacement">Page Replacement</LessonLink>) |
+| `read()` / `write()` | Use the buffer cache | Share one copy |
+| `mmap()` | Uses the page cache, so data lives twice and the copies must be kept consistent | Shares the same copy |
+
+- **Buffer cache**: holds disk blocks. If a file was also memory-mapped (<LessonLink id="memory-mapped-files">Memory-Mapped Files</LessonLink>), its data lived twice, in the page cache for `mmap` and in the buffer cache for `read()`, and the two copies had to be kept consistent.
+- **Unified page cache**: caches file data as virtual-memory pages, so `read()`, `write()` and `mmap()` all share one copy, and file pages compete with program memory for frames under the same replacement policy.
+- **Who uses it**: Linux, modern BSDs and Windows all use unified caches.
+- **How to read it**: the unified cache removes double copies and lets one policy balance file data against program memory.
 
 ## Optimizing reads
 
-- **Read-ahead.** When the access pattern looks sequential, fetch the next few blocks in the background so they are already in memory when the program asks. The disk does the same (or more) work, but the program no longer waits. Wrongly guessing wastes I/O, so the window is adjusted dynamically.
-- **Free-behind.** In a sequential scan, a block just read will not be needed again soon, yet LRU would keep it and evict blocks that *will* be reused. Free-behind drops the used block immediately. (Some systems use scan-resistant policies instead.)
+- **Read-ahead**: when the access pattern looks sequential, fetch the next few blocks in the background so they are already in memory when the program asks.
+  - **Effect**: the disk does the same (or more) work, but the program no longer waits.
+  - **Risk**: wrongly guessing wastes I/O, so the window is adjusted dynamically.
+- **Free-behind**: in a sequential scan, a block just read will not be needed again soon, yet LRU would keep it and evict blocks that *will* be reused. Free-behind drops the used block immediately. (Some systems use scan-resistant policies instead.)
 
 ## Optimizing writes
 
-- **Synchronous (write-through)** writes reach the disk before `write()` returns: safe, slow.
-- **Asynchronous (write-back / delayed)** writes mark the cached block *dirty* and return at once; a background flush writes it later. Repeated updates to one block **coalesce** into one disk write, and the system can sort writes to reduce seeks. The cost is a window in which acknowledged data exists only in memory: a crash loses it. Applications that need durability call `fsync()`, and file systems protect their own metadata with <LessonLink id="journaling">journaling</LessonLink>.
+| Policy | When data reaches the disk | Strength | Cost |
+| --- | --- | --- | --- |
+| Synchronous (write-through) | Before `write()` returns | Safe | Slow |
+| Asynchronous (write-back / delayed) | Later, by a background flush | Fast; repeated updates **coalesce**; writes can be sorted to reduce seeks | Acknowledged data exists only in memory for a while |
+
+- **Synchronous (write-through)**: writes reach the disk before `write()` returns: safe, slow.
+- **Asynchronous (write-back / delayed)**: writes mark the cached block *dirty* and return at once; a background flush writes it later. Repeated updates to one block **coalesce** into one disk write, and the system can sort writes to reduce seeks.
+- **Crash window**: the cost is a window in which acknowledged data exists only in memory: a crash loses it.
+- **Durability**: applications that need durability call `fsync()`, and file systems protect their own metadata with <LessonLink id="journaling">journaling</LessonLink>.
+- **How to read it**: write-back trades a short loss window for speed; `fsync()` and journaling close that window where it matters.
 
 <Note kind="tip" title="Try this">
 Load **Hot blocks + big scan** and uncheck *free-behind*: the scan evicts the hot blocks and the hit count drops. Then compare **Rewriting blocks** with synchronous and write-back policies on the **With vs without** tab.
@@ -22,6 +44,16 @@ Load **Hot blocks + big scan** and uncheck *free-behind*: the scan evicts the ho
 
 ## On real systems
 
-Linux’s page cache does adaptive read-ahead per open file, writes back dirty pages after about 30 seconds or when too many accumulate (`vm.dirty_*` settings), and offers `O_DIRECT` to bypass the cache (databases manage their own) and `posix_fadvise()` to give hints. The same ideas appear in disk controllers and SSD firmware.
+### Linux page cache
 
-`O_DIRECT` comes with conditions. The buffer address, the file offset and the length must usually be multiples of the device’s logical block size (often 512 bytes or 4 KiB), or the call fails with `EINVAL` (some file systems instead fall back to buffered I/O). Nothing is read ahead or combined, so small direct reads and writes are slow, and the application has to do its own caching. Databases accept this because they already keep their own buffer pool: going through the page cache as well would hold every hot block in memory twice (double caching) and let the kernel’s write-back timing compete with the database’s own. Direct I/O is not the same as durable I/O, either: the data can still sit in the drive’s volatile cache until `fsync()` (or `O_DSYNC`) flushes it.
+- **Read-ahead**: adaptive, per open file.
+- **Write-back**: dirty pages are written back after about 30 seconds or when too many accumulate (`vm.dirty_*` settings).
+- **Bypass and hints**: `O_DIRECT` bypasses the cache (databases manage their own) and `posix_fadvise()` gives hints.
+- **Elsewhere**: the same ideas appear in disk controllers and SSD firmware.
+
+### Conditions of `O_DIRECT`
+
+- **Alignment**: the buffer address, the file offset and the length must usually be multiples of the device’s logical block size (often 512 bytes or 4 KiB), or the call fails with `EINVAL` (some file systems instead fall back to buffered I/O).
+- **No help from the kernel**: nothing is read ahead or combined, so small direct reads and writes are slow, and the application has to do its own caching.
+- **Why databases accept it**: they already keep their own buffer pool: going through the page cache as well would hold every hot block in memory twice (double caching) and let the kernel’s write-back timing compete with the database’s own.
+- **Not durable by itself**: direct I/O is not the same as durable I/O, either: the data can still sit in the drive’s volatile cache until `fsync()` (or `O_DSYNC`) flushes it.

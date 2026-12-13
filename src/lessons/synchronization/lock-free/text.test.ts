@@ -5,7 +5,7 @@ import quiz from './quiz';
 
 describe('lock-free lesson text', () => {
   it('Fix5: transactional memory gets its own paragraph', () => {
-    expect(content_en).toContain('your own.\n\n**Transactional memory**');
+    expect(content_en).toContain('### Transactional memory');
   });
 
   it('Fix5: a version tag does not prevent use-after-free', () => {

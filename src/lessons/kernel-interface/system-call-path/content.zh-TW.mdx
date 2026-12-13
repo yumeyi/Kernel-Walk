@@ -1,8 +1,24 @@
 ## 從 printf 到核心
 
-大多數程式從不自己發出系統呼叫（system call）。它們呼叫函式庫（library）函式，而在更下層的某處，libc 才進入核心。讓我們在 x86-64 Linux 上跟著 `printf("hi\n")`。
+- **函式庫函式**：大多數程式從不自己發出系統呼叫（system call）。它們呼叫函式庫（library）函式，而在更下層的某處，libc 才進入核心。
+- **範例**：在 x86-64 Linux 上跟著 `printf("hi\n")`。
 
 ## 逐層走一遍
+
+### 總覽
+
+| 層 | 執行位置 | 角色 |
+| --- | --- | --- |
+| `printf()` | 使用者空間 | 把文字格式化到緩衝區，最後用 `write()` 寫出 |
+| `write()` wrapper（包裝函式） | 使用者空間 | 讓系統呼叫看起來像一般函式呼叫 |
+| `syscall` 指令 | CPU，由使用者進入核心 | 切換到 ring 0，並跳到核心指定的位址 |
+| 進入程式碼與 `do_syscall_64` | 核心 | 切換 kernel stack（核心堆疊）、儲存暫存器、檢查編號 |
+| 系統呼叫表與處理常式 | 核心 | 依編號分派並做真正的工作 |
+| `sysret` | CPU，由核心回到使用者 | 恢復 `rip` 並回到 ring 3 |
+
+- **重點導讀**：只有中間幾列在核心中執行；其上與其下都是使用者空間的程式碼，或單一條 CPU 指令。
+
+### 逐步說明
 
 1. **printf()** 是一個一般的 libc 函式。它把文字格式化到（使用者空間的）緩衝區（buffer），最後用 `write()` 寫出。
 2. **write()** 是一個小小的 **wrapper**（包裝函式）。它不是核心，而是使用者空間的程式碼，唯一的工作是讓系統呼叫看起來像個函式。
@@ -20,12 +36,35 @@
 
 ## 錯誤
 
-核心以回傳**負的錯誤編號**來回報失敗（`-EBADF` = −9）。libc 的 wrapper 把落在 −4095…−1 的任何值轉成 C 的慣例：回傳 **−1** 並設定執行緒區域的 **`errno`**。用 `perror()` 或 `strerror(errno)` 來讀它。因為核心從不信任使用者的參數，錯誤的指標與描述子只會產生錯誤，而不會讓系統當掉（`EFAULT`、`EBADF`）。
+- **核心端**：核心以回傳**負的錯誤編號**來回報失敗（`-EBADF` = −9）。
+- **libc 端**：wrapper 把落在 −4095…−1 的任何值轉成 C 的慣例：回傳 **−1** 並設定執行緒區域的 **`errno`**。
+- **讀取方式**：用 `perror()` 或 `strerror(errno)` 來讀它。
+- **安全性**：核心從不信任使用者的參數，所以錯誤的指標與描述子只會產生錯誤，而不會讓系統當掉（`EFAULT`、`EBADF`）。
 
 ## 成本
 
-一次系統呼叫比切換到另一個行程便宜得多，卻比一次函式呼叫貴得多。核心被映射在每個行程位址空間的頂端，並以 page table（頁表）的使用者／管理者位元（user/supervisor bit）保護，所以進入核心通常不必切換 page table：模式切換、暫存器的儲存與恢復，以及各種檢查，成本約在數百奈秒的量級（大約 100–300 ns）。安全緩解措施會讓它更貴。Meltdown 攻擊（2018 年）之後，Linux 4.15 加入了核心 page table 隔離（kernel page-table isolation，KPTI）：使用者模式改用幾乎不映射核心的 page table，所以每次進出核心反而都要切換 page table（不受影響的 CPU 上則不啟用）。針對 Spectre 與後來其他推測執行（speculative execution）攻擊的緩解措施，還會在進出核心時加上屏障或清除緩衝區。這就是為什麼函式庫會**批次處理**：`printf` 會先累積很多字元，才呼叫一次 `write()`（見<LessonLink id="api-vs-syscall">API 與系統呼叫</LessonLink>）。
+### 基本成本
+
+- **相對成本**：一次系統呼叫比切換到另一個行程便宜得多，卻比一次函式呼叫貴得多。
+- **不必切換 page table**：核心被映射在每個行程位址空間的頂端，並以 page table（頁表）的使用者／管理者位元（user/supervisor bit）保護，所以進入核心通常不必切換 page table。
+- **典型數字**：模式切換、暫存器的儲存與恢復，以及各種檢查，成本約在數百奈秒的量級（大約 100–300 ns）。
+
+### 安全緩解措施
+
+| 緩解措施 | 對抗 | 增加的成本 |
+| --- | --- | --- |
+| 核心 page table 隔離（KPTI） | Meltdown（2018 年） | 使用者模式改用幾乎不映射核心的 page table，所以每次進出核心反而都要切換 page table；不受影響的 CPU 上則不啟用 |
+| Spectre 與後來的緩解措施 | 推測執行（speculative execution）攻擊 | 在進出核心時加上屏障或清除緩衝區 |
+
+- **KPTI 細節**：Meltdown 攻擊之後，Linux 4.15 加入了核心 page table 隔離（kernel page-table isolation，KPTI）。
+- **重點導讀**：緩解措施讓每次穿越比基本成本更貴，這就是為什麼函式庫會**批次處理**：`printf` 會先累積很多字元，才呼叫一次 `write()`（見<LessonLink id="api-vs-syscall">API 與系統呼叫</LessonLink>）。
 
 ## 實際系統
 
-其他架構使用不同的指令與暫存器（ARM 的 `svc`、RISC-V 的 `ecall`、32 位元 x86 較舊的 `int 0x80` 與 `sysenter`）；*編號*也因架構而異。Windows 應用程式呼叫 `kernel32`／`ntdll` 的函式，由 `ntdll` 執行 `syscall` 指令（GUI 相關的呼叫則由 `win32u.dll` 發出）。Linux 還提供 **vDSO**（virtual dynamic shared object，虛擬動態共享物件），這是核心映射進來的一個小型使用者空間函式庫，使 `gettimeofday()` 這類無害的呼叫完全不必進入核心。暫存器之外的參數如何傳遞，是下一課的主題（<LessonLink id="syscall-parameters">參數傳遞</LessonLink>）。
+| 平台 | 差異 |
+| --- | --- |
+| 其他架構 | 使用不同的指令與暫存器：ARM 的 `svc`、RISC-V 的 `ecall`、32 位元 x86 較舊的 `int 0x80` 與 `sysenter`；*編號*也因架構而異 |
+| Windows | 應用程式呼叫 `kernel32`／`ntdll` 的函式，由 `ntdll` 執行 `syscall` 指令（GUI 相關的呼叫則由 `win32u.dll` 發出） |
+| Linux vDSO（virtual dynamic shared object，虛擬動態共享物件） | 核心映射進來的一個小型使用者空間函式庫，使 `gettimeofday()` 這類無害的呼叫完全不必進入核心 |
+
+- **下一課**：暫存器之外的參數如何傳遞，是<LessonLink id="syscall-parameters">參數傳遞</LessonLink>的主題。

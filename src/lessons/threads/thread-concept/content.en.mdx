@@ -1,25 +1,48 @@
 ## A thread is an execution, not a container
 
-A **<Term id="process" />** owns resources: an address space (code, global data, heap), open files, signal handlers, credentials. A **<Term id="thread" />** is one flow of execution inside that process. All threads of a process see the same memory and the same files; what each thread owns is only what it needs to run its own sequence of instructions:
+### Process and thread
 
-- a **program counter** and **register set**,
-- a **<Term id="stack" />** for its calls and local variables,
-- optionally **<Term id="tls" />** (e.g. `errno`).
+- **<Term id="process" />**: owns resources: an address space (code, global data, heap), open files, signal handlers, credentials.
+- **<Term id="thread" />**: one flow of execution inside that process. All threads of a process see the same memory and the same files.
+- **What a thread owns**: only what it needs to run its own sequence of instructions.
+  - **Program counter and register set**: where the thread is and its current values.
+  - **<Term id="stack" />**: its calls and local variables.
+  - **<Term id="tls" />** (optional): per-thread data such as `errno`.
+- **Kernel records**: per-thread state lives in a <Term id="tcb" />; per-process state stays in the <Term id="pcb" />.
 
-The kernel keeps this per-thread state in a <Term id="tcb" />; the per-process state stays in the <Term id="pcb" />.
+### Comparison
+
+| | Process | Thread |
+| --- | --- | --- |
+| Address space (code, globals, heap) | Owns it | Shares the process’s |
+| Open files, signal handlers, credentials | Owns them | Shares the process’s |
+| Program counter and registers | Held by its threads | Own |
+| Stack | Held by its threads | Own |
+| <Term id="tls" /> | Held by its threads | Own (optional) |
+| Kernel record | <Term id="pcb" /> | <Term id="tcb" /> |
+
+- **How to read it**: the process is the container of resources; the thread is the unit of execution that runs inside it.
 
 ## Why bother with threads
 
-- **Responsiveness** — one thread waits for the network or disk while another keeps the user interface alive.
-- **Cheap sharing** — threads communicate through ordinary memory instead of pipes or sockets.
-- **Economy** — creating a thread or switching between threads of one process doesn’t require a new address space, so it is much cheaper than creating or switching processes.
-- **Parallelism** — on a multicore CPU, threads of one process can run at the same time.
+- **Responsiveness**: one thread waits for the network or disk while another keeps the user interface alive.
+- **Cheap sharing**: threads communicate through ordinary memory instead of pipes or sockets.
+- **Economy**: creating a thread or switching between threads of one process doesn’t require a new address space, so it is much cheaper than creating or switching processes.
+- **Parallelism**: on a multicore CPU, threads of one process can run at the same time.
 
 ## The price of sharing
 
-Because globals and the heap are shared, two threads updating the same variable can interfere: `counter++` is a read-modify-write, and two threads can both read the old value. The example program may print a total smaller than 3. This is a **<Term id="race-condition" />**, explored next in <LessonLink id="race-condition">Race Condition</LessonLink>.
+### Shared data races
 
-The stack is private only by convention. Every stack lives in the same address space, so a pointer to a local variable can be passed to another thread — and becomes dangling once the function returns. That is why the example passes `&ids[i]`, which lives as long as `main()`, rather than `&i`.
+- **Cause**: globals and the heap are shared, so two threads updating the same variable can interfere.
+- **Example**: `counter++` is a read-modify-write, and two threads can both read the old value. The example program may print a total smaller than 3.
+- **Name**: this is a **<Term id="race-condition" />**, explored next in <LessonLink id="race-condition">Race Condition</LessonLink>.
+
+### Private stacks are only a convention
+
+- **Same address space**: every stack lives in the same address space, so a pointer to a local variable can be passed to another thread.
+- **Dangling pointer**: that pointer becomes dangling once the function returns.
+- **Why `&ids[i]`**: the example passes `&ids[i]`, which lives as long as `main()`, rather than `&i`.
 
 <Note kind="tip" title="Try this">
 Switch to **Two processes** and select *Global data*. After `fork()` each process has its own copy (shared copy-on-write until someone writes), so a write in the child is invisible to the parent — the opposite of the threaded case.
@@ -27,4 +50,10 @@ Switch to **Two processes** and select *Global data*. After `fork()` each proces
 
 ## On real systems
 
-POSIX threads (`pthread_create`, see <LessonLink id="pthreads">Pthreads</LessonLink>) are the standard API on Linux and macOS; Windows has `CreateThread`. On Linux both processes and threads are *tasks* created with `clone()`: the flags decide what is shared (`CLONE_VM` for the address space, `CLONE_FILES` for descriptors, and so on — see <LessonLink id="linux-clone">Linux Tasks & clone()</LessonLink>), so a thread is simply a task that shares almost everything with its creator.
+| System | Thread API or mechanism |
+| --- | --- |
+| Linux, macOS | POSIX threads (`pthread_create`, see <LessonLink id="pthreads">Pthreads</LessonLink>), the standard API |
+| Windows | `CreateThread` |
+| Linux kernel | Processes and threads are both *tasks* created with `clone()`; the flags decide what is shared (`CLONE_VM` for the address space, `CLONE_FILES` for descriptors, and so on — see <LessonLink id="linux-clone">Linux Tasks & clone()</LessonLink>) |
+
+- **Takeaway**: on Linux a thread is simply a task that shares almost everything with its creator.

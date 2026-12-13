@@ -1,25 +1,45 @@
 ## Let it happen, then look for it
 
-Prevention restricts how resources may be requested, and avoidance needs every process to declare its maximum in advance. Many systems do neither. They let deadlocks happen and **detect** them afterwards, then **recover**. This pays off when deadlocks are rare and the restrictions of prevention are expensive.
+- **Prevention**: restricts how resources may be requested.
+- **Avoidance**: needs every process to declare its maximum in advance.
+- **Detect and recover**: many systems do neither of the above. They let deadlocks happen, **detect** them afterwards, then **recover**. This pays off when deadlocks are rare and the restrictions of prevention are expensive.
 
 ## The detection algorithm
 
-For several instances of each resource type, keep three pieces of information: the **Allocation** matrix (what each process holds), the **Request** matrix (what each process is waiting for now) and the **Available** vector.
+### Inputs
+
+For several instances of each resource type, keep three pieces of information:
+
+- **Allocation** matrix: what each process holds.
+- **Request** matrix: what each process is waiting for now.
+- **Available** vector: what is free.
+
+### Steps
 
 1. Set Work = Available. Mark a process as finished if it holds nothing: it cannot be part of a cycle.
 2. Find an unfinished process whose Request ≤ Work. If there is none, go to step 4.
 3. Assume that process gets what it wants, finishes and releases its Allocation: Work += Allocation, and mark it finished. Go to step 2.
 4. Every process still unfinished is **deadlocked**.
 
-The assumption in step 3 is optimistic: a process that could be satisfied now is expected to finish and not ask for more. If it does ask again later, the next detection run will find it.
+- **Optimistic assumption**: in step 3 a process that could be satisfied now is expected to finish and not ask for more. If it does ask again later, the next detection run will find it.
 
-The algorithm looks like the safety algorithm of the Banker’s algorithm (<LessonLink id="bankers-algorithm">Banker’s Algorithm</LessonLink>), but it uses the *current Request* instead of the *maximum possible need*, so it reports a deadlock that exists now rather than an unsafe state that might lead to one.
+### Relation to similar algorithms
 
-With a single instance per resource the same question is a cycle search in a wait-for graph (see <LessonLink id="resource-allocation-graph">Resource-Allocation Graphs</LessonLink>).
+- **Banker’s algorithm**: the algorithm looks like its safety algorithm (<LessonLink id="bankers-algorithm">Banker’s Algorithm</LessonLink>), but it uses the *current Request* instead of the *maximum possible need*.
+- **Single instance per resource**: the same question is a cycle search in a wait-for graph (see <LessonLink id="resource-allocation-graph">Resource-Allocation Graphs</LessonLink>).
+
+| | Detection (this lesson) | Banker’s safety algorithm |
+| --- | --- | --- |
+| Compares Work with | current Request | maximum possible need |
+| Reports | a deadlock that exists now | an unsafe state that might lead to one |
+
+**Takeaway**: detection looks at what processes are waiting for now, so it never reports a deadlock that has not happened yet.
 
 ## Recovery
 
-Once a deadlock is found, break it by taking resources away from someone:
+Once a deadlock is found, break it by taking resources away from someone.
+
+### Approaches
 
 | Approach | What it does | Cost |
 | --- | --- | --- |
@@ -27,11 +47,17 @@ Once a deadlock is found, break it by taking resources away from someone:
 | Abort one at a time | Pick a victim, release its resources, run detection again | Fewer losses, but detection runs after every abort |
 | Preempt resources | Take resources from some process and give them to others, rolling the victim back to a safe point | Needs checkpoints; risk of starving the same victim |
 
-Victim selection can weigh priority, how long the process has run, how many resources it holds, how many more it needs and how many processes would need to be rolled back. To avoid starvation, a real system should also count how often a process has been chosen before.
+**Takeaway**: abort-all is the simplest and the most wasteful; the other two trade extra bookkeeping (repeated detection, checkpoints) for less lost work.
+
+### Choosing a victim
+
+- **Factors**: priority, how long the process has run, how many resources it holds, how many more it needs and how many processes would need to be rolled back.
+- **Starvation**: a real system should also count how often a process has been chosen before.
 
 ## When to run detection
 
-Running it on every request that cannot be granted finds a deadlock immediately but costs CPU time. Running it at fixed intervals, or when CPU utilization drops, costs less but leaves deadlocked processes idle longer, and with many cycles in the graph it becomes hard to say which request “caused” the deadlock.
+- **On every request that cannot be granted**: finds a deadlock immediately but costs CPU time.
+- **At fixed intervals, or when CPU utilization drops**: costs less but leaves deadlocked processes idle longer, and with many cycles in the graph it becomes hard to say which request “caused” the deadlock.
 
 <Note kind="tip" title="Try this">
 Load *P1 asks for one more A*. Watch P3 finish and release only (1, 1, 2): that is not enough for anyone else. Then switch to *Abort one at a time*: one abort is enough. Compare with *Abort all*.

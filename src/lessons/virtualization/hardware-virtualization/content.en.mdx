@@ -1,10 +1,23 @@
 ## Letting the CPU do it
 
-The previous lesson showed that x86 was hard to virtualize in software. Around 2005–2006 CPUs gained explicit support: **Intel VT-x** and **AMD-V**, and later extensions for memory. The guest kernel of a virtual machine (VM) runs in a special mode in which it can execute privileged instructions natively, and the hardware hands control to the hypervisor only for the events the hypervisor asks for.
+- **Background**: the previous lesson showed that x86 was hard to virtualize in software.
+- **Hardware support**: around 2005–2006 CPUs gained explicit support, **Intel VT-x** and **AMD-V**, and later extensions for memory.
+- **Guest mode**: the guest kernel of a virtual machine (VM) runs in a special mode in which it can execute privileged instructions natively.
+- **Control handoff**: the hardware hands control to the hypervisor only for the events the hypervisor asks for.
 
 ## VM entry and VM exit
 
-Open **VM exit and entry (CPUID)**. The hypervisor runs in *root* mode — on Intel, the root mode of VMX (Virtual Machine Extensions). It prepares a **VMCS** (virtual-machine control structure), a per-virtual-CPU structure that holds the guest state, the host state, and control bits saying what causes an exit. **VM entry** loads the guest state and switches to *non-root* mode. When something that must be handled occurs — here the `cpuid` instruction, which always exits — the CPU performs a **<Term id="vm-exit" />**: it saves the guest state into the VMCS, loads the host state, records the *exit reason* and continues in the hypervisor. After handling it, the hypervisor resumes the guest with another VM entry.
+### The mechanism
+
+Open **VM exit and entry (CPUID)**.
+
+- **Root mode**: the hypervisor runs in *root* mode; on Intel, the root mode of VMX (Virtual Machine Extensions).
+- **VMCS**: the **VMCS** (virtual-machine control structure) is a per-virtual-CPU structure that holds the guest state, the host state, and control bits saying what causes an exit.
+- **VM entry**: loads the guest state and switches to *non-root* mode.
+- **VM exit**: when something that must be handled occurs (here the `cpuid` instruction, which always exits), the CPU performs a **<Term id="vm-exit" />**. It saves the guest state into the VMCS, loads the host state, records the *exit reason* and continues in the hypervisor.
+- **Resuming**: after handling the exit, the hypervisor resumes the guest with another VM entry.
+
+### Compared with trap-and-emulate
 
 | | Trap-and-emulate (old) | Hardware-assisted |
 |---|---|---|
@@ -13,17 +26,44 @@ Open **VM exit and entry (CPUID)**. The hypervisor runs in *root* mode — on In
 | Sensitive but unprivileged instructions | a problem | no problem |
 | State switch | software | hardware, via the VMCS |
 
-An exit still costs hundreds of cycles at least, so hypervisors configure the VMCS to avoid unnecessary exits and use features such as posted interrupts and virtio.
+- **Takeaway**: the hardware removes the deprivileging trick, so the guest kernel keeps its privileges and only the events listed in the VMCS cause a switch.
+
+### Cost of an exit
+
+- **Exit cost**: a VM exit still costs hundreds of cycles at least.
+- **Mitigation**: hypervisors configure the VMCS to avoid unnecessary exits and use features such as posted interrupts and virtio.
 
 ## The memory dimension: nested paging
 
-Virtualizing memory is harder: the guest’s page tables map guest-virtual to *guest-physical* addresses, but guest-physical memory is not real memory. Before the hardware had help, the hypervisor kept **shadow page tables** (guest-virtual → host-physical) and had to intercept every guest change to its page tables, which was slow. **Nested paging** — Intel’s **EPT** (extended page tables), AMD’s **NPT** (nested page tables) — adds a second table, owned by the hypervisor, mapping guest-physical to host-physical.
+### The problem
 
-Open **EPT violation**. The guest touches a page its own tables map correctly, but the EPT has no entry: an *EPT violation* exits to the hypervisor, which allocates a frame, installs the mapping and resumes — demand paging one level down (<LessonLink id="demand-paging" />). Guest page faults stay in the guest.
+- **Two address levels**: the guest’s page tables map guest-virtual to *guest-physical* addresses, but guest-physical memory is not real memory.
+- **Shadow page tables**: before the hardware had help, the hypervisor kept **shadow page tables** (guest-virtual → host-physical) and had to intercept every guest change to its page tables, which was slow.
+- **Nested paging**: Intel’s **EPT** (extended page tables) and AMD’s **NPT** (nested page tables) add a second table, owned by the hypervisor, mapping guest-physical to host-physical.
+
+| | Shadow page tables | Nested paging (EPT / NPT) |
+|---|---|---|
+| Mapping kept by the hypervisor | guest-virtual → host-physical | guest-physical → host-physical |
+| Guest page-table changes | must be intercepted, which is slow | no interception needed |
+| Support | software | hardware |
+
+- **Takeaway**: nested paging moves the second translation into hardware, so the guest edits its own page tables freely.
+
+### EPT violation
+
+Open **EPT violation**.
+
+- **Trigger**: the guest touches a page its own tables map correctly, but the EPT has no entry.
+- **Handling**: the *EPT violation* exits to the hypervisor, which allocates a frame, installs the mapping and resumes. This is demand paging one level down (<LessonLink id="demand-paging" />).
+- **Guest page faults**: they stay in the guest.
 
 ## What nested paging costs
 
-Open **Two-dimensional page walk**. On a TLB (translation look-aside buffer) miss the CPU has to walk the guest’s four-level table, but every table address in it is guest-physical and needs its own four-level EPT walk. That is 4 × (4 + 1) + 4 = **24** memory references instead of 4 (<LessonLink id="tlb" />). The TLB caches the whole guest-virtual → host-physical result, so TLB reach and hit rate matter even more under virtualization, and huge pages help a lot.
+Open **Two-dimensional page walk**.
+
+- **Walk on a TLB miss**: on a TLB (translation look-aside buffer) miss the CPU has to walk the guest’s four-level table, but every table address in it is guest-physical and needs its own four-level EPT walk.
+- **Reference count**: that is 4 × (4 + 1) + 4 = **24** memory references instead of 4 (<LessonLink id="tlb" />).
+- **TLB importance**: the TLB caches the whole guest-virtual → host-physical result, so TLB reach and hit rate matter even more under virtualization, and huge pages help a lot.
 
 <Note kind="tip" title="Try this">
 Step through the walk and watch the counter jump 5 at a time: each guest level costs one entry read and four EPT references. Compare it with the “native walk needs 4” line.

@@ -9,9 +9,25 @@ Each <Term id="device-driver" first /> translates uniform system calls (<LessonL
 
 ## Buffering vs. caching
 
-Kernels insert **buffers** in RAM between devices and user space for three reasons: coping with **speed mismatches** between a slow producer and fast consumer, adapting **transfer-size mismatches** (such as network packets vs fixed storage blocks), and preserving **copy semantics** so an application editing its buffer after `write()` does not corrupt in-flight DMA (direct memory access) data.
+### Why kernels buffer
 
-With **unbuffered** I/O, the device and CPU take turns serially (in this model the device delivers straight into the user buffer, so there is no kernel-to-user copy). **Single buffering** lets the kernel begin reading block *i* + 1 as soon as block *i* is copied to user space — though if copying takes too long, single buffering can stall behind serial steps. **<Term id="double-buffering" first cap />** alternates between two kernel slots (**Buf A** and **Buf B**), allowing the device to fill one buffer while the CPU copies and processes the other.
+Kernels insert **buffers** in RAM between devices and user space for three reasons:
+
+- **Speed mismatch**: copes with a slow producer and a fast consumer.
+- **Transfer-size mismatch**: adapts differently sized units, such as network packets vs fixed storage blocks.
+- **Copy semantics**: an application editing its buffer after `write()` does not corrupt in-flight DMA (direct memory access) data.
+
+### Buffering schemes
+
+| Scheme | How it works | Limit |
+|---|---|---|
+| Unbuffered | Device and CPU take turns serially (in this model the device delivers straight into the user buffer, so there is no kernel-to-user copy) | No overlap at all |
+| Single buffering | The kernel begins reading block *i* + 1 as soon as block *i* is copied to user space | If copying takes too long, it can stall behind serial steps |
+| <Term id="double-buffering" first cap /> | Alternates between two kernel slots (**Buf A** and **Buf B**): the device fills one while the CPU copies and processes the other | Needs two kernel slots |
+
+- **Takeaway**: each scheme adds more overlap between device and CPU, and double buffering gives the most.
+
+### Buffer vs. cache
 
 | Property | Kernel Buffer | Kernel Cache |
 |---|---|---|
@@ -19,15 +35,26 @@ With **unbuffered** I/O, the device and CPU take turns serially (in this model t
 | Uniqueness | Often holds the **only** copy of in-transit bytes | Clean pages duplicate backing storage and can be evicted |
 | Failure risk | Dropping a buffer loses data | Dropping a clean cache page only triggers a later re-read |
 
+- **Takeaway**: a buffer may hold the only copy of the data, while a clean cache page is always a disposable duplicate.
+
 ## Spooling and device reservation
 
 A printer or tape drive cannot interleave lines from two processes at once. Letting processes acquire a direct exclusive lock blocks later processes for the entire print duration.
 
-**<Term id="spooling" cap />** (*Simultaneous Peripheral Operations On-Line*) writes each process’s output to a separate **spool file** on disk and puts a descriptor in a spool directory queue. Each calling process resumes as soon as its disk write finishes, while a privileged **spooler daemon** dequeues jobs one by one and streams them to the device.
+**<Term id="spooling" cap />** (*Simultaneous Peripheral Operations On-Line*) avoids this:
+
+- **Spool file**: each process’s output goes to a separate file on disk, and a descriptor is put in a spool directory queue.
+- **Caller resumes**: each calling process continues as soon as its disk write finishes.
+- **Spooler daemon**: a privileged daemon dequeues jobs one by one and streams them to the device.
 
 ## Error handling
 
-Transient glitches — bad cable checksums, CRC (cyclic redundancy check) retries, or temporary media busy states — can often be healed by retrying the I/O command inside the driver. Permanent faults (dead sectors, unplugged cables) return detailed device **sense codes** to the kernel, which logs the fault and returns `-1` (`errno = EIO`) to user space.
+| Fault kind | Examples | Kernel response |
+|---|---|---|
+| Transient | Bad cable checksums, CRC (cyclic redundancy check) retries, temporary media busy states | Often healed by retrying the I/O command inside the driver |
+| Permanent | Dead sectors, unplugged cables | The device returns detailed **sense codes**; the kernel logs the fault and returns `-1` (`errno = EIO`) to user space |
+
+- **Takeaway**: retry first; only when the fault is permanent (or retries run out) does the error reach user space.
 
 <Note kind="tip" title="Try this">
 Load **Copy-heavy stream** to see single buffering take *longer* (`48 ms`) than unbuffered I/O (`45 ms`) due to copy stalls, while **Double buffer** overlaps both slots to finish in `36 ms`. Then switch to **I/O-bound stream & persistent fault** in **Cache & errors** mode (3 consecutive faults, more than the 2 retries allowed) to watch retries exhaust into `-1 (errno = EIO)`.

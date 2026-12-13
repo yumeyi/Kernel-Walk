@@ -6,7 +6,7 @@ import contentZh from './content.zh-TW.mdx?raw';
 describe('dual-mode lesson text', () => {
   it('Fix6: ARM exception levels count the other way from x86 rings', () => {
     expect(contentEn).toContain('numbered the other way round (EL0 is the least privileged');
-    expect(contentZh).toContain('但編號方向相反（EL0 特權最低');
+    expect(contentZh).toContain('編號方向相反（EL0 特權最低');
   });
 
   it('Fix7: the zh heading matches en (Rings) and the body’s protection ring, not “Privilege ring”', () => {

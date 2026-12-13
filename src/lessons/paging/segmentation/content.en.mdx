@@ -1,24 +1,52 @@
 ## Addresses that follow the program’s structure
 
-A program is not one flat array of bytes: it has code, global data, a heap, a stack, perhaps a library. **<Term id="segmentation" cap />** lets the address reflect that. A logical address is a pair **(segment number, offset)**, and each <Term id="segment" first /> is a contiguous piece of memory of its own size that is placed independently in physical memory. Unlike the one-dimensional address of <LessonLink id="paging-translation">paging</LessonLink>, the programmer (or the compiler) chooses the segment; nothing is cut at a fixed size.
+- **Program structure**: a program is not one flat array of bytes. It has code, global data, a heap, a stack, perhaps a library.
+- **<Term id="segmentation" cap />**: lets the address reflect that structure. A logical address is a pair **(segment number, offset)**.
+- **<Term id="segment" first />**: a contiguous piece of memory of its own size, placed independently in physical memory.
+- **Who chooses**: the programmer (or the compiler) chooses the segment; nothing is cut at a fixed size.
+
+| | Paging | Segmentation |
+| --- | --- | --- |
+| Logical address | One-dimensional (see <LessonLink id="paging-translation">paging</LessonLink>) | Pair (segment number, offset) |
+| Unit size | Fixed | Own size per segment |
+| Who decides the cut | Cut at a fixed size | Programmer or compiler |
+
+- **How to read it**: segmentation trades the fixed-size cut of paging for units that match the program’s structure.
 
 ## The segment table
 
-Every process has a **segment table**. Entry *s* holds the **base** (where the segment starts in physical memory) and the **limit** (its size). A segment-table length register (STLR) tells how many entries exist. The hardware does three things:
+### Entries and registers
 
-1. **Is *s* below the table length?** If not: addressing error.
-2. **Is the offset below the limit?** The legal offsets are 0 to limit − 1. If not: addressing error, and no memory is touched.
-3. **Physical address = base + offset.** One addition; no frame number, no bit splitting.
+- **Segment table**: every process has one. Entry *s* holds the **base** (where the segment starts in physical memory) and the **limit** (its size).
+- **STLR**: a segment-table length register (STLR) tells how many entries exist.
 
-Compare this with the contiguous scheme of <LessonLink id="contiguous-allocation">Contiguous Allocation</LessonLink>: it is the same base-and-limit idea, but a process now has *many* base-and-limit pairs, one per segment.
+### What the hardware does
+
+| Order | Question | If it fails |
+| --- | --- | --- |
+| 1 | Is *s* below the table length? | Addressing error |
+| 2 | Is the offset below the limit? (legal offsets are 0 to limit − 1) | Addressing error, and no memory is touched |
+| 3 | Physical address = base + offset | One addition; no frame number, no bit splitting |
+
+- **How to read it**: the first two rows are checks; the last row is the only arithmetic.
+
+### Relation to contiguous allocation
+
+- **Same idea**: compare with the contiguous scheme of <LessonLink id="contiguous-allocation">Contiguous Allocation</LessonLink>. It is the same base-and-limit idea.
+- **What changes**: a process now has *many* base-and-limit pairs, one per segment.
 
 ## Sharing and protection
 
-Since a segment is a natural unit (a whole code segment, a whole library), sharing is easy: two segment tables point to the same base, as the *Shared code segment* example does. (If the shared code refers to itself by (segment, offset), every process must give it the same segment number; in the example both use segment 0.) Protection bits (read, write, execute) can be attached to the entry, just as they are in <LessonLink id="page-protection-sharing">page tables</LessonLink>; the limit check already guarantees that a process cannot leave its segment.
+- **Sharing**: a segment is a natural unit (a whole code segment, a whole library), so sharing is easy. Two segment tables point to the same base, as the *Shared code segment* example does.
+- **Segment numbers**: if the shared code refers to itself by (segment, offset), every process must give it the same segment number; in the example both use segment 0.
+- **Protection bits**: read, write and execute bits can be attached to the entry, just as they are in <LessonLink id="page-protection-sharing">page tables</LessonLink>.
+- **Limit check**: it already guarantees that a process cannot leave its segment.
 
 ## The cost: external fragmentation
 
-Segments have different sizes, so placing and freeing them leaves holes in physical memory, which is the external fragmentation of contiguous allocation again. Growing a segment may require moving it. That is why practical systems combine the two ideas: segments for the logical structure, pages underneath for the placement (<LessonLink id="segmentation-paging">Segmentation with Paging</LessonLink>).
+- **Holes**: segments have different sizes, so placing and freeing them leaves holes in physical memory, which is the external fragmentation of contiguous allocation again.
+- **Growth**: growing a segment may require moving it.
+- **Combined design**: that is why practical systems combine the two ideas, with segments for the logical structure and pages underneath for the placement (<LessonLink id="segmentation-paging">Segmentation with Paging</LessonLink>).
 
 <Note kind="tip" title="Try this">
 Load *Five segments* and step through. Which access traps because of its offset, and which because of its segment number? Then edit a limit in the Inputs tab so that (3, 1040) just fails. In *Shared code segment*, compare the physical addresses of A’s and B’s accesses to segment 0 with those to segment 1; the memory map shows two bars at the same place for the shared segment.
@@ -26,4 +54,11 @@ Load *Five segments* and step through. Which access traps because of its offset,
 
 ## On real systems
 
-The 32-bit x86 (IA-32) architecture used segment registers and descriptor tables with base, limit and permission fields, and layered paging underneath (<LessonLink id="segmentation-paging">Segmentation with Paging</LessonLink>). In x86-64 long mode the base and limit of the code, data and stack segments are ignored (a flat address space); only the FS and GS bases remain in use, for example for thread-local storage. Most other current architectures never had segmentation, and operating systems such as Linux use a flat model on top of paging. The word “segment” still names the regions of a process image (text, data, stack), and the segmentation fault (`SIGSEGV`) comes from that history, though it is raised for page-level violations today.
+| Architecture | Use of segmentation |
+| --- | --- |
+| 32-bit x86 (IA-32) | Segment registers and descriptor tables with base, limit and permission fields, with paging layered underneath (<LessonLink id="segmentation-paging">Segmentation with Paging</LessonLink>) |
+| x86-64 long mode | Base and limit of the code, data and stack segments are ignored (a flat address space); only the FS and GS bases remain in use, for example for thread-local storage |
+| Most other current architectures | Never had segmentation; operating systems such as Linux use a flat model on top of paging |
+
+- **Name that survived**: the word “segment” still names the regions of a process image (text, data, stack).
+- **`SIGSEGV`**: the segmentation fault comes from that history, though it is raised for page-level violations today.

@@ -1,10 +1,25 @@
 ## 為什麼 CPU 成本會成為 I/O 吞吐量瓶頸
 
-前幾課著重於硬體傳輸機制（<LessonLink id="io-methods" />）與 <LessonLink id="io-request-lifecycle" />。但在高速伺服器上，網路卡或使用 NVMe（Non-Volatile Memory Express）介面的 SSD（solid-state drive，固態硬碟）往往還沒跑滿頻寬，單顆 CPU 核心就已經先滿載。每筆資料流都會帶來三種主要 CPU 成本：
+### 問題
 
-1. **系統呼叫**（system call）與模式切換、<Term id="context-switch" first />：每次跨越使用者與核心邊界的頻率 `ops/s = R / B` 在每次 I/O 的大小（chunk size）`B` 很小時會急遽放大，成為不可忽視的固定切換成本。
-2. **CPU 記憶體複製**：CPU 每做一次複製，不論是在核心與使用者緩衝區之間，還是從一個核心緩衝區到另一個（page cache → socket 緩衝），成本都只取決於總吞吐量（throughput）`R`（`cpuCopies × R / BW_mem`），就算把單次 I/O 切大也不會減少。
-3. **中斷處理（IRQ）**：若沒有批次合併，每個完成封包都會觸發一次中斷（見 <LessonLink id="interrupts" />）；在 `1 KB`、`1 GB/s` 下每秒高達百萬次中斷，極易引發單核**中斷活結**（interrupt livelock）。
+- **背景**：前幾課著重於硬體傳輸機制（<LessonLink id="io-methods" />）與 <LessonLink id="io-request-lifecycle" />。
+- **瓶頸**：在高速伺服器上，網路卡或使用 NVMe（Non-Volatile Memory Express）介面的 SSD（solid-state drive，固態硬碟）往往還沒跑滿頻寬，單顆 CPU 核心就已經先滿載。
+
+### 三種相互競爭的 CPU 成本
+
+每筆資料流都會帶來三種主要 CPU 成本：
+
+- **系統呼叫**（system call）與模式切換、<Term id="context-switch" first />：每次跨越使用者與核心邊界的頻率 `ops/s = R / B` 在每次 I/O 的大小（chunk size）`B` 很小時會急遽放大，成為不可忽視的固定切換成本。
+- **CPU 記憶體複製**：CPU 每做一次複製，不論是在核心與使用者緩衝區之間，還是從一個核心緩衝區到另一個（page cache → socket 緩衝），成本都只取決於總吞吐量（throughput）`R`（`cpuCopies × R / BW_mem`），就算把單次 I/O 切大也不會減少。
+- **中斷處理**（IRQ）：若沒有批次合併，每個完成封包都會觸發一次中斷（見 <LessonLink id="interrupts" />）；在 `1 KB`、`1 GB/s` 下每秒高達百萬次中斷，極易引發單核**中斷活結**（interrupt livelock）。
+
+| 成本 | 隨什麼放大 | 何時縮小 |
+|---|---|---|
+| 模式切換 | `ops/s = R / B` | 每次 I/O 的大小 `B` 變大 |
+| CPU 複製 | 吞吐量 `R` | 省下 CPU 複製（零複製） |
+| 中斷 | 完成事件的頻率 | 批次合併完成事件（中斷合併） |
+
+- **重點導讀**：三種成本各有不同的調整手段；加大每次 I/O 能降低切換與中斷，卻不會減少複製。
 
 ## 四種傳輸路徑與零複製
 
@@ -15,14 +30,22 @@
 | `sendfile()` | 2 | 1 | 2 | 3 | 資料留在核心內直接複製到 socket 緩衝 |
 | `sendfile() + SG-DMA` | 2 | 0 | 2 | 2 | 真正的<strong><Term id="zero-copy" first /></strong>：網路卡直接從 page cache 抓取 |
 
-注意觀察各項成本比例：當每次 I/O 的大小從 `4 KB` 放大到 `64 KB` 時，模式切換與中斷率立刻降為原本的 `1/16`，但按位元組計算的 CPU 複製成本完全不變；唯有採用**零複製**路徑省下 CPU 複製，才能突破這道牆。
+- **重點導讀**：CPU 複製與 DMA 複製合起來就是總搬移次數；CPU 複製與模式切換越少，CPU 成本越低。
+- **每次 I/O 大小的影響**：當每次 I/O 的大小從 `4 KB` 放大到 `64 KB` 時，模式切換與中斷率立刻降為原本的 `1/16`，但按位元組計算的 CPU 複製成本完全不變；唯有採用**零複製**路徑省下 CPU 複製，才能突破這道牆。
 
 ## 中斷合併與等待延遲取捨
 
-<strong><Term id="interrupt-coalescing" first /></strong>讓控制器（例如網路卡或 NVMe 完成佇列）先累積 `K` 筆完成的 I/O 或等到極短計時器（timer）到期後，才送出 1 次硬體中斷。這能將中斷 CPU 成本直接縮小為 `1/K`，代價是較早完成的封包得多等一會兒才被通知：
-
+- <strong><Term id="interrupt-coalescing" first /></strong>：讓控制器（例如網路卡或 NVMe 完成佇列）先累積 `K` 筆完成的 I/O 或等到極短計時器（timer）到期後，才送出 1 次硬體中斷。
+- **取捨**：這能將中斷 CPU 成本直接縮小為 `1/K`，代價是較早完成的封包得多等一會兒才被通知。
 - **平均額外等待延遲**：`(K − 1) / (2 × ops/s)`（批次中最早完成者需等待 `(K − 1) / ops/s`）。
 - **調校原則**：當細小封包導致中斷處理成本主導負載時優先調高 `K`；一旦切換為每次傳輸量大的串流、轉由資料複製成本主導時，改用零複製與 `sendfile()` 才會看見顯著效果。
+
+| 負載型態 | 主導成本 | 最有效手段 |
+|---|---|---|
+| 細小封包、高頻率 | 中斷處理 | 調高 `K` |
+| 大型串流 | 資料複製 | 零複製與 `sendfile()` |
+
+- **重點導讀**：依主導成本選擇手段；調高 `K` 會增加延遲，零複製則不會。
 
 <Note kind="tip" title="動手試試">
 載入「**10GbE 1 KB 中斷風暴**」（在 `read+write` 高達 `420%` 過載），切換曲線頁籤至「**CPU 負載 vs 合併批次 K**」並點擊圖表調高 `K` 至 `32`：中斷項從 `200%` 降到約 `6%`，但總負載仍接近 `226%`，因為每次 1 KB 的 I/O 還是要兩次系統呼叫（`read()` 與 `write()`，共 4 次模式切換）；要再把每次 I/O 調大，才會低於一個核心；接著改載入「**每次 64 KB 的大型串流**」，把傳輸路徑從 `read() + write()`（`47%` 負載，幾乎全花在複製）切換為 `sendfile() + SG-DMA`，親眼見證 CPU 驟降到 `3.9%`。

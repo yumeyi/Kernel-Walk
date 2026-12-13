@@ -1,15 +1,40 @@
 ## Why the kernel needs its own allocators
 
-A user program can be given scattered pages: the MMU (memory-management unit) hides the gaps (<LessonLink id="paging-translation" />). The kernel has two problems. It often needs **physically contiguous** memory, for example a DMA (direct memory access) buffer, a large page or a hardware descriptor ring, and it allocates huge numbers of **small** objects (process descriptors, inodes, sockets) that are much smaller than a page. Handing out whole pages for these would waste memory, and demand paging cannot help: kernel data usually cannot be paged out. Two allocators solve the two halves of the problem, and they are stacked: slabs obtain their pages from the buddy allocator.
+A user program can be given scattered pages: the MMU (memory-management unit) hides the gaps (<LessonLink id="paging-translation" />). The kernel has two problems:
+
+- **Physical contiguity**: it often needs **physically contiguous** memory, for example a DMA (direct memory access) buffer, a large page or a hardware descriptor ring.
+- **Many small objects**: it allocates huge numbers of **small** objects (process descriptors, inodes, sockets) that are much smaller than a page.
+- **Why pages are not enough**: handing out whole pages for these would waste memory, and demand paging cannot help, because kernel data usually cannot be paged out.
+- **Two stacked allocators**: each solves one half of the problem, and slabs obtain their pages from the buddy allocator.
+
+| | Buddy system | Slab allocator |
+|---|---|---|
+| Solves | Physically contiguous blocks | Many small objects |
+| Unit | Page-sized blocks, powers of two | Fixed-size objects of one type |
+| Strength | Fast coalescing, contiguous memory | No rounding waste, fast reuse |
+| Weakness | Internal fragmentation | Needs a cache per type (or size class) |
+| Lives on top of | Physical memory | The buddy / page allocator |
+
+- **How to read it**: the buddy system hands out contiguous page-sized blocks; the slab allocator cuts those blocks into objects, so the two are layers, not alternatives.
 
 ## The buddy system
 
 The buddy system manages a region as blocks whose sizes are powers of two. The simulator uses 256 KB with a 4 KB minimum.
 
+### Allocate and free
+
 - **Allocate**: round the request up to a power of two and take a free block of that size. If none exists, take the smallest larger block and **split** it in halves, again and again, until it is the right size; every unused half goes onto the free list for its size.
 - **Free**: the two halves of a split are **buddies**. A block’s buddy sits at *address XOR size* (XOR: exclusive OR), so it is found with one operation. If the buddy is free too, the two **coalesce** into the next larger block, and the check repeats upward.
 
-Coalescing is fast and keeps large blocks available. The price is **internal fragmentation**: a 19 KB request receives 32 KB, and a request just above a power of two wastes almost half the block (try the “Just over a power of two” example). Free memory can also be scattered so that no big block exists, which is **external fragmentation**: the “Free memory scattered” example fails a 128 KB request although 128 KB is free in total. Linux’s page allocator is a buddy system (on x86-64, orders 0–10 by default, i.e. 4 KB to 4 MB blocks per memory zone) that additionally groups pages by mobility to limit fragmentation.
+### Costs
+
+| Fragmentation | Where the waste is | Example in the simulator |
+|---|---|---|
+| **Internal fragmentation** | Inside an allocated block, rounded up to a power of two | A 19 KB request receives 32 KB; a request just above a power of two wastes almost half the block (“Just over a power of two”) |
+| **External fragmentation** | Between blocks: free memory scattered so that no big block exists | “Free memory scattered” fails a 128 KB request although 128 KB is free in total |
+
+- **Takeaway**: coalescing is fast and keeps large blocks available; the price is internal fragmentation, and free memory can still end up scattered.
+- **Linux**: its page allocator is a buddy system (on x86-64, orders 0–10 by default, i.e. 4 KB to 4 MB blocks per memory zone) that additionally groups pages by mobility to limit fragmentation.
 
 <Note kind="tip" title="Try this">
 Run “9 KB, 45 KB, 12 KB, then free in turn” step by step. Watch the free lists change on every split, notice that freeing A cannot coalesce while C still holds its buddy, and see the last free coalesce everything back into one 256 KB block.
@@ -17,12 +42,28 @@ Run “9 KB, 45 KB, 12 KB, then free in turn” step by step. Watch the free lis
 
 ## The slab allocator
 
-A slab cache serves **one object type**. It takes whole pages from the page allocator, cuts each into slots of exactly the object size (a **slab**; textbooks allow a slab to span several contiguous pages, the simulator uses one), and keeps the slabs in three states: **full**, **partial** and **empty**.
+A slab cache serves **one object type**.
+
+- **Slab**: it takes whole pages from the page allocator and cuts each into slots of exactly the object size (textbooks allow a slab to span several contiguous pages, the simulator uses one).
+- **Three states**: slabs are kept as **full**, **partial** or **empty**.
+
+### Allocate and free
 
 - **Allocate**: use a free slot in a *partial* slab; failing that, reuse an *empty* slab; only if neither exists, **grow** the cache with a new page.
 - **Free**: the slot goes back to its own slab. An emptied slab is **kept** so that the next allocation is cheap, and returned to the page allocator only under memory pressure (**reaping**).
 
-The benefits: no rounding waste in a dedicated per-type cache (the general-purpose `kmalloc` size classes do still round a request up to the next class) and no fragmentation among objects of the same type (any freed slot fits the next request); fast allocation, because objects in a slab are already laid out and can stay initialized between uses; and good cache behavior, since objects of one type sit together. Slab caches are the basis of `kmalloc`: Linux keeps general-purpose caches for sizes such as 32, 64, 128 … bytes next to caches for specific structures. Linux has used the **SLUB** implementation by default since 2.6.23; the older SLAB and the small-system SLOB variants were removed in 6.8 and 6.4, so SLUB is now the only one. It keeps the same idea with simpler bookkeeping, but it does not hoard empty slabs: a slab that becomes empty is returned to the page allocator at once unless the node has fewer than `min_partial` (5–10) partial slabs.
+### Benefits
+
+- **No rounding waste**: a dedicated per-type cache wastes nothing (the general-purpose `kmalloc` size classes do still round a request up to the next class).
+- **No fragmentation within a type**: any freed slot fits the next request.
+- **Fast allocation**: objects in a slab are already laid out and can stay initialized between uses.
+- **Good cache behavior**: objects of one type sit together.
+
+### On Linux
+
+- **`kmalloc`**: slab caches are its basis; Linux keeps general-purpose caches for sizes such as 32, 64, 128 … bytes next to caches for specific structures.
+- **SLUB**: Linux has used this implementation by default since 2.6.23; the older SLAB and the small-system SLOB variants were removed in 6.8 and 6.4, so SLUB is now the only one.
+- **Difference**: it keeps the same idea with simpler bookkeeping, but it does not hoard empty slabs: a slab that becomes empty is returned to the page allocator at once unless the node has fewer than `min_partial` (5–10) partial slabs.
 
 ## Remember
 

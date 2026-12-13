@@ -1,8 +1,24 @@
 ## From printf to the kernel
 
-Most programs never issue a system call themselves. They call library functions, and somewhere underneath, libc crosses into the kernel. Follow `printf("hi\n")` on x86-64 Linux.
+- **Library functions**: most programs never issue a system call themselves. They call library functions, and somewhere underneath, libc crosses into the kernel.
+- **Our example**: follow `printf("hi\n")` on x86-64 Linux.
 
 ## The path, layer by layer
+
+### Overview
+
+| Layer | Runs in | Role |
+| --- | --- | --- |
+| `printf()` | User space | Formats text into a buffer and eventually flushes it with `write()` |
+| `write()` wrapper | User space | Turns the system call into an ordinary function call |
+| `syscall` instruction | CPU, user to kernel | Switches to ring 0 and jumps to a kernel-chosen address |
+| Entry code and `do_syscall_64` | Kernel | Switches stacks, saves registers, checks the number |
+| System-call table and handler | Kernel | Dispatches by number and does the real work |
+| `sysret` | CPU, kernel to user | Restores `rip` and returns to ring 3 |
+
+- **Takeaway**: only the middle rows run in the kernel; everything above and below them is user-space code or a single CPU instruction.
+
+### Step by step
 
 1. **printf()** is an ordinary libc function. It formats text into a buffer (in user space) and eventually flushes it with `write()`.
 2. **write()** is a small **wrapper**. It is not the kernel; it is user-space code whose only job is to make the system call look like a function.
@@ -20,12 +36,35 @@ Watch the register panel: arguments appear before `syscall`, `rcx`/`r11` are ove
 
 ## Errors
 
-The kernel reports failure by returning a **negative error number** (`-EBADF` = −9). The libc wrapper converts any value in −4095…−1 into the C convention: return **−1** and set the thread-local **`errno`**. Use `perror()` or `strerror(errno)` to read it. Because the kernel never trusts user arguments, bad pointers and descriptors produce errors instead of crashes (`EFAULT`, `EBADF`).
+- **Kernel side**: the kernel reports failure by returning a **negative error number** (`-EBADF` = −9).
+- **libc side**: the wrapper converts any value in −4095…−1 into the C convention: return **−1** and set the thread-local **`errno`**.
+- **Reading it**: use `perror()` or `strerror(errno)`.
+- **Safety**: the kernel never trusts user arguments, so bad pointers and descriptors produce errors instead of crashes (`EFAULT`, `EBADF`).
 
 ## Cost
 
-A system call is far cheaper than a context switch to another process but far more expensive than a function call. The kernel is mapped into the top of every process’s address space, protected by the page tables’ user/supervisor bit, so entering it normally needs no page-table switch: the mode switch, register save and restore and checks cost on the order of a few hundred nanoseconds (roughly 100–300 ns). Security mitigations add to that. After the Meltdown attack (2018), Linux 4.15 added kernel page-table isolation (KPTI): user mode runs on page tables that map almost none of the kernel, so every entry and exit does switch page tables (it is off on CPUs that are not affected). Mitigations for Spectre and later speculative-execution attacks add barriers or buffer flushes on the way in and out. That is why libraries **batch** work — `printf` buffers many characters per `write()` (see <LessonLink id="api-vs-syscall">API vs. System Call</LessonLink>).
+### Baseline
+
+- **Relative cost**: a system call is far cheaper than a context switch to another process but far more expensive than a function call.
+- **No page-table switch**: the kernel is mapped into the top of every process’s address space, protected by the page tables’ user/supervisor bit, so entering it normally needs no page-table switch.
+- **Typical figure**: the mode switch, register save and restore and checks cost on the order of a few hundred nanoseconds (roughly 100–300 ns).
+
+### Security mitigations
+
+| Mitigation | Against | What it adds |
+| --- | --- | --- |
+| Kernel page-table isolation (KPTI) | Meltdown (2018) | User mode runs on page tables that map almost none of the kernel, so every entry and exit does switch page tables; off on CPUs that are not affected |
+| Spectre and later mitigations | Speculative-execution attacks | Barriers or buffer flushes on the way in and out |
+
+- **KPTI details**: Linux 4.15 added kernel page-table isolation (KPTI) after the Meltdown attack.
+- **Takeaway**: mitigations make each crossing more expensive than the baseline, which is why libraries **batch** work: `printf` buffers many characters per `write()` (see <LessonLink id="api-vs-syscall">API vs. System Call</LessonLink>).
 
 ## On real systems
 
-Other architectures use different instructions and registers (`svc` on ARM, `ecall` on RISC-V, the older `int 0x80` and `sysenter` on 32-bit x86); the *numbers* also differ per architecture. Windows applications call `kernel32`/`ntdll` functions, and `ntdll` executes the `syscall` instruction (for GUI calls, `win32u.dll` does). Linux also provides the **vDSO** (virtual dynamic shared object), a small user-space library mapped by the kernel, so that harmless calls like `gettimeofday()` can run without entering the kernel at all. How parameters are passed beyond registers is the next lesson (<LessonLink id="syscall-parameters">Parameter Passing</LessonLink>).
+| Platform | What differs |
+| --- | --- |
+| Other architectures | Different instructions and registers: `svc` on ARM, `ecall` on RISC-V, the older `int 0x80` and `sysenter` on 32-bit x86; the *numbers* also differ per architecture |
+| Windows | Applications call `kernel32`/`ntdll` functions, and `ntdll` executes the `syscall` instruction (for GUI calls, `win32u.dll` does) |
+| Linux vDSO (virtual dynamic shared object) | A small user-space library mapped by the kernel, so that harmless calls like `gettimeofday()` can run without entering the kernel at all |
+
+- **Next lesson**: how parameters are passed beyond registers is covered in <LessonLink id="syscall-parameters">Parameter Passing</LessonLink>.

@@ -1,18 +1,32 @@
 ## Three ways the CPU talks to a device
 
-In <LessonLink id="io-hardware" />, the driver talked to a controller one byte at a time by reading `status` and writing `data-out` and `control`. Moving bytes under direct CPU instruction control is called **<Term id="programmed-io" first />** (PIO). Polling and interrupt-driven I/O below are both PIO, because the CPU still moves every byte; they differ only in how the CPU learns that the device is ready. The big question is what the CPU does while the slow mechanical or serial device is actually carrying out each byte:
+In <LessonLink id="io-hardware" />, the driver talked to a controller one byte at a time by reading `status` and writing `data-out` and `control`. Moving bytes under direct CPU instruction control is called **<Term id="programmed-io" first />** (PIO).
 
-- **<Term id="polling" first cap />**: the CPU loops on the `status` register (<Term id="busy-waiting" />) until the busy bit clears.
-- **Interrupt-driven I/O**: the CPU sleeps or runs other processes and lets the controller raise an <Term id="interrupt" /> when ready.
-- **<Term id="dma" first cap />** (DMA): a dedicated DMA controller moves an entire buffer between RAM and the device on its own, interrupting the CPU only once at the end.
+- **Polling and interrupt-driven I/O are both PIO**: the CPU still moves every byte; they differ only in how the CPU learns that the device is ready.
+- **The big question**: what the CPU does while the slow mechanical or serial device is actually carrying out each byte. The three answers:
+  - **<Term id="polling" first cap />**: the CPU loops on the `status` register (<Term id="busy-waiting" />) until the busy bit clears.
+  - **Interrupt-driven I/O**: the CPU sleeps or runs other processes and lets the controller raise an <Term id="interrupt" /> when ready.
+  - **<Term id="dma" first cap />** (DMA): a dedicated DMA controller moves an entire buffer between RAM and the device on its own, interrupting the CPU only once at the end.
 
 ## Polling, interrupts, and DMA step by step
 
-**Polling** keeps the loop tight inside `write_polling()`. The CPU writes a byte to `data-out`, sets `CMD_READY`, and spins reading `status` until the device finishes. When the device is slow, almost 100% of CPU cycles vanish into empty status checks.
+### Polling
 
-**Interrupt-driven I/O** decouples waiting from the CPU. The driver writes the first byte, enables interrupts and starts the command, and sleeps with `wait_event()` so the scheduler can dispatch another process. When the byte finishes, the hardware asserts the IRQ (interrupt request) line (see <LessonLink id="interrupts" />), preempts whatever is running, and enters the **<Term id="isr" first />** (ISR), here `io_isr()`. If more bytes remain, the ISR writes the next byte; otherwise it wakes the blocked driver.
+- **Tight loop**: the wait stays inside `write_polling()`.
+- **Steps**: the CPU writes a byte to `data-out`, sets `CMD_READY`, and spins reading `status` until the device finishes.
+- **Cost**: when the device is slow, almost 100% of CPU cycles vanish into empty status checks.
 
-**DMA** removes per-byte CPU work altogether. The CPU pins the buffer in RAM, writes three numbers to the DMA controller — memory physical address, byte count, and control/direction — and starts it. The DMA engine acts as a bus master, transferring byte after byte directly between memory and the device while decremented byte counts approach zero. Only then does it raise a single completion interrupt.
+### Interrupt-driven I/O
+
+- **Decoupled waiting**: the driver writes the first byte, enables interrupts and starts the command, and sleeps with `wait_event()` so the scheduler can dispatch another process.
+- **Completion signal**: when the byte finishes, the hardware asserts the IRQ (interrupt request) line (see <LessonLink id="interrupts" />), preempts whatever is running, and enters the **<Term id="isr" first />** (ISR), here `io_isr()`.
+- **ISR action**: if more bytes remain, the ISR writes the next byte; otherwise it wakes the blocked driver.
+
+### DMA
+
+- **No per-byte CPU work**: the CPU pins the buffer in RAM, writes three numbers to the DMA controller (memory physical address, byte count, and control/direction), and starts it.
+- **Bus master**: the DMA engine transfers byte after byte directly between memory and the device while decremented byte counts approach zero.
+- **Completion**: when the count reaches zero, it raises a single completion interrupt.
 
 ## Comparing CPU time, latency, and bus traffic
 
@@ -22,7 +36,10 @@ In <LessonLink id="io-hardware" />, the driver talked to a controller one byte a
 | Interrupt-driven | *N* × (register write + ISR overhead) | *N* | Slow or interactive devices that send few bytes (keyboard, serial port) |
 | DMA | DMA setup + one ISR overhead | 1 | Bulk transfers (disk blocks, network packets, audio, graphics buffers) |
 
-Notice the crossover point between polling and interrupts. Per byte, polling wastes the device time, while an interrupt costs the ISR overhead (plus pipeline and cache disturbance). Whenever the device needs less time per byte than one ISR costs, polling also uses **less** CPU time than taking an interrupt. (In this model polling never finishes later than interrupts: the CPU does nothing else while it waits, which is exactly its cost.) DMA turns the CPU cost from *O*(*N*) into *O*(1), though its bus transfers compete with CPU memory accesses for bandwidth, a phenomenon known as **<Term id="cycle-stealing" first />**.
+- **Takeaway**: pick by how long the device needs per byte and how many bytes move at once: very fast devices favor polling, slow few-byte devices favor interrupts, and bulk transfers favor DMA.
+- **Crossover point**: per byte, polling wastes the device time, while an interrupt costs the ISR overhead (plus pipeline and cache disturbance). Whenever the device needs less time per byte than one ISR costs, polling also uses **less** CPU time than taking an interrupt.
+- **Polling's cost**: in this model polling never finishes later than interrupts, because the CPU does nothing else while it waits, which is exactly its cost.
+- **DMA**: it turns the CPU cost from *O*(*N*) into *O*(1), though its bus transfers compete with CPU memory accesses for bandwidth, a phenomenon known as **<Term id="cycle-stealing" first />**.
 
 <Note kind="tip" title="Try this">
 Load the **Fast device: polling beats interrupts** preset and look at the Metrics tab: polling takes 12 µs of CPU time while interrupt-driven I/O spends 28 µs. Then switch to **Bulk 12-byte transfer** to see DMA cut CPU time from 108 µs down to 7 µs while also finishing first.

@@ -1,20 +1,39 @@
 ## Why distribute?
 
-A **distributed system** is a collection of separate computers, connected by a network, that cooperate and appear to their users as a single system. Systems are distributed for four reasons: **resource sharing** (one printer, one database, one file store for many users), **computation speed-up** (split the work), **reliability** (survive the failure of a machine) and **communication** (people and programs far apart must exchange data). The price is new problems — partial failure, no shared memory, no shared clock (<LessonLink id="logical-clocks" />), message delays — that a single computer does not have.
+- **Distributed system**: a collection of separate computers, connected by a network, that cooperate and appear to their users as a single system.
+- **Why systems are distributed**: four reasons.
 
-The simulator shows how the *architecture* of a distributed system decides what happens when parts fail. Choose an architecture on the stage and use **Fail** and **Repair**; the **Heartbeat interval passes** button lets time pass.
+| Reason | Meaning |
+| --- | --- |
+| **Resource sharing** | One printer, one database, one file store for many users |
+| **Computation speed-up** | Split the work |
+| **Reliability** | Survive the failure of a machine |
+| **Communication** | People and programs far apart must exchange data |
+
+- **How to read it**: each reason is a benefit that a single computer cannot offer by itself.
+- **The price**: new problems that a single computer does not have: partial failure, no shared memory, no shared clock (<LessonLink id="logical-clocks" />), message delays.
+- **What the simulator shows**: the *architecture* of a distributed system decides what happens when parts fail. Choose an architecture on the stage and use **Fail** and **Repair**; the **Heartbeat interval passes** button lets time pass.
 
 ## Client–server
 
-Clients send requests, a server performs them. It is the simplest model, easy to secure and administer — a web server or a database. But the server is a bottleneck and a **single point of failure**: in the client-server architecture one failure ends the service. The standard remedy is to replicate the server (see the clusters below) or to put several behind a load balancer.
+- **Model**: clients send requests, a server performs them. It is the simplest model, easy to secure and administer, as in a web server or a database.
+- **Weakness**: the server is a bottleneck and a **single point of failure**. In the client-server architecture one failure ends the service.
+- **Remedy**: replicate the server (see the clusters below) or put several behind a load balancer.
 
 ## Peer-to-peer
 
-Every node is both client and server: no central machine, content and load spread over the peers. A file-sharing network or a blockchain are examples. In the simulator each item is stored on two neighbors, so one failure loses nothing. The cost is complexity: finding items without a central index, keeping replicas consistent (<LessonLink id="distributed-file-systems" />), and trusting strangers.
+- **Model**: every node is both client and server: no central machine, content and load spread over the peers. A file-sharing network or a blockchain are examples.
+- **In the simulator**: each item is stored on two neighbors, so one failure loses nothing.
+- **Cost**: complexity.
+  - **Finding items**: there is no central index.
+  - **Consistency**: replicas must be kept consistent (<LessonLink id="distributed-file-systems" />).
+  - **Trust**: peers are strangers.
 
 ## Clusters
 
-A **cluster** is a group of computers that work together as one, usually in one place and with a fast network, mainly for availability and speed.
+- **Cluster**: a group of computers that work together as one, usually in one place and with a fast network, mainly for availability and speed.
+
+### Asymmetric and symmetric
 
 | | Asymmetric | Symmetric |
 |---|---|---|
@@ -23,7 +42,24 @@ A **cluster** is a group of computers that work together as one, usually in one 
 | Outage on failure | until the takeover (a few heartbeats) | brief; then running at full load on fewer nodes (degraded once capacity runs out) |
 | Cost | half the hardware idle | needs load-spreading software |
 
-The **heartbeat** is a periodic “I am alive” message. A standby cannot tell a dead node from a slow network, so it waits for several missed heartbeats — a trade-off between a long outage and a false takeover that would put two active nodes on one set of data (“split brain”). Clusters guard against it with **fencing**: before taking over, the standby cuts the old node off from the shared data (by powering it off or revoking its storage access), so a node that was only slow cannot keep writing.
+- **Takeaway**: asymmetric trades idle hardware for simplicity; symmetric uses every node but needs software to spread the load.
+
+### Heartbeat and split brain
+
+- **Heartbeat**: a periodic “I am alive” message.
+- **Why several misses**: a standby cannot tell a dead node from a slow network, so it waits for several missed heartbeats. This is a trade-off between a long outage and a false takeover that would put two active nodes on one set of data (“split brain”).
+- **Fencing**: clusters guard against split brain with **fencing**. Before taking over, the standby cuts the old node off from the shared data (by powering it off or revoking its storage access), so a node that was only slow cannot keep writing.
+
+### Comparing the architectures
+
+| Architecture | Central point | After one failure | Main cost |
+| --- | --- | --- | --- |
+| Client–server | The server | Service ends | Bottleneck, single point of failure |
+| Peer-to-peer | None | Nothing lost (items on two neighbors) | Finding items, consistency, trust |
+| Asymmetric cluster | The active node | Standby takes over after a few heartbeats | Half the hardware idle |
+| Symmetric cluster | None | Others absorb the load | Load-spreading software |
+
+- **How to read it**: the more a design removes a central point, the better it survives a failure, and the more machinery it needs.
 
 <Note kind="tip" title="Try this">
 Load **The first node fails, then is repaired** and switch through the four architectures. Look at the “Service level” bar at step 4 (after the asymmetric cluster’s failover): it is the one number that sums up each architecture’s resilience.
@@ -31,4 +67,8 @@ Load **The first node fails, then is repaired** and switch through the four arch
 
 ## On real systems
 
-Web services run as many replicated servers behind load balancers and failover addresses. Databases use primary/standby pairs and quorum-based clusters. Operating systems that support clusters include Linux with Pacemaker/Corosync and Windows Server failover clustering; cloud platforms spread nodes over availability zones so that a whole data center can fail. Peer-to-peer ideas live in BitTorrent, distributed hash tables, and many blockchains.
+- **Web services**: many replicated servers behind load balancers and failover addresses.
+- **Databases**: primary/standby pairs and quorum-based clusters.
+- **Cluster-capable operating systems**: Linux with Pacemaker/Corosync and Windows Server failover clustering.
+- **Cloud platforms**: nodes spread over availability zones so that a whole data center can fail.
+- **Peer-to-peer ideas**: BitTorrent, distributed hash tables, and many blockchains.

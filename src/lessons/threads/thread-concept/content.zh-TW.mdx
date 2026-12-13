@@ -1,12 +1,27 @@
 ## 執行緒是一條執行流程，不是容器
 
-**<Term id="process" />**（process）擁有資源：位址空間（程式碼、全域資料、heap（堆積））、開啟的檔案、訊號處理常式、使用者身分等。**<Term id="thread" />**（thread）是行程內的一條執行流程。同一行程的所有執行緒看到同一份記憶體與同一組檔案；每個執行緒自己擁有的，只是執行自己那一串指令所需的東西：
+### 行程與執行緒
 
-- **程式計數器**（program counter）與**暫存器組**；
-- 用來存放函式呼叫與區域變數的 <strong><Term id="stack" first /></strong>；
-- 視需要而定的<strong><Term id="tls" /></strong>（TLS，例如 `errno`）。
+- **<Term id="process" />**（process）：擁有資源，包括位址空間（程式碼、全域資料、heap（堆積））、開啟的檔案、訊號處理常式、使用者身分等。
+- **<Term id="thread" />**（thread）：行程內的一條執行流程。同一行程的所有執行緒看到同一份記憶體與同一組檔案。
+- **執行緒自己擁有的**：只有執行自己那一串指令所需的東西。
+  - **程式計數器**（program counter）與**暫存器組**：執行緒目前執行到哪裡，以及目前的值。
+  - <strong><Term id="stack" first /></strong>：存放函式呼叫與區域變數。
+  - <strong><Term id="tls" /></strong>（TLS，視需要而定）：每個執行緒各自的資料，例如 `errno`。
+- **核心的紀錄**：每個執行緒的狀態存在<Term id="tcb" />（TCB）中；每個行程的狀態則留在<Term id="pcb" />（PCB）。
 
-核心把這些每個執行緒的狀態存在<Term id="tcb" />（TCB）中；每個行程的狀態則留在<Term id="pcb" />（PCB）。
+### 比較
+
+| | 行程 | 執行緒 |
+| --- | --- | --- |
+| 位址空間（程式碼、全域資料、heap） | 擁有 | 共用所屬行程的 |
+| 開啟的檔案、訊號處理常式、使用者身分 | 擁有 | 共用所屬行程的 |
+| 程式計數器與暫存器 | 由其執行緒各自持有 | 各自擁有 |
+| stack | 由其執行緒各自持有 | 各自擁有 |
+| <Term id="tls" /> | 由其執行緒各自持有 | 各自擁有（視需要） |
+| 核心的紀錄 | <Term id="pcb" /> | <Term id="tcb" /> |
+
+- **重點導讀**：行程是資源的容器；執行緒是在容器內執行的單位。
 
 ## 為什麼要用執行緒
 
@@ -17,9 +32,17 @@
 
 ## 共享的代價
 
-因為全域變數與 heap 是共用的，兩個執行緒更新同一個變數時可能互相干擾：`counter++` 是「讀取、修改、寫回」，兩個執行緒可能都讀到舊值。範例程式最後印出的總數可能小於 3。這就是<strong><Term id="race-condition" /></strong>（race condition），也是 <LessonLink id="race-condition">競爭條件</LessonLink> 與後續同步章節討論的主題。
+### 共享資料造成的競爭
 
-stack 只是在慣例上私有。所有 stack 都在同一個位址空間中，所以區域變數的指標可以傳給另一個執行緒，但函式返回後它就成了懸空指標。這也是範例傳遞 `&ids[i]`（生命週期和 `main()` 一樣長），而不是 `&i` 的原因。
+- **成因**：全域變數與 heap 是共用的，兩個執行緒更新同一個變數時可能互相干擾。
+- **範例**：`counter++` 是「讀取、修改、寫回」，兩個執行緒可能都讀到舊值。範例程式最後印出的總數可能小於 3。
+- **名稱**：這就是<strong><Term id="race-condition" /></strong>（race condition），也是 <LessonLink id="race-condition">競爭條件</LessonLink> 與後續同步章節討論的主題。
+
+### 私有的 stack 只是慣例
+
+- **同一個位址空間**：所有 stack 都在同一個位址空間中，所以區域變數的指標可以傳給另一個執行緒。
+- **懸空指標**：函式返回後，該指標就成了懸空指標。
+- **為什麼用 `&ids[i]`**：範例傳遞 `&ids[i]`（生命週期和 `main()` 一樣長），而不是 `&i`。
 
 <Note kind="tip" title="動手試試">
 切換到「**兩個行程**」並選擇「全域資料」。`fork()` 之後每個行程各有一份（在有人寫入前以<Term id="copy-on-write" first />共用），所以子行程（child process）的寫入父行程（parent process）看不到，和多執行緒（multithreading）的情況正好相反。
@@ -27,4 +50,10 @@ stack 只是在慣例上私有。所有 stack 都在同一個位址空間中，�
 
 ## 實際系統
 
-POSIX 執行緒（`pthread_create`，見 <LessonLink id="pthreads">Pthreads</LessonLink>）是 Linux 與 macOS 上的標準 API；Windows 則是 `CreateThread`。在 Linux 上，行程與執行緒都是用 `clone()` 建立的 *task*：由旗標決定要共用什麼（`CLONE_VM` 共用位址空間、`CLONE_FILES` 共用描述子等，見 <LessonLink id="linux-clone">Linux 任務與 clone()</LessonLink>），所以執行緒就是一個幾乎和建立者共用一切的 task。
+| 系統 | 執行緒的 API 或機制 |
+| --- | --- |
+| Linux、macOS | POSIX 執行緒（`pthread_create`，見 <LessonLink id="pthreads">Pthreads</LessonLink>），為標準 API |
+| Windows | `CreateThread` |
+| Linux 核心 | 行程與執行緒都是用 `clone()` 建立的 *task*；由旗標決定要共用什麼（`CLONE_VM` 共用位址空間、`CLONE_FILES` 共用描述子等，見 <LessonLink id="linux-clone">Linux 任務與 clone()</LessonLink>） |
+
+- **重點導讀**：在 Linux 上，執行緒就是一個幾乎和建立者共用一切的 task。

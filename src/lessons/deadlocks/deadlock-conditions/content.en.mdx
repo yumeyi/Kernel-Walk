@@ -1,29 +1,55 @@
 ## The system model
 
-A system has a finite number of **resources**: locks, memory regions, files, devices, database rows. A thread **requests** a resource, **uses** it, and **releases** it. If a requested resource is taken, the thread waits. A set of threads is **<Term id="deadlock" />ed** if each of them is waiting for a resource that can only be released by another thread in the set. Nobody can move, so they wait forever.
+- **Resources**: a system has a finite number of them: locks, memory regions, files, devices, database rows.
+- **Life cycle**: a thread **requests** a resource, **uses** it, and **releases** it. If a requested resource is taken, the thread waits.
+- **Deadlock**: a set of threads is **<Term id="deadlock" />ed** if each of them is waiting for a resource that can only be released by another thread in the set. Nobody can move, so they wait forever.
 
-With blocking locks the program does not crash and no CPU is busy: the threads simply stop. (Threads deadlocked on spinlocks keep their CPUs busy instead; inside the Linux kernel, the soft- and hard-lockup detectors report such a CPU.) That makes deadlocks hard to notice and, because they depend on timing, hard to reproduce.
+### Why it is hard to notice
+
+- **Blocking locks**: With blocking locks the program does not crash and no CPU is busy: the threads simply stop.
+- **Spinlocks**: Threads deadlocked on spinlocks keep their CPUs busy instead; inside the Linux kernel, the soft- and hard-lockup detectors report such a CPU.
+- **Timing**: deadlocks depend on timing, so they are hard to reproduce.
 
 ## Make one yourself
 
-The classic recipe is two locks taken in **opposite orders**. Load the first preset: T1 takes `a`, T2 takes `b`; now T1 wants `b` and T2 wants `a`. Each holds what the other needs, so neither will ever release anything. With any other interleaving (T1 runs entirely first, say) the same program works perfectly; the **Verifier** tab explores all interleavings to show that a deadlocking one exists, and can replay it.
+- **Recipe**: take two locks in **opposite orders**.
+- **The preset**: load the first preset. T1 takes `a`, T2 takes `b`; now T1 wants `b` and T2 wants `a`. Each holds what the other needs, so neither will ever release anything.
+- **Interleaving matters**: with any other interleaving (T1 runs entirely first, say) the same program works perfectly. The **Verifier** tab explores all interleavings to show that a deadlocking one exists, and can replay it.
 
 ## The four necessary conditions
 
 Coffman, Elphick and Shoshani (1971) showed that a deadlock can occur only if all four hold at the same time. The panel above the threads shows them live:
 
-1. **<Term id="mutual-exclusion" cap />**: at least one resource is held in a non-sharable way: only one thread may use it at a time.
-2. **Hold and wait**: a thread holds at least one resource while waiting for another.
-3. **No preemption**: a resource can be released only voluntarily by the thread holding it, not taken away.
-4. **Circular wait**: there is a cycle of threads in which each waits for a resource held by the next. (This one implies the second.)
+| # | Condition | Meaning | Note |
+| --- | --- | --- | --- |
+| 1 | **<Term id="mutual-exclusion" cap />** | At least one resource is held in a non-sharable way: only one thread may use it at a time | |
+| 2 | **Hold and wait** | A thread holds at least one resource while waiting for another | |
+| 3 | **No preemption** | A resource can be released only voluntarily by the thread holding it, not taken away | |
+| 4 | **Circular wait** | There is a cycle of threads in which each waits for a resource held by the next | Implies the second condition |
 
-Each one is *necessary*: you can see mutual exclusion, hold-and-wait and no preemption all true while T2 is still running and will release its lock soon (in *Opposite order*, step T2 four times, then T1 twice); only when the **wait-for** relation closes into a cycle is the system actually stuck. With one instance of each resource, as here, all four together do mean deadlock. With several instances they are not *sufficient*: a cycle can exist while another holder outside it finishes and frees an instance (<LessonLink id="resource-allocation-graph" />). Press the steps one at a time and watch which conditions light up.
+- **Takeaway**: remove any one row and deadlock cannot happen; the rest of the lesson shows when all four together are enough.
+
+### Necessary, but not always sufficient
+
+- **Necessary**: you can see mutual exclusion, hold-and-wait and no preemption all true while T2 is still running and will release its lock soon (in *Opposite order*, step T2 four times, then T1 twice). Only when the **wait-for** relation closes into a cycle is the system actually stuck.
+- **One instance per resource**: as here, all four together do mean deadlock.
+- **Several instances**: the four are not *sufficient*. A cycle can exist while another holder outside it finishes and frees an instance (<LessonLink id="resource-allocation-graph" />).
+- **Try it**: press the steps one at a time and watch which conditions light up.
 
 ## Breaking a condition
 
-Because all four are needed, making any one of them impossible prevents deadlock. Each way of doing that has a price, and in practice it is almost always the lock order that breaks circular wait; <LessonLink id="deadlock-prevention">Deadlock Prevention</LessonLink> compares the four techniques. This simulator shows two of them: *Same order* never lets a cycle form, and *Trylock and back off* breaks hold-and-wait.
+- **Principle**: because all four are needed, making any one of them impossible prevents deadlock. Each way of doing that has a price.
+- **In practice**: it is almost always the lock order that breaks circular wait. <LessonLink id="deadlock-prevention">Deadlock Prevention</LessonLink> compares the four techniques.
 
-The *Trylock and back off* version shows hold-and-wait being broken: the thread only *tries* for the second lock and, if it fails, releases the first one and starts over. There is no deadlock, but notice what happens in the preset when both threads fail at the same moment and retry in lock step: that kind of endless polite retreating is **livelock** (see <LessonLink id="livelock">Livelock</LessonLink>).
+This simulator shows two of them:
+
+| Version | Condition broken | How it works |
+| --- | --- | --- |
+| *Same order* | Circular wait | Every thread takes locks in one order, so a cycle never forms |
+| *Trylock and back off* | Hold and wait | The thread only *tries* for the second lock and, if it fails, releases the first one and starts over |
+
+- **How to read it**: both avoid deadlock, but by attacking different conditions.
+- **Livelock**: in *Trylock and back off*, notice what happens in the preset when both threads fail at the same moment and retry in lock step. That kind of endless polite retreating is **livelock** (see <LessonLink id="livelock">Livelock</LessonLink>).
 
 <Note kind="tip" title="Try this">
 Run *Opposite order*, then use Undo to go back one step at a time and watch the conditions switch off. Which single step turns on circular wait? Then load *Same order* and try to deadlock it by hand.
@@ -31,4 +57,10 @@ Run *Opposite order*, then use Undo to go back one step at a time and watch the 
 
 ## On real systems
 
-Most general-purpose operating systems do not detect or prevent deadlocks among user programs at all (the “ostrich algorithm”: ignore the problem and let the user restart a hung program), because it is rare and expensive to handle. Databases detect and abort a transaction. The Linux kernel checks lock order at runtime with **lockdep**, which warns the first time two lock orders conflict (see <LessonLink id="deadlock-prevention">Deadlock Prevention</LessonLink>).
+| System | Approach |
+| --- | --- |
+| Most general-purpose operating systems | Do not detect or prevent deadlocks among user programs at all (the “ostrich algorithm”: ignore the problem and let the user restart a hung program), because it is rare and expensive to handle |
+| Databases | Detect and abort a transaction |
+| Linux kernel | Checks lock order at runtime with **lockdep**, which warns the first time two lock orders conflict (see <LessonLink id="deadlock-prevention">Deadlock Prevention</LessonLink>) |
+
+- **Takeaway**: the cost of handling deadlocks decides the strategy: ignore it, detect and abort, or check the lock order.

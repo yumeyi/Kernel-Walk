@@ -1,8 +1,11 @@
 ## What a barrier is
 
-Many parallel programs work in **phases**: all threads compute their part of step *k*, then everybody must finish before anyone starts step *k* + 1 (think of a physics simulation where each cell needs its neighbors' results from the previous step). A **barrier** is the synchronization point between phases: each thread calls `barrier_wait()`, and no thread returns until all *N* have arrived.
+- **Phases**: many parallel programs work in steps. All threads compute their part of step _k_, and everybody must finish before anyone starts step _k_ + 1 (think of a physics simulation where each cell needs its neighbors' results from the previous step).
+- **Barrier**: the synchronization point between phases. Each thread calls `barrier_wait()`, and no thread returns until all _N_ have arrived.
 
 ## Building it from a mutex and a condition variable
+
+### The obvious design
 
 The obvious design keeps a count of arrivals:
 
@@ -10,23 +13,53 @@ The obvious design keeps a count of arrivals:
 2. if you are the last one (`count == N`), wake everybody with `broadcast`;
 3. otherwise wait on the condition variable until the barrier has opened.
 
-This works exactly once. If the program loops, the same barrier is used again in the next round, and now **`count` is still N**. The simplest fix, resetting `count` to 0 before the broadcast, is not enough either: a woken sleeper rechecks `while (count < N)`, sees `0 < N` and goes back to sleep, so the barrier never opens for it. A sleeper needs to know whether *its* round is over, not what `count` says now.
+This works exactly once. If the program loops, the same barrier is used again in the next round, and now **`count` is still N**.
 
-The standard answer is a **generation counter**. Each thread remembers `my = gen` when it arrives. The last arrival resets `count`, increments `gen` and broadcasts. A waiter loops `while (gen == my) wait(...)`: it only leaves when its own generation has ended, so a fast thread that races into the next round cannot confuse the sleepers of the previous one.
+### Why resetting `count` is not enough
 
-Run the presets, or pick a version with the *Version* tabs. *With generation counter*: T1 and T2 sleep, T3 arrives last, resets `count` and bumps `gen`; both sleepers become ready and have to re-acquire the mutex. *Without (broken)*: the naive barrier opens in round 1, but in round 2 `count` is already 3, so nobody waits, and T1 finishes both rounds while T2 is still in round 1. The banner shows that the invariant (no thread two rounds ahead) is broken; the **Verifier** finds the schedule for you and proves the correct version safe for every interleaving.
+- **Naive fix**: reset `count` to 0 before the broadcast.
+- **Why it fails**: a woken sleeper rechecks `while (count < N)`, sees `0 < N` and goes back to sleep, so the barrier never opens for it.
+- **What is really needed**: a sleeper must know whether _its_ round is over, not what `count` says now.
+
+### The generation counter
+
+- **Generation counter** (`gen`): each thread remembers `my = gen` when it arrives.
+- **Last arrival**: resets `count`, increments `gen` and broadcasts.
+- **Waiters**: loop `while (gen == my) wait(...)`, so they only leave when their own generation has ended. A fast thread that races into the next round cannot confuse the sleepers of the previous one.
+
+### Comparing the two versions
+
+| Version                   | Round 1                                                                                                               | Round 2                                                                                     | Invariant (no thread two rounds ahead) |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------- |
+| _With generation counter_ | T1 and T2 sleep; T3 arrives last, resets `count` and bumps `gen`; both sleepers become ready and re-acquire the mutex | Waiters compare against their own `my`, so the new round is separate                        | Holds                                  |
+| _Without (broken)_        | Opens normally                                                                                                        | `count` is already 3, so nobody waits; T1 finishes both rounds while T2 is still in round 1 | Broken                                 |
+
+- **How to explore**: run the presets, or pick a version with the _Version_ tabs.
+- **Takeaway**: the only difference is whether a waiter tests its own generation or the shared `count`.
+- **Verifier**: the **Verifier** finds the bad schedule for you and proves the correct version safe for every interleaving.
 
 ## Variants and alternatives
 
-- With semaphores, a *two-turnstile* barrier is the classic reusable design (see Downey’s *Little Book of Semaphores*).
-- **Sense-reversing** barriers replace the generation number by a boolean flag that flips each round; they are common in spin-based barriers on multiprocessors.
-- For many threads, **tree** or **dissemination** barriers avoid all threads fighting for one counter.
-- Using `broadcast` instead of `signal` is essential here, because all waiting threads must wake up.
+| Design                        | Idea                                                                 | Where it is used                       |
+| ----------------------------- | -------------------------------------------------------------------- | -------------------------------------- |
+| Two-turnstile                 | Semaphore-based, reusable (see Downey’s _Little Book of Semaphores_) | Classic semaphore solution             |
+| **Sense-reversing**           | A boolean flag that flips each round replaces the generation number  | Spin-based barriers on multiprocessors |
+| **Tree** or **dissemination** | Threads do not all fight for one counter                             | Many threads                           |
+
+- **Takeaway**: all of them solve the same problem, telling this round from the next, with different costs.
+- **`broadcast`, not `signal`**: it is essential here, because all waiting threads must wake up.
 
 <Note kind="tip" title="Try this">
-Pick the *Without (broken)* version and look at `count` after T3 broadcasts. Then switch to the correct version and replay the same arrivals: what is different about `gen` and `count`? Finally let the correct version run round-robin to the end and check `gen`.
+  Pick the *Without (broken)* version and look at `count` after T3 broadcasts. Then switch to the
+  correct version and replay the same arrivals: what is different about `gen` and `count`? Finally
+  let the correct version run round-robin to the end and check `gen`.
 </Note>
 
 ## On real systems
 
-POSIX offers `pthread_barrier_t` (`pthread_barrier_wait` returns `PTHREAD_BARRIER_SERIAL_THREAD` in exactly one, unspecified thread, which can then do once-per-round work like our last arrival). Java has `CyclicBarrier`, OpenMP has `#pragma omp barrier` (and an implicit barrier at the end of parallel loops), MPI (Message Passing Interface) has `MPI_Barrier` across processes, and GPUs (graphics processing units) have `__syncthreads()` for the threads of a block. Barriers are a prime source of scalability problems: when threads arrive at very different times, everyone waits for the slowest one.
+- **POSIX**: `pthread_barrier_t`. `pthread_barrier_wait` returns `PTHREAD_BARRIER_SERIAL_THREAD` in exactly one, unspecified thread, which can then do once-per-round work like our last arrival.
+- **Java**: `CyclicBarrier`.
+- **OpenMP**: `#pragma omp barrier`, plus an implicit barrier at the end of parallel loops.
+- **MPI** (Message Passing Interface): `MPI_Barrier` across processes.
+- **GPUs** (graphics processing units): `__syncthreads()` for the threads of a block.
+- **Scalability**: barriers are a prime source of scalability problems. When threads arrive at very different times, everyone waits for the slowest one.

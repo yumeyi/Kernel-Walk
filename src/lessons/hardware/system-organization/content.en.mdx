@@ -1,18 +1,63 @@
 ## The pieces
 
-A general-purpose computer has one or more **CPUs** and a number of **device controllers** connected through a common **bus** to **shared main memory**. A small, fast **cache** sits next to the CPU. The CPU and the controllers can all work at the same time, competing for memory cycles; a memory controller arbitrates.
+### The machine
 
-Each **device controller** is responsible for one kind of device (a disk, a network card, a USB hub). It has a few **registers** the driver can read and write, and a **local buffer** where it collects data. Between the device and main memory the controller moves data; the operating system’s **device driver** talks to the controller and gives the rest of the OS a uniform view (see <LessonLink id="io-hardware">I/O Hardware</LessonLink>).
+- **CPUs**: a general-purpose computer has one or more of them.
+- **Device controllers**: connected through a common **bus** to **shared main memory**.
+- **Cache**: a small, fast **cache** sits next to the CPU.
+- **Memory arbitration**: the CPU and the controllers can all work at the same time, competing for memory cycles; a memory controller arbitrates.
+
+### Device controllers and drivers
+
+- **Device controller**: responsible for one kind of device (a disk, a network card, a USB hub). It moves data between the device and main memory.
+- **Registers**: a few registers the driver can read and write.
+- **Local buffer**: where the controller collects data.
+- **Device driver**: the operating system’s software that talks to the controller and gives the rest of the OS a uniform view (see <LessonLink id="io-hardware">I/O Hardware</LessonLink>).
+
+| Piece | Kind | Role |
+| --- | --- | --- |
+| CPU | Hardware | Runs instructions; shares the bus and memory with the controllers |
+| Cache | Hardware | Small, fast memory next to the CPU |
+| Bus and memory controller | Hardware | Carry addresses and data; arbitrate memory cycles |
+| Device controller | Hardware | Runs one kind of device; has registers and a local buffer |
+| Device driver | Software | Programs the controller; gives the OS a uniform view |
+
+- **How to read it**: the hardware pieces compete for the bus and memory; only the driver is software.
 
 ## Follow a memory load
 
-Step through **Memory load**. The CPU looks in its cache first; on a miss, the address crosses the bus to the memory controller, RAM answers over the bus, and a whole line fills the cache. The path is why caches matter so much (<LessonLink id="storage-hierarchy">Storage Hierarchy</LessonLink>).
+Step through **Memory load**.
+
+- **Cache first**: the CPU looks in its cache first.
+- **On a miss**: the address crosses the bus to the memory controller, RAM answers over the bus, and a whole line fills the cache.
+- **Why it matters**: this path is why caches matter so much (<LessonLink id="storage-hierarchy">Storage Hierarchy</LessonLink>).
 
 ## Follow a device read
 
-Now step through **Device read (CPU copies)**. The driver programs the controller by writing its registers — ordinary stores, thanks to **memory-mapped I/O**. The controller works on its own while the CPU runs something else, collects the data in its buffer, and raises an **interrupt** (<LessonLink id="interrupts">Interrupts</LessonLink>). The interrupt handler then copies the data into memory. For big transfers that copying keeps the CPU busy and wastes it on mere data movement.
+### CPU copies the data
 
-**Direct memory access (DMA)** fixes this. The driver also gives the controller a destination address in RAM, and the controller moves the whole block by itself over the bus. The CPU is interrupted **once**, at the end. The CPU and DMA only compete for bus and memory bandwidth.
+Now step through **Device read (CPU copies)**.
+
+- **Programming the controller**: the driver writes the controller’s registers — ordinary stores, thanks to **memory-mapped I/O**.
+- **Controller works alone**: it runs while the CPU does something else, and collects the data in its buffer.
+- **Interrupt**: the controller then raises an **interrupt** (<LessonLink id="interrupts">Interrupts</LessonLink>).
+- **Copy**: the interrupt handler copies the data into memory. For big transfers that copying keeps the CPU busy and wastes it on mere data movement.
+
+### Direct memory access
+
+- **Direct memory access (DMA)**: fixes this. The driver also gives the controller a destination address in RAM, and the controller moves the whole block by itself over the bus.
+- **One interrupt**: the CPU is interrupted **once**, at the end.
+- **Remaining cost**: the CPU and DMA only compete for bus and memory bandwidth.
+
+| | CPU copies | DMA |
+| --- | --- | --- |
+| Who moves the data | The interrupt handler, on the CPU | The controller, over the bus |
+| Extra setup | None | Destination address in RAM |
+| CPU during the transfer | Busy in “copy” | Free throughout |
+| Interrupts | At the end, then the CPU copies | Once, at the end |
+| Contention | CPU time | Bus and memory bandwidth |
+
+- **How to read it**: DMA removes the copy loop from the CPU, so it pays off most for big transfers.
 
 <Note kind="tip" title="Try this">
 Switch between **Device read (CPU copies)** and **Device read (DMA)** and watch the CPU box: in the first, the CPU is busy during “copy”; in the second, it is free throughout the transfer.
@@ -20,4 +65,7 @@ Switch between **Device read (CPU copies)** and **Device read (DMA)** and watch 
 
 ## On real systems
 
-Modern PCs have a point-to-point interconnect (PCIe, Peripheral Component Interconnect Express, plus memory channels) rather than one shared bus, and the memory controller is inside the CPU package. NVMe (Non-Volatile Memory Express) SSDs (solid-state drives) use DMA with queues in main memory, and a system with an **IOMMU** (I/O memory management unit) translates and restricts the addresses a device may DMA to, protecting memory from faulty or malicious devices. The software side is covered in <LessonLink id="io-methods">Polling, Interrupts and DMA</LessonLink>.
+- **Interconnect**: modern PCs have a point-to-point interconnect (PCIe, Peripheral Component Interconnect Express, plus memory channels) rather than one shared bus, and the memory controller is inside the CPU package.
+- **NVMe**: NVMe (Non-Volatile Memory Express) SSDs (solid-state drives) use DMA with queues in main memory.
+- **Address protection**: a system with an **IOMMU** (I/O memory management unit) translates and restricts the addresses a device may DMA to, protecting memory from faulty or malicious devices.
+- **Software side**: covered in <LessonLink id="io-methods">Polling, Interrupts and DMA</LessonLink>.

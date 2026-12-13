@@ -1,27 +1,74 @@
 ## Single queue vs. per-core queues
 
-When a machine has multiple CPU cores, the simplest design places every runnable task in **one shared ready queue** (Single-Queue Multiprocessor Scheduling, **SQMS**). That balances load automatically, but introduces two bottlenecks: every dispatch locks the shared queue, and tasks ping-pong across cores, losing warm L1/L2 cache lines (<LessonLink id="multiprocessor-architecture">multiprocessors & cache coherence</LessonLink>).
+### Single shared queue
 
-Modern kernels therefore give **each core its own ready queue** (Multi-Queue, **MQMS**). Each core dispatches locally without contending with other cores and naturally preserves cache data across slices.
+- **Shared queue**: with multiple CPU cores, the simplest design places every runnable task in **one shared ready queue** (Single-Queue Multiprocessor Scheduling, **SQMS**). That balances load automatically.
+- **Lock bottleneck**: every dispatch locks the shared queue.
+- **Cache loss**: tasks ping-pong across cores, losing warm L1/L2 cache lines (<LessonLink id="multiprocessor-architecture">multiprocessors & cache coherence</LessonLink>).
+
+### Per-core queues
+
+- **Per-core queue**: modern kernels give **each core its own ready queue** (Multi-Queue, **MQMS**). Each core dispatches locally without contending with other cores.
+- **Cache reuse**: tasks naturally preserve cache data across slices.
+
+| Design | Load balance | Dispatch contention | Cache warmth |
+| --- | --- | --- | --- |
+| SQMS (one shared queue) | Automatic | Every dispatch locks the queue | Lost as tasks move between cores |
+| MQMS (one queue per core) | Needs balancing (next section) | None between cores | Preserved |
+
+- **Takeaway**: MQMS trades automatic balance for lock-free dispatch and cache reuse, so it needs the balancing tools below.
 
 ## Processor affinity and load balancing
+
+### Processor affinity
 
 Keeping a task on the same core where its cache lines are already warm is called <Term id="processor-affinity" />:
 
 - **Soft affinity**: the OS tries to keep a task on its previous core, but will migrate it if load becomes uneven.
 - **Hard affinity**: the user or kernel restricts a task to a strict CPU mask (`sched_setaffinity()` on Linux); the balancer cannot violate it even if another core sits idle.
 
+### Load balancing
+
 With per-core queues, one CPU can run dry while another still holds a backlog. <Term id="load-balancing" cap /> restores symmetry in two ways:
+
 - **Pull migration**: a core whose own queue has run empty takes over a runnable task still queued on a busier core.
 - **Push migration**: a periodic kernel task inspects queue lengths and pushes tasks from overloaded cores to underloaded ones.
 
+| Technique | Who acts | When | Respects hard affinity? |
+| --- | --- | --- | --- |
+| Soft affinity | Scheduler | Prefers the previous core; may migrate on uneven load | Not applicable (a preference) |
+| Hard affinity | User or kernel | A strict CPU mask is set | Yes, always, even if another core is idle |
+| Pull migration | The idle core | Its own queue has run empty | Yes |
+| Push migration | A periodic kernel task | Queue lengths are inspected periodically | Yes |
+
+- **Takeaway**: affinity decides where a task may run; balancing moves tasks only inside that limit.
+
 ## NUMA-aware scheduling
 
-In <Term id="numa" /> (non-uniform memory access) architectures, each processor socket owns fast **local DRAM** (dynamic RAM) and reaches another socket’s **remote DRAM** across an interconnect (<LessonLink id="multiprocessor-architecture">multiprocessors & cache coherence</LessonLink>). If the scheduler places a task on a core away from the memory node holding its allocated pages, memory-intensive steps stall on remote fetches. NUMA-aware schedulers bias task placement toward the task’s home node (or migrate pages closer to where the task runs).
+- **<Term id="numa" />** (non-uniform memory access): each processor socket owns fast **local DRAM** (dynamic RAM) and reaches another socket’s **remote DRAM** across an interconnect (<LessonLink id="multiprocessor-architecture">multiprocessors & cache coherence</LessonLink>).
+- **Problem**: if the scheduler places a task on a core away from the memory node holding its allocated pages, memory-intensive steps stall on remote fetches.
+- **Remedy**: NUMA-aware schedulers bias task placement toward the task’s home node (or migrate pages closer to where the task runs).
 
 ## Heterogeneous multiprocessing (`big.LITTLE`)
 
-Mobile and modern desktop SoCs often combine high-performance **Big** cores (faster execution, higher power draw) with power-efficient **LITTLE** cores (slower execution, fraction of the watts). Both share the same instruction set, so the OS can dispatch heavy interactive or compute-bound tasks onto Big cores while parking light background threads on LITTLE cores. Big cores finish work faster but use more energy per unit of work, so aware placement trades some energy for a much shorter completion time: in the *Heterogeneous big.LITTLE placement* example, unchecking **HMP-aware routing** makes the work take twice as long while saving only a little energy. Linux’s Energy-Aware Scheduling (EAS) uses an energy model of each core type to put a task where it costs the least energy, so on a lightly loaded system light work usually stays on LITTLE cores and only tasks too heavy for them go to a Big core. Clock frequency is the other half of the trade: a faster clock needs a higher voltage, and dynamic power grows with frequency times voltage squared, so each unit of work costs more energy at high speed; the frequency governor (DVFS: dynamic voltage and frequency scaling) picks a frequency just high enough for the load.
+### Two kinds of core
+
+- **Big and LITTLE cores**: mobile and modern desktop SoCs often combine high-performance **Big** cores (faster execution, higher power draw) with power-efficient **LITTLE** cores (slower execution, fraction of the watts).
+- **Same instruction set**: both share it, so the OS can dispatch heavy interactive or compute-bound tasks onto Big cores while parking light background threads on LITTLE cores.
+
+| Core type | Speed | Power | Best for |
+| --- | --- | --- | --- |
+| Big | Faster | Higher; more energy per unit of work | Heavy interactive or compute-bound tasks |
+| LITTLE | Slower | A fraction of the watts | Light background threads |
+
+- **Takeaway**: Big cores finish work faster but use more energy per unit of work, so aware placement trades some energy for a much shorter completion time.
+
+### In the simulator and in Linux
+
+- **Simulator example**: in the *Heterogeneous big.LITTLE placement* example, unchecking **HMP-aware routing** makes the work take twice as long while saving only a little energy.
+- **EAS**: Linux’s Energy-Aware Scheduling (EAS) uses an energy model of each core type to put a task where it costs the least energy, so on a lightly loaded system light work usually stays on LITTLE cores and only tasks too heavy for them go to a Big core.
+- **Frequency**: clock frequency is the other half of the trade. A faster clock needs a higher voltage, and dynamic power grows with frequency times voltage squared, so each unit of work costs more energy at high speed.
+- **Frequency governor**: the governor (DVFS: dynamic voltage and frequency scaling) picks a frequency just high enough for the load.
 
 <Note kind="tip" title="Try this">
 Compare **Per-core + soft affinity + pull balancing** against **Hard affinity traps CPU 1 idle** to see CPU 1 pull `P3` at `t = 2` and `P1` at `t = 4` in soft mode, but sit idle in hard mode. (The simulation pulls from the tail of the busy queue for simplicity; a real kernel prefers tasks that are not cache-hot.) Then open **NUMA remote memory stalls** and toggle **NUMA-aware placement** on and off to compare makespan and remote stalls.
@@ -29,5 +76,12 @@ Compare **Per-core + soft affinity + pull balancing** against **Hard affinity tr
 
 ## On real systems
 
-- **Linux CFS (Completely Fair Scheduler) and EEVDF (Earliest Eligible Virtual Deadline First)**: maintain per-CPU runqueues (`struct rq`), trigger pull balancing immediately when a CPU is about to go idle (`newidle_balance`, renamed `sched_balance_newidle` in Linux 6.10), run periodic load balancing across scheduling domains, from SMT (simultaneous multithreading) siblings to cores sharing the last-level cache to NUMA nodes, support **EAS** for ARM `big.LITTLE` / asymmetric SoCs, and respect `sched_setaffinity` / `taskset` hard masks.
-- **Windows & macOS**: Windows (since 8.1) combines per-processor ready queues for affinitized threads with ready queues shared by small groups of processors, plus ideal-processor soft affinity and thread affinity masks; macOS Apple Silicon (P-cores + E-cores) routes work across performance and efficiency clusters based on QoS classes.
+- **Linux CFS (Completely Fair Scheduler) and EEVDF (Earliest Eligible Virtual Deadline First)**:
+  - **Per-CPU queues**: each CPU maintains its own runqueue (`struct rq`).
+  - **Pull balancing**: triggered immediately when a CPU is about to go idle (`newidle_balance`, renamed `sched_balance_newidle` in Linux 6.10).
+  - **Periodic balancing**: runs across scheduling domains, from SMT (simultaneous multithreading) siblings to cores sharing the last-level cache to NUMA nodes.
+  - **Heterogeneous cores**: supports **EAS** for ARM `big.LITTLE` / asymmetric SoCs.
+  - **Hard affinity**: respects `sched_setaffinity` / `taskset` hard masks.
+- **Windows & macOS**:
+  - **Windows**: Windows (since 8.1) combines per-processor ready queues for affinitized threads with ready queues shared by small groups of processors, plus ideal-processor soft affinity and thread affinity masks.
+  - **macOS**: on Apple Silicon (P-cores + E-cores), it routes work across performance and efficiency clusters based on QoS classes.

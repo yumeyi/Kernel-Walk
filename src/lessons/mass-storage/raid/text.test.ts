@@ -48,10 +48,11 @@ describe('raid lesson text', () => {
     for (const text of [content_en, content_zh]) {
       expect(text).toContain('MTTF / (MTTF + MTTR)');
       expect(text).toContain('100,000 / 100,010 ≈ 99.99%');
-      expect(text).toContain('MTTF² / (2 · MTTR) = 100,000² / 20 = 5 × 10⁸');
+      expect(text).toContain('MTTF² / (2 · MTTR)');
+      expect(text).toContain('100,000² / 20 = 5 × 10⁸');
       expect(text).toContain('57,000');
     }
-    expect(content_en).toContain('If failures are independent and MTTR ≪ MTTF');
+    expect(content_en).toContain('if failures are independent and MTTR ≪ MTTF');
     expect(content_en).toContain('optimistic');
     expect(content_zh).toContain('假設故障彼此獨立');
     expect(content_zh).toContain('偏樂觀');
@@ -62,9 +63,9 @@ describe('raid lesson text', () => {
   });
 
   it('Fix11 Gap: the RAID 5/6 write hole and how arrays close it', () => {
-    expect(content_en).toContain('Read-modify-write also opens the **write hole**');
+    expect(content_en).toContain('read-modify-write opens the **write hole**');
     expect(content_en).toContain('like ZFS RAID-Z, by never updating a stripe in place');
-    expect(content_zh).toContain('讀取—修改—寫入還會留下**寫入洞**（write hole）');
+    expect(content_zh).toContain('讀取—修改—寫入會留下**寫入洞**（write hole）');
     expect(content_zh).toContain('像 ZFS 的 RAID-Z 那樣永遠不原地更新條帶');
   });
 });

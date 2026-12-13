@@ -36,7 +36,7 @@ describe('emulation-jvm Rosetta naming (Fix6)', () => {
 
 describe('emulation-jvm profiling (Fix6)', () => {
   it('the text introduces profiling before the quiz relies on it', () => {
-    expect(contentEn).toContain('which **profiling** finds');
+    expect(contentEn).toContain('**Profiling** finds the hot parts');
     expect(contentZh).toContain('由 **profiling**（剖析：');
   });
 });

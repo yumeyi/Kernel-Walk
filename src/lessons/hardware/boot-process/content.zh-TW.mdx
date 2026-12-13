@@ -1,8 +1,12 @@
 ## 把作業系統放進記憶體
 
-通電時，RAM 是空的，而 CPU 只能執行從記憶體取得的程式碼。作業系統卻放在磁碟上。**開機**（booting，是 *bootstrapping* 的縮寫，意思是「自己拉著鞋帶把自己提起來」）就是從前者走到後者的一連串程式，每個階段載入下一個更大的階段。請逐步執行兩個情境。
+- **問題**：通電時，RAM 是空的，而 CPU 只能執行從記憶體取得的程式碼，作業系統卻放在磁碟上。
+- **開機**（booting）：是 *bootstrapping* 的縮寫，意思是「自己拉著鞋帶把自己提起來」，指從前者走到後者的一連串程式，每個階段載入下一個更大的階段。
+- **做法**：請逐步執行兩個情境。
 
 ## 各個階段
+
+### 逐階段說明
 
 1. **韌體（firmware）。** CPU 從固定的重設位址開始，那個位址對應到快閃記憶體（flash memory）中的韌體。韌體執行**開機自我測試**（POST）並初始化硬體，然後尋找可以開機的東西。
    - **UEFI**（Unified Extensible Firmware Interface，統一可延伸韌體介面；現代的韌體）：從非揮發性（nonvolatile）記憶體讀出開機項目，並從 **EFI 系統分割區**（ESP，EFI system partition）載入開機載入程式檔案（EFI：Extensible Firmware Interface，可延伸韌體介面，是 UEFI 成為業界標準之前的名稱）。ESP 是一個很小的 FAT（File Allocation Table，檔案配置表）分割區，通常在使用 GUID（globally unique identifier，全域唯一識別碼）磁碟分割表（GPT，GUID Partition Table）的磁碟上。啟用**安全開機**（Secure Boot）時，韌體會先驗證該檔案的簽章。
@@ -12,14 +16,43 @@
 4. **Init。** `/init` 執行真正的 `init` 程式（通常是 **systemd**），它仍是 **PID 1**，幾乎是其他所有使用者空間行程的祖先（只在核心中執行的核心執行緒，即 kthread，例如 kswapd，則來自 PID 2 的 `kthreadd`；核心自己啟動的輔助程式，例如 modprobe，也來自 `kthreadd`）（<LessonLink id="process-lifecycle">行程建立與終止</LessonLink>）。它依相依順序啟動各項服務。
 5. **登入。** 出現文字或圖形登入畫面；系統已經起來了。
 
+### 階段總覽
+
+| 階段 | 由誰載入 | 做什麼 | 交給 |
+| --- | --- | --- | --- |
+| 韌體 | 快閃記憶體中的重設位址 | 開機自我測試、初始化硬體、找開機檔案或磁區 | 開機載入程式 |
+| 開機載入程式 | 韌體 | 看得懂檔案系統、顯示選單、載入核心映像與 initramfs | 核心 |
+| 核心啟動 | 開機載入程式 | 設定記憶體、中斷、排程器；解開 initramfs；掛載真正的根 | `init`（PID 1） |
+| Init | 核心（`/init`） | 依相依順序啟動各項服務 | 登入 |
+| 登入 | Init | 文字或圖形登入 | 執行中的系統 |
+
+- **重點導讀**：控制權沿著表格一列一列往下交，每個階段載入下一個更大的階段。
+
 <Note kind="tip" title="動手試試">
 兩個情境都執行一遍，比較兩條路徑：從「載入核心」開始，後面的步驟完全相同。不同的只是韌體如何找到它（ESP 上的檔案，或磁碟的第一個磁區）。
 </Note>
 
 ## 為什麼有這麼多階段？
 
-每個階段都在解決上一個階段的限制：韌體小而固定，MBR 很小，開機載入程式看得懂檔案系統，核心需要的驅動程式又放在它還讀不到的磁碟上。核心自己的硬體設定（記憶體、中斷：<LessonLink id="interrupts">中斷</LessonLink>）先於任何在使用者模式（user mode）下執行的東西（<LessonLink id="dual-mode">雙模式運作</LessonLink>）。
+每個階段都在解決上一個階段的限制：
+
+| 階段 | 它要繞過的限制 |
+| --- | --- |
+| 韌體 | 小而固定 |
+| MBR | 很小（大約 440 位元組的程式碼） |
+| 開機載入程式 | 看得懂檔案系統，這是前面階段做不到的 |
+| 核心 | 需要的驅動程式放在它還讀不到的磁碟上 |
+
+- **重點導讀**：每一列之所以存在，是因為上一列的能力不足以完成工作。
+- **順序規則**：核心自己的硬體設定（記憶體、中斷：<LessonLink id="interrupts">中斷</LessonLink>）先於任何在使用者模式（user mode）下執行的東西（<LessonLink id="dual-mode">雙模式運作</LessonLink>）。
 
 ## 實際系統
 
-手機與嵌入式板子使用類似的鏈，從 ROM 開機載入程式開始，並採用驗證式開機（Android Verified Boot）。如果根檔案系統的驅動程式是直接編進核心的，Linux 也可以不用 initramfs。多數發行版上，systemd 取代了舊的 SysV `init` 腳本；Windows 則執行開機管理程式（UEFI 上是 `bootmgfw.efi`，傳統 BIOS 上是 `bootmgr`），再執行作業系統載入程式 `winload.efi`（BIOS 上是 `winload.exe`），最後到 NT 核心。韌體本身也是可能被攻擊的軟體，所以才有安全開機與硬體信任根（簽章與信任鏈見 <LessonLink id="cryptography-basics" />）。
+| 主題 | 實際系統 |
+| --- | --- |
+| 手機與嵌入式板子 | 類似的鏈，從 ROM 開機載入程式開始，並採用驗證式開機（Android Verified Boot） |
+| 不用 initramfs 的 Linux | 如果根檔案系統的驅動程式是直接編進核心的，就可以不用 |
+| Init 系統 | 多數發行版上，systemd 取代了舊的 SysV `init` 腳本 |
+| Windows | 開機管理程式（UEFI 上是 `bootmgfw.efi`，傳統 BIOS 上是 `bootmgr`），再來是作業系統載入程式 `winload.efi`（BIOS 上是 `winload.exe`），最後到 NT 核心 |
+
+- **安全性**：韌體本身也是可能被攻擊的軟體，所以才有安全開機與硬體信任根（簽章與信任鏈見 <LessonLink id="cryptography-basics" />）。

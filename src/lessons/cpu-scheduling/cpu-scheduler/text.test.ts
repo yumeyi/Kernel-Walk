@@ -37,7 +37,9 @@ describe('cpu-scheduler lesson text', () => {
   });
 
   it('Fix10 L-gap-06: MLFQ allotment is charged across bursts; here a process has no I/O', () => {
-    expect(content_en).toContain('across bursts (its *allotment*)');
+    expect(content_en).toContain(
+      '**Allotment**: real MLFQs charge all the time a job uses at a level, across bursts',
+    );
     expect(content_zh).toContain('累計工作在同一層用掉的所有時間（allotment）');
     expect(conventions_en).toContain(
       'one CPU burst with no I/O, so it leaves a level only by using up',
@@ -61,9 +63,7 @@ describe('cpu-scheduler lesson text', () => {
 
   it('Fix14: CFS "picks" the least weighted CPU time (no "always runs")', () => {
     expect(content_en).not.toContain('always runs the task');
-    expect(content_en).toContain(
-      'which picks the task that has received the least weighted CPU time',
-    );
+    expect(content_en).toContain('Picks the task that has received the least weighted CPU time');
     expect(content_zh).not.toContain('永遠執行');
   });
 

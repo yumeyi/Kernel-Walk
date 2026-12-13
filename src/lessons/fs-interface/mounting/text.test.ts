@@ -20,7 +20,9 @@ describe('mounting lesson text', () => {
   });
 
   it('Fix10 L-mounting-01: zh defines the mount point with the hiding, as en does', () => {
-    expect(content_zh).toContain('**掛載點**（mount point）；掛載期間，它原本的內容會被遮蔽');
+    expect(content_zh).toContain(
+      '**掛載點**（mount point）：那個既有的目錄；掛載期間，它原本的內容會被遮蔽',
+    );
   });
 
   it('Fix13 L-mounting-01: hidden files are unreachable only by a lookup through the mount point', () => {

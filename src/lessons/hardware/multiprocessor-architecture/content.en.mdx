@@ -1,23 +1,57 @@
 ## Why more than one processor
 
-Single-core speed stopped climbing quickly in the 2000s, so computers gained **cores** instead. A **multiprocessor** system has several CPUs (or cores on one chip) under one OS. Benefits: more throughput, and graceful degradation if one fails. Cost: sharing. Cores share main memory and the OS’s data structures, so the OS needs locks (<LessonLink id="mutex-spinlock">Mutex Locks and Spinlocks</LessonLink>), per-core scheduling (<LessonLink id="multiprocessor-scheduling">Multiprocessor Scheduling</LessonLink>) and — in hardware — cache coherence.
+### Motivation
 
-In **<Term id="smp" /> (SMP)** every core runs both kernel and user code and all cores are treated equally. In **asymmetric** designs a boss processor assigns work to others (do not confuse this with heterogeneous multicore designs such as big.LITTLE: those cores all run the same OS and kernel code, so it is still SMP).
+- **Cores**: single-core speed stopped climbing quickly in the 2000s, so computers gained **cores** instead.
+- **Multiprocessor**: a **multiprocessor** system has several CPUs (or cores on one chip) under one OS.
+
+### Benefits and costs
+
+| | What it means |
+| --- | --- |
+| Benefit: throughput | More work done per unit time |
+| Benefit: fault tolerance | Graceful degradation if one fails |
+| Cost: sharing | Cores share main memory and the OS’s data structures |
+
+- **Takeaway**: the cost of sharing is what the rest of this lesson is about.
+- **What the OS needs**: locks (<LessonLink id="mutex-spinlock">Mutex Locks and Spinlocks</LessonLink>), per-core scheduling (<LessonLink id="multiprocessor-scheduling">Multiprocessor Scheduling</LessonLink>) and, in hardware, cache coherence.
+
+### Symmetric or asymmetric
+
+| Design | Who runs what | Example or note |
+| --- | --- | --- |
+| **<Term id="smp" /> (SMP)** | Every core runs both kernel and user code; all cores are treated equally | Most general-purpose machines |
+| **Asymmetric** | A boss processor assigns work to others | Not the same as heterogeneous multicore |
+
+- **big.LITTLE is still SMP**: heterogeneous multicore designs such as big.LITTLE have cores that all run the same OS and kernel code.
 
 ## The coherence problem
 
-Each core has its own cache (<LessonLink id="storage-hierarchy">Storage Hierarchy</LessonLink>). If core 1 caches a variable and core 2 later writes it, core 1’s copy is stale. The hardware must make sure no core reads stale data. Most systems use a **snooping** protocol: every cache watches the shared bus and reacts to the others’ requests.
+- **Per-core cache**: each core has its own cache (<LessonLink id="storage-hierarchy">Storage Hierarchy</LessonLink>).
+- **Stale copy**: if core 1 caches a variable and core 2 later writes it, core 1’s copy is stale.
+- **Requirement**: the hardware must make sure no core reads stale data.
+- **Snooping**: most systems use a **snooping** protocol, where every cache watches the shared bus and reacts to the others’ requests.
 
 ## MESI
 
 In the <Term id="mesi" /> (Modified, Exclusive, Shared, Invalid) protocol, each cache tracks every line in one of four states:
 
-- **Modified (M)** — the only copy, and newer than memory;
-- **Exclusive (E)** — the only copy, same as memory;
-- **Shared (S)** — possibly in several caches, same as memory;
-- **Invalid (I)** — no valid data.
+| State | Copies | Versus memory |
+| --- | --- | --- |
+| **Modified (M)** | The only copy | Newer than memory |
+| **Exclusive (E)** | The only copy | Same as memory |
+| **Shared (S)** | Possibly in several caches | Same as memory |
+| **Invalid (I)** | None | No valid data |
 
-The rules follow from one principle: *a core may write a line only if it holds the only valid copy.* So a write to an S line first broadcasts an upgrade that invalidates the others; a write to an E line can go M **silently**, with no bus traffic; and a read of another cache’s M line makes that cache write the data back and both become S. Step through the scenarios and watch the **bus transactions** counter.
+- **How to read it**: M and E mean this cache owns the line alone; S means others may hold it; I means it must be fetched again.
+
+### The rule and its consequences
+
+- **One principle**: *a core may write a line only if it holds the only valid copy.*
+- **Write to an S line**: first broadcasts an upgrade that invalidates the others.
+- **Write to an E line**: goes to M **silently**, with no bus traffic.
+- **Read of another cache’s M line**: that cache writes the data back and both become S.
+- **In the simulator**: step through the scenarios and watch the **bus transactions** counter.
 
 <Note kind="tip" title="Try this">
 Load **Ping-pong: two cores keep writing** and compare it with **One core alone**. The first costs bus traffic on every write. This is **false sharing** when the two cores touch different variables in the same cache line — a classic, silent performance bug fixed by padding.
@@ -25,8 +59,19 @@ Load **Ping-pong: two cores keep writing** and compare it with **One core alone*
 
 ## UMA and NUMA
 
-With **UMA** (uniform memory access) every CPU reaches all memory at the same cost. Large machines are **NUMA** (non-uniform): each CPU socket has its own memory, and accessing another socket’s memory crosses an interconnect and takes longer. The OS’s memory allocator and scheduler should keep a thread near its memory (the **UMA vs NUMA** tab shows the average).
+| Model | Memory access cost | Typical machine |
+| --- | --- | --- |
+| **UMA** (uniform memory access) | Every CPU reaches all memory at the same cost | Smaller machines |
+| **NUMA** (non-uniform) | Each CPU socket has its own memory; another socket’s memory crosses an interconnect and takes longer | Large machines |
+
+- **Takeaway**: on NUMA, the OS’s memory allocator and scheduler should keep a thread near its memory (the **UMA vs NUMA** tab shows the average).
 
 ## On real systems
 
-x86 CPUs use MESI variants (Intel adds a Forward state, MESIF; AMD uses MOESI); large servers use directory-based coherence instead of snooping, because a shared bus does not scale. Linux exposes NUMA topology through `numactl` and `/sys/devices/system/node`, and tries to allocate memory on the node where the thread runs.
+| Topic | Real systems |
+| --- | --- |
+| Coherence protocol | x86 CPUs use MESI variants: Intel adds a Forward state (MESIF); AMD uses MOESI |
+| Large servers | Directory-based coherence instead of snooping, because a shared bus does not scale |
+| Linux NUMA | Exposes topology through `numactl` and `/sys/devices/system/node`, and tries to allocate memory on the node where the thread runs |
+
+- **Takeaway**: the ideas here are the same, but real hardware varies the states and replaces the bus as machines grow.

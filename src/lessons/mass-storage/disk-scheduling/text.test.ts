@@ -51,12 +51,12 @@ describe('disk-scheduling lesson text', () => {
       expect(t).not.toMatch(/because flash has no seek time|Linux therefore often uses the `none`/);
     expect(content_zh + quizText).not.toMatch(/預設通常是 \*\*none\*\*，因為|因此 Linux 對 NVMe/);
     expect(content_en).toContain(
-      'The kernel picks the default by the number of hardware queues, not by the medium',
+      'the kernel picks it by the number of hardware queues, not by the medium',
     );
     expect(content_en).toContain(
       'such as a hard disk or a SATA SSD (solid-state drive), gets mq-deadline',
     );
-    expect(content_zh).toContain('核心依硬體佇列數、而不是依儲存媒體決定預設值');
+    expect(content_zh).toContain('核心依硬體佇列數、而不是依儲存媒體決定');
     expect(quizText).toContain(
       'single-queue devices, including SATA (Serial Advanced Technology Attachment) SSDs, get mq-deadline',
     );

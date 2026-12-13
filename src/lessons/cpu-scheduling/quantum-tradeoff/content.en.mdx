@@ -1,29 +1,54 @@
 ## The convoy effect in FCFS
 
-The <Term id="convoy-effect" /> of FCFS (first-come, first-served) and how Round Robin breaks it are covered in the <LessonLink id="cpu-scheduler">CPU scheduling simulator</LessonLink> (bursts `[24, 3, 3]`: average <Term id="waiting-time" /> 17 under FCFS, 5.67 with `q = 4`). This lesson asks the next question: once you preempt, how long should the quantum be?
+- **Already covered**: the <Term id="convoy-effect" /> of FCFS (first-come, first-served) and how Round Robin breaks it are in the <LessonLink id="cpu-scheduler">CPU scheduling simulator</LessonLink>.
+- **Reference numbers**: bursts `[24, 3, 3]` give average <Term id="waiting-time" /> 17 under FCFS and 5.67 with `q = 4`.
+- **This lesson's question**: once you preempt, how long should the quantum be?
 
 ## How the quantum `q` shapes performance
 
 Round Robin interpolates between two extremes:
 
-- **Too small (`q → 0`)**: <Term id="response-time" /> shrinks, but <Term id="context-switch" /> frequency explodes. If `q` approaches the switch duration `cs`, a large fraction of CPU time goes purely to saving and restoring state instead of running user work.
-- **Too large (`q ≥ max burst`)**: no process ever exhausts a slice before blocking or exiting, so Round Robin collapses back into FCFS — complete with the convoy effect.
+| Quantum | <Term id="response-time" /> | <Term id="context-switch" /> cost | Resulting behavior |
+| --- | --- | --- | --- |
+| Too small (`q → 0`) | Shrinks | Frequency explodes | If `q` approaches the switch duration `cs`, a large fraction of CPU time goes to saving and restoring state instead of user work |
+| Too large (`q ≥ max burst`) | Grows to the FCFS level | Few switches | No process exhausts a slice before blocking or exiting, so Round Robin collapses back into FCFS, convoy effect included |
 
-Notice the two charts above: in the upper one, average response time rises steadily with `q` up to FCFS; in the lower one, context switches fall roughly inversely with `q`.
+- **Takeaway**: neither extreme is good, so `q` must sit in between.
+- **Reading the charts above**: in the upper one, average response time rises steadily with `q` up to FCFS; in the lower one, context switches fall roughly inversely with `q`.
 
 ## Non-monotonic turnaround time
 
-Unlike response time, average <Term id="turnaround-time" /> does **not** vary monotonically with `q`. Whenever a process barely misses finishing in one quantum, it pays a whole extra round-robin lap waiting behind other runnable processes.
+- **Not monotonic**: unlike response time, average <Term id="turnaround-time" /> does **not** vary monotonically with `q`.
+- **Why**: whenever a process barely misses finishing in one quantum, it pays a whole extra round-robin lap waiting behind other runnable processes.
 
-Take the bursts `[5, 2, 8, 3]` with no switch cost (`cs = 0`). Average turnaround is `12.25` at `q = 1` and `q = 2` and dips to `11.75` at `q = 3`. At `q = 4` it jumps to `12.75`, because `P1` is left with 1 unit and waits an entire round for it. At `q = 5`, where `P1` completes in one slice, it falls to its minimum of `11.25`. It then rises again to `11.75` at `q = 7` (now `P3` is 1 unit short) before returning to `11.25` once `q ≥ 8` turns Round Robin into FCFS.
+### Worked example
+
+Take the bursts `[5, 2, 8, 3]` with no switch cost (`cs = 0`):
+
+| `q` | Average turnaround | Why |
+| --- | --- | --- |
+| 1 and 2 | `12.25` | Baseline |
+| 3 | `11.75` | Dips |
+| 4 | `12.75` | `P1` is left with 1 unit and waits an entire round for it |
+| 5 | `11.25` (minimum) | `P1` completes in one slice |
+| 7 | `11.75` | Now `P3` is 1 unit short |
+| `≥ 8` | `11.25` | Round Robin turns into FCFS |
+
+- **How to read it**: the value goes up and down as `q` grows, and the jumps appear exactly where one process is left a single unit short of finishing.
 
 ## The 80% rule and switch overhead
 
-Every preemption between two different processes pays dispatcher overhead `cs`. Over a workload of total CPU work `Σburst`, CPU utilization becomes:
+### Switch overhead
+
+- **Cost per preemption**: every preemption between two different processes pays dispatcher overhead `cs`.
+- **CPU utilization**: over a workload of total CPU work `Σburst`:
 
 `U = Σburst / (Σburst + switches × cs)`
 
-Because both extremes hurt, a classic design heuristic sets the <Term id="time-quantum" /> large enough that **roughly 80% of CPU bursts finish within a single quantum**, while keeping `q` orders of magnitude larger than `cs`.
+### Design heuristic
+
+- **The 80% rule**: because both extremes hurt, a classic heuristic sets the <Term id="time-quantum" /> large enough that **roughly 80% of CPU bursts finish within a single quantum**.
+- **Keep `q` far above `cs`**: `q` should stay orders of magnitude larger than `cs`.
 
 <Note kind="tip" title="Try this">
 Switch to **Breaking the convoy effect (24, 3, 3)** and drag the **Context-switch time** slider from `0` up to `2`. Notice how `q = 4` still beats FCFS on response time, then load **Tiny quantum + switch overhead (q=1, cs=1)** and click `q = 5` on the chart to watch utilization jump from ~51% to ~86%.
@@ -31,4 +56,11 @@ Switch to **Breaking the convoy effect (24, 3, 3)** and drag the **Context-switc
 
 ## On real systems
 
-Historically, desktop operating systems picked fixed time quanta around **10–100 ms**, while modern hardware context switches take a few microseconds (`µs`, <LessonLink id="context-switch">PCB & context switch</LessonLink>) — keeping switch overhead well under 1%. Linux’s CFS (Completely Fair Scheduler, 2.6.23–6.5) and EEVDF (Earliest Eligible Virtual Deadline First, since 6.6) replaced a single static quantum with target scheduling latency and per-task virtual deadlines (<LessonLink id="linux-cfs">Linux CFS & EEVDF</LessonLink>), while real-time `SCHED_RR` threads still use a configurable slice (`100 ms` default on Linux).
+| System | How it sets the time slice |
+| --- | --- |
+| Historical desktop operating systems | Fixed time quanta around **10–100 ms** |
+| Linux CFS (Completely Fair Scheduler, 2.6.23–6.5) and EEVDF (Earliest Eligible Virtual Deadline First, since 6.6) | Target scheduling latency and per-task virtual deadlines instead of a single static quantum (<LessonLink id="linux-cfs">Linux CFS & EEVDF</LessonLink>) |
+| Real-time `SCHED_RR` threads | Still a configurable slice (`100 ms` default on Linux) |
+
+- **Why short switches matter**: modern hardware context switches take a few microseconds (`µs`, <LessonLink id="context-switch">PCB & context switch</LessonLink>), keeping switch overhead well under 1%.
+- **How to read it**: general-purpose Linux schedulers dropped the fixed quantum, while real-time Round Robin kept it.

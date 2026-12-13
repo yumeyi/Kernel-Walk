@@ -1,32 +1,58 @@
 ## What an operating system provides
 
-An OS offers a set of **services**. Some make life easier for users and programs; others exist so the system as a whole runs efficiently and safely. Open the two groups in the explorer.
+- **Services**: an OS offers a set of services. Some make life easier for users and programs; others exist so the system as a whole runs efficiently and safely. Open the two groups in the explorer.
 
-**Services for users and programs**
+### Services for users and programs
 
-- a **user interface** — command line, GUI or touch;
-- **program execution** — load a program, run it, end it;
-- **I/O operations** — programs ask the OS to touch files and devices;
-- **file-system manipulation** — create, delete, search and protect files;
-- **communication** — between processes on one machine or across a network;
-- **error detection** — notice and handle faults in hardware, devices and programs.
+- **User interface**: command line, GUI or touch.
+- **Program execution**: load a program, run it, end it.
+- **I/O operations**: programs ask the OS to touch files and devices.
+- **File-system manipulation**: create, delete, search and protect files.
+- **Communication**: between processes on one machine or across a network.
+- **Error detection**: notice and handle faults in hardware, devices and programs.
 
-**Services for the system itself**
+### Services for the system itself
 
-- **resource allocation** — divide the CPU, memory, storage and devices among competing programs;
-- **logging and accounting** — record who used what;
-- **protection and security** — control access and keep outsiders out.
+- **Resource allocation**: divide the CPU, memory, storage and devices among competing programs.
+- **Logging and accounting**: record who used what.
+- **Protection and security**: control access and keep outsiders out.
 
-Programs reach these services through **system calls** (<LessonLink id="system-call-path">The System-Call Path</LessonLink>); most programmers use them through a library API (<LessonLink id="api-vs-syscall">API vs. System Call</LessonLink>).
+| Group | Services | Exists mainly to |
+| --- | --- | --- |
+| For users and programs | User interface, program execution, I/O operations, file-system manipulation, communication, error detection | Make life easier for users and programs |
+| For the system itself | Resource allocation, logging and accounting, protection and security | Keep the system efficient and safe |
+
+- **Takeaway**: the first group is what a program asks for; the second is what the OS does to keep everyone's use fair and safe.
+
+### How programs reach them
+
+- **System calls**: programs reach these services through **system calls** (<LessonLink id="system-call-path">The System-Call Path</LessonLink>).
+- **Library API**: most programmers use system calls through a library API (<LessonLink id="api-vs-syscall">API vs. System Call</LessonLink>).
 
 ## Mechanism and policy
 
-A recurring design principle: separate **mechanism** (how something is done) from **policy** (what should be decided).
+### The principle
 
-> Mechanism: a timer interrupts the CPU every *q* ms and the scheduler switches to another ready task.
-> Policy: the value of *q*, and which task is next.
+- **Mechanism**: how something is done.
+- **Policy**: what should be decided.
+- **Design principle**: a recurring one is to separate the two.
 
-If both are baked together, changing the behavior means rewriting the kernel. If they are separate, one mechanism serves many policies, and a new policy is a parameter change — or a configuration file, or even a loadable module. The **Mechanism vs. policy** tab shows how far one number can move the system: a tiny *q* wastes CPU on switching, a huge *q* makes interactive tasks wait. The mechanism never changed.
+| | Mechanism | Policy |
+| --- | --- | --- |
+| Meaning | How something is done | What should be decided |
+| Timer example | A timer interrupts the CPU every *q* ms and the scheduler switches to another ready task | The value of *q*, and which task is next |
+
+- **Takeaway**: the mechanism stays fixed; the policy is the part you want to change.
+
+### Why separate them
+
+| Design | Changing the behavior means | Result |
+| --- | --- | --- |
+| Mechanism and policy baked together | Rewriting the kernel | Every new behavior costs a kernel change |
+| Mechanism and policy separate | A parameter change, a configuration file, or even a loadable module | One mechanism serves many policies |
+
+- **How to read it**: the right column is the payoff of the separation.
+- **One number, big effect**: the **Mechanism vs. policy** tab shows how far one number can move the system. A tiny *q* wastes CPU on switching; a huge *q* makes interactive tasks wait. The mechanism never changed.
 
 <Note kind="tip" title="Try this">
 On the **Mechanism vs. policy** tab, click the four presets and watch the two metrics move in opposite directions. Then raise the switch cost: why does a slower switch push the best *q* upward?
@@ -34,4 +60,12 @@ On the **Mechanism vs. policy** tab, click the four presets and watch the two me
 
 ## On real systems
 
-The idea appears everywhere: Linux lets you choose scheduling policies per task (`sched_setscheduler`) on top of one scheduler framework (<LessonLink id="linux-cfs">Linux CFS</LessonLink>); page-replacement policy is separate from the paging mechanism; **cgroups** provide a mechanism for limiting resources while systemd or Kubernetes decide the policy. Microkernels take it further, moving policy out into user-space servers (<LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>).
+The idea appears everywhere:
+
+| Mechanism | Policy |
+| --- | --- |
+| One scheduler framework (<LessonLink id="linux-cfs">Linux CFS</LessonLink>) | Scheduling policy chosen per task with `sched_setscheduler` |
+| Paging | Page-replacement policy, which is separate |
+| **cgroups**: a mechanism for limiting resources | Decided by systemd or Kubernetes |
+
+- **Microkernels**: they take it further, moving policy out into user-space servers (<LessonLink id="kernel-architectures">Kernel Architectures</LessonLink>).

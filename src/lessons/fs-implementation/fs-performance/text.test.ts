@@ -26,7 +26,7 @@ describe('fs-performance lesson text', () => {
   it('Fix11 Gap: O_DIRECT alignment, double caching, and durability', () => {
     expect(content_en).toContain('or the call fails with `EINVAL`');
     expect(content_en).toContain('(double caching)');
-    expect(content_en).toContain('Direct I/O is not the same as durable I/O');
+    expect(content_en).toContain('direct I/O is not the same as durable I/O');
     expect(content_zh).toContain('否則呼叫會以 `EINVAL` 失敗');
     expect(content_zh).toContain('雙重快取，double caching');
     expect(content_zh).toContain('直接 I/O 也不等於持久化');

@@ -30,7 +30,7 @@ describe('signals lesson text', () => {
   });
 
   it('Fix13 L-signals-01: zh gives the same Ign example as en', () => {
-    expect(content_zh).toContain('（忽略，例如 `SIGCHLD`）');
+    expect(content_zh).toContain('| **Ign** | 忽略 | `SIGCHLD` |');
     expect(content_zh).not.toContain('SIGURG');
   });
 
